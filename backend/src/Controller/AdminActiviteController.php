@@ -79,15 +79,24 @@ class AdminActiviteController extends AbstractController
                 }
 
                 return [
-                    'id' => $activite->getId(),
-                    'titre' => $activite->getTitre(),
-                    'description' => $activite->getDescription(),
-                    'instructions' => $activite->getInstructions(),
-                    'difficulte' => $activite->getDifficulte(),
-                    'duree' => $activite->getDuree(),
-                    'statut' => $activite->getStatut(),
-                    'createdAt' => $activite->getCreatedAt()?->format('c'),
-                    'medecinNom' => $medecinNom,
+                    'id'              => $activite->getId(),
+                    'titre'           => $activite->getTitre(),
+                    'description'     => $activite->getDescription(),
+                    'instructions'    => $activite->getInstructions(),
+                    'objectifs'       => $activite->getObjectifs(),
+                    'difficulte'      => $activite->getDifficulte(),
+                    'duree'           => $activite->getDuree(),
+                    'note'            => $activite->getNote(),
+                    'langue'          => $activite->getLangue(),
+                    'categorie'       => $activite->getCategorie(),
+                    'dateLimiteDepot' => $activite->getDateLimiteDepot()?->format('c'),
+                    'motifRefus'      => $activite->getMotifRefus(),
+                    'maxParticipants' => $activite->getMaxParticipants(),
+                    'nbParticipants'  => count($activite->getParticipants()),
+                    'prix'            => $activite->getPrix(),
+                    'statut'          => $activite->getStatut(),
+                    'createdAt'       => $activite->getCreatedAt()?->format('c'),
+                    'medecinNom'      => $medecinNom,
                 ];
             },
             $activites
@@ -141,6 +150,19 @@ class AdminActiviteController extends AbstractController
             );
         }
 
+        if ($statut === 'refuse') {
+            $motifRefus = trim((string) ($payload['motifRefus'] ?? ''));
+            if ($motifRefus === '') {
+                return $this->json(
+                    ['message' => 'Le motif de refus est obligatoire.'],
+                    Response::HTTP_UNPROCESSABLE_ENTITY
+                );
+            }
+            $activite->setMotifRefus($motifRefus);
+        } else {
+            $activite->setMotifRefus(null);
+        }
+
         $ancienStatut = $activite->getStatut();
         $activite->setStatut($statut);
         $dm->flush();
@@ -187,6 +209,7 @@ class AdminActiviteController extends AbstractController
         $response = [
             'id' => $activite->getId(),
             'statut' => $activite->getStatut(),
+            'motifRefus' => $activite->getMotifRefus(),
             'message' => 'Statut mis à jour avec succès.',
         ];
 
@@ -199,9 +222,6 @@ class AdminActiviteController extends AbstractController
         return $this->json($response);
     }
 
-    /**
-     * Envoie un email de confirmation d'approbation d'activité via Resend
-     */
     private function sendApprovalEmail(string $toEmail, Activite $activite): void
     {
         $apiKey = $_ENV['RESEND_API_KEY'] ?? null;

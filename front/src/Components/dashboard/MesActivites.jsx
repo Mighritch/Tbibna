@@ -21,10 +21,54 @@ import {
   FileText,
   Send,
   Heart,
+  Globe,
+  Tag,
+  Calendar,
+  Coins,
+  Award,
 } from "lucide-react";
 
 const ITEMS_PER_PAGE = 4;
 const POLL_INTERVAL = 5000;
+
+const CATEGORIES_LABELS = {
+  premiers_secours: "Premiers secours",
+  simulation_medicale: "Simulation médicale",
+  anatomie: "Anatomie",
+  cardiologie: "Cardiologie",
+  chirurgie: "Chirurgie",
+  pediatrie: "Pédiatrie",
+  dermatologie: "Dermatologie",
+  neurologie: "Neurologie",
+  medecine_generale: "Médecine générale",
+  sante_publique: "Santé publique",
+  hygiene_hospitaliere: "Hygiène hospitalière",
+  nutrition: "Nutrition",
+  secourisme: "Secourisme",
+  radiologie: "Radiologie",
+  pharmacie: "Pharmacie",
+  sante_mentale: "Santé mentale",
+  gynecologie: "Gynécologie",
+  ophtalmologie: "Ophtalmologie",
+  medecine_urgence: "Médecine d'urgence",
+  biologie_medicale: "Biologie médicale",
+};
+
+const LANGUES_LABELS = {
+  francais: "Français",
+  anglais: "Anglais",
+  arabe: "Arabe",
+};
+
+function formatDateTimeLocal(isoString) {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 function Pagination({ currentPage, totalPages, totalItems, onPageChange }) {
   if (totalItems <= ITEMS_PER_PAGE) return null;
@@ -94,9 +138,16 @@ export default function MesActivites() {
   const [form, setForm] = useState({
     titre: "",
     description: "",
+    objectifs: "",
     instructions: "",
+    categorie: "",
+    langue: "",
     difficulte: "",
     duree: "",
+    note: "",
+    maxParticipants: "",
+    prix: "0",
+    dateLimiteDepot: "",
   });
 
   const [saving, setSaving] = useState(false);
@@ -110,6 +161,8 @@ export default function MesActivites() {
 
   const [sortDifficulte, setSortDifficulte] = useState("");
   const [sortStatut, setSortStatut] = useState("");
+  const [filterCategorie, setFilterCategorie] = useState("");
+  const [filterLangue, setFilterLangue] = useState("");
 
   const isMounted = useRef(true);
   const isPolling = useRef(false);
@@ -207,6 +260,14 @@ export default function MesActivites() {
       result = result.filter((a) => a.statut === sortStatut);
     }
 
+    if (filterCategorie) {
+      result = result.filter((a) => a.categorie === filterCategorie);
+    }
+
+    if (filterLangue) {
+      result = result.filter((a) => a.langue === filterLangue);
+    }
+
     const ordreDifficulte = { facile: 1, moyen: 2, difficile: 3 };
     result.sort((a, b) => {
       const dA = ordreDifficulte[a.difficulte] || 99;
@@ -215,7 +276,7 @@ export default function MesActivites() {
     });
 
     return result;
-  }, [activites, sortDifficulte, sortStatut, vue]);
+  }, [activites, sortDifficulte, sortStatut, filterCategorie, filterLangue, vue]);
 
   const totalPages = Math.max(1, Math.ceil(activitesFiltrees.length / ITEMS_PER_PAGE));
   const currentPage = Math.min(page, totalPages);
@@ -300,9 +361,19 @@ export default function MesActivites() {
     setForm({
       titre: act.titre || "",
       description: act.description || "",
+      objectifs: act.objectifs || "",
       instructions: act.instructions || "",
+      categorie: act.categorie || "",
+      langue: act.langue || "",
       difficulte: act.difficulte || "",
       duree: act.duree?.toString() || "",
+      note: act.note !== null && act.note !== undefined ? String(act.note) : "",
+      maxParticipants:
+        act.maxParticipants !== null && act.maxParticipants !== undefined
+          ? String(act.maxParticipants)
+          : "",
+      prix: act.prix !== null && act.prix !== undefined ? String(act.prix) : "0",
+      dateLimiteDepot: formatDateTimeLocal(act.dateLimiteDepot),
     });
     setFormError(null);
   };
@@ -331,6 +402,18 @@ export default function MesActivites() {
         throw new Error("La durée doit être un nombre supérieur à 0.");
       }
 
+      const payload = {
+        ...form,
+        duree,
+        note: form.note !== "" ? parseFloat(form.note) : null,
+        maxParticipants:
+          form.maxParticipants !== ""
+            ? parseInt(form.maxParticipants, 10)
+            : null,
+        prix: form.prix !== "" ? parseFloat(form.prix) : 0,
+        dateLimiteDepot: form.dateLimiteDepot || null,
+      };
+
       const res = await fetch(`/api/medecin/activites/${editingActivite.id}`, {
         method: "PUT",
         headers: {
@@ -338,17 +421,23 @@ export default function MesActivites() {
           Accept: "application/json",
         },
         credentials: "include",
-        body: JSON.stringify({ ...form, duree }),
+        body: JSON.stringify(payload),
       });
 
+      const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         throw new Error(data.message || "Erreur lors de la modification");
       }
 
       setActivites((prev) =>
         prev.map((a) =>
-          a.id === editingActivite.id ? { ...a, ...form, duree } : a
+          a.id === editingActivite.id
+            ? {
+                ...a,
+                ...(data.activite || payload),
+              }
+            : a
         )
       );
 
@@ -533,6 +622,8 @@ export default function MesActivites() {
               setPage(1);
               setSortDifficulte("");
               setSortStatut("");
+              setFilterCategorie("");
+              setFilterLangue("");
             }}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
               vue === "mes"
@@ -550,6 +641,8 @@ export default function MesActivites() {
               setPage(1);
               setSortDifficulte("");
               setSortStatut("");
+              setFilterCategorie("");
+              setFilterLangue("");
             }}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
               vue === "tous"
@@ -567,7 +660,45 @@ export default function MesActivites() {
           <div className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-[#E4DFD3] bg-white p-4 shadow-sm">
             <div className="flex items-center gap-2 text-sm font-medium text-[#0F3D3E]">
               <ArrowUpDown size={16} />
-              Trier / Filtrer :
+              Filtrer :
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-[#5C5A54]">Catégorie</label>
+              <select
+                value={filterCategorie}
+                onChange={(e) => {
+                  setFilterCategorie(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F3D3E] outline-none focus:border-[#0F3D3E]"
+              >
+                <option value="">Toutes</option>
+                {Object.entries(CATEGORIES_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-[#5C5A54]">Langue</label>
+              <select
+                value={filterLangue}
+                onChange={(e) => {
+                  setFilterLangue(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F3D3E] outline-none focus:border-[#0F3D3E]"
+              >
+                <option value="">Toutes</option>
+                {Object.entries(LANGUES_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="flex items-center gap-2">
@@ -578,7 +709,7 @@ export default function MesActivites() {
                   setSortDifficulte(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F3D3E] outline-none focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F3D3E] outline-none focus:border-[#0F3D3E]"
               >
                 <option value="">Toutes</option>
                 <option value="facile">Facile</option>
@@ -596,7 +727,7 @@ export default function MesActivites() {
                     setSortStatut(e.target.value);
                     setPage(1);
                   }}
-                  className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F3D3E] outline-none focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                  className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F3D3E] outline-none focus:border-[#0F3D3E]"
                 >
                   <option value="">Tous</option>
                   <option value="en_attente">En attente</option>
@@ -606,12 +737,14 @@ export default function MesActivites() {
               </div>
             )}
 
-            {(sortDifficulte || sortStatut) && (
+            {(sortDifficulte || sortStatut || filterCategorie || filterLangue) && (
               <button
                 type="button"
                 onClick={() => {
                   setSortDifficulte("");
                   setSortStatut("");
+                  setFilterCategorie("");
+                  setFilterLangue("");
                   setPage(1);
                 }}
                 className="ml-auto text-xs font-medium text-[#0F3D3E] underline hover:no-underline"
@@ -680,33 +813,81 @@ export default function MesActivites() {
                     {vue === "mes" && getStatutBadge(act.statut)}
                   </div>
 
+                  {/* Badges Catégorie / Langue / Prix */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {act.categorie && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#E4DFD3] bg-[#FBF9F4] px-2 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                        <Tag size={11} />
+                        {CATEGORIES_LABELS[act.categorie] || act.categorie}
+                      </span>
+                    )}
+                    {act.langue && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#E4DFD3] bg-[#FBF9F4] px-2 py-0.5 text-xs font-medium text-[#5C5A54]">
+                        <Globe size={11} />
+                        {LANGUES_LABELS[act.langue] || act.langue}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                      <Coins size={11} />
+                      {act.prix > 0 ? `${act.prix} DT` : "Gratuit"}
+                    </span>
+                  </div>
+
                   {vue === "tous" && act.medecin && (
-                    <p className="mt-1 text-xs font-medium text-[#0F3D3E]/70">
+                    <p className="mt-2 text-xs font-medium text-[#0F3D3E]/70">
                       Par Dr. {act.medecin.prenom} {act.medecin.nom}
                     </p>
                   )}
 
-                  <p className="mt-3 line-clamp-3 text-sm text-[#5C5A54]">
+                  <p className="mt-3 line-clamp-2 text-sm text-[#5C5A54]">
                     {act.description}
                   </p>
 
-                  <div className="mt-5 flex flex-wrap items-center gap-4 text-xs text-[#737873]">
-                    <span className="flex items-center gap-1.5">
+                  {vue === "mes" && act.statut === "refuse" && act.motifRefus && (
+                    <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                      <span className="font-semibold">Motif du refus :</span>{" "}
+                      {act.motifRefus}
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-[#737873]">
+                    <span className="flex items-center gap-1">
                       <Clock size={14} />
                       {act.duree} min
                     </span>
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex items-center gap-1">
                       <BarChart3 size={14} />
                       {act.difficulte}
                     </span>
-                    <span className="flex items-center gap-1.5 font-medium text-[#0F3D3E]">
+                    <span className="flex items-center gap-1 font-medium text-[#0F3D3E]">
                       <Users size={14} />
-                      {act.nbParticipants ?? 0} étudiant
+                      {act.nbParticipants ?? 0}
+                      {act.maxParticipants ? ` / ${act.maxParticipants}` : ""} participant
                       {(act.nbParticipants ?? 0) > 1 ? "s" : ""}
                     </span>
+                    {act.note !== null && act.note !== undefined && (
+                      <span className="flex items-center gap-1 text-[#0F3D3E]">
+                        <Award size={14} />
+                        /{act.note}
+                      </span>
+                    )}
                   </div>
 
-                  <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[#E4DFD3] pt-4">
+                  {act.dateLimiteDepot && (
+                    <p className="mt-2 flex items-center gap-1.5 text-xs text-[#5C5A54]">
+                      <Calendar size={13} />
+                      Limite dépôt :{" "}
+                      {new Date(act.dateLimiteDepot).toLocaleDateString("fr-FR", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                  )}
+
+                  <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[#E4DFD3] pt-4">
                     <button
                       type="button"
                       onClick={() => openViewModal(act)}
@@ -716,7 +897,6 @@ export default function MesActivites() {
                       Voir
                     </button>
 
-                    {/* Bouton Favoris (uniquement en vue "tous") */}
                     {vue === "tous" && (
                       <button
                         type="button"
@@ -740,7 +920,6 @@ export default function MesActivites() {
                       </button>
                     )}
 
-                    {/* Bouton Voir les soumissions (uniquement en vue "mes") */}
                     {vue === "mes" && (
                       <button
                         type="button"
@@ -797,7 +976,7 @@ export default function MesActivites() {
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E4DFD3] bg-white shadow-xl">
             <div className="sticky top-0 flex items-center justify-between border-b border-[#E4DFD3] bg-white px-6 py-4">
               <h2 className="text-xl font-semibold text-[#0F3D3E]">
-                Instructions de l'activité
+                Détails de l'activité
               </h2>
               <button
                 type="button"
@@ -808,7 +987,7 @@ export default function MesActivites() {
               </button>
             </div>
 
-            <div className="space-y-6 p-6">
+            <div className="space-y-5 p-6">
               <div className="flex items-start justify-between gap-3">
                 <h3 className="text-lg font-semibold text-[#0F3D3E]">
                   {viewingActivite.titre}
@@ -823,20 +1002,71 @@ export default function MesActivites() {
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center gap-4 text-sm text-[#737873]">
-                <span className="flex items-center gap-1.5">
-                  <Clock size={16} />
-                  {viewingActivite.duree} min
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <BarChart3 size={16} />
-                  {viewingActivite.difficulte}
-                </span>
-                <span className="flex items-center gap-1.5 font-medium text-[#0F3D3E]">
-                  <Users size={16} />
-                  {viewingActivite.nbParticipants ?? 0} étudiant
-                  {(viewingActivite.nbParticipants ?? 0) > 1 ? "s" : ""}
-                </span>
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] p-4 text-xs sm:grid-cols-3">
+                <div>
+                  <span className="text-[#737873]">Catégorie :</span>
+                  <p className="font-semibold text-[#0F3D3E]">
+                    {CATEGORIES_LABELS[viewingActivite.categorie] ||
+                      viewingActivite.categorie ||
+                      "—"}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#737873]">Langue :</span>
+                  <p className="font-semibold text-[#0F3D3E]">
+                    {LANGUES_LABELS[viewingActivite.langue] ||
+                      viewingActivite.langue ||
+                      "—"}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#737873]">Difficulté :</span>
+                  <p className="font-semibold capitalize text-[#0F3D3E]">
+                    {viewingActivite.difficulte}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#737873]">Durée :</span>
+                  <p className="font-semibold text-[#0F3D3E]">
+                    {viewingActivite.duree} min
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#737873]">Participants :</span>
+                  <p className="font-semibold text-[#0F3D3E]">
+                    {viewingActivite.nbParticipants ?? 0}
+                    {viewingActivite.maxParticipants
+                      ? ` / ${viewingActivite.maxParticipants}`
+                      : " (illimité)"}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#737873]">Prix :</span>
+                  <p className="font-semibold text-emerald-700">
+                    {viewingActivite.prix > 0
+                      ? `${viewingActivite.prix} DT`
+                      : "Gratuit"}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#737873]">Note / Barème :</span>
+                  <p className="font-semibold text-[#0F3D3E]">
+                    {viewingActivite.note !== null &&
+                    viewingActivite.note !== undefined
+                      ? `/${viewingActivite.note}`
+                      : "Non noté"}
+                  </p>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-[#737873]">Date limite de dépôt :</span>
+                  <p className="font-semibold text-[#0F3D3E]">
+                    {viewingActivite.dateLimiteDepot
+                      ? new Date(
+                          viewingActivite.dateLimiteDepot
+                        ).toLocaleString("fr-FR")
+                      : "Aucune limite"}
+                  </p>
+                </div>
               </div>
 
               {vue === "mes" && viewingActivite.statut === "en_attente" && (
@@ -849,7 +1079,15 @@ export default function MesActivites() {
 
               {vue === "mes" && viewingActivite.statut === "refuse" && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-                  Cette activité a été refusée par un administrateur.
+                  <p className="font-semibold">
+                    Cette activité a été refusée par un administrateur.
+                  </p>
+                  {viewingActivite.motifRefus && (
+                    <p className="mt-1">
+                      <span className="font-medium">Motif :</span>{" "}
+                      {viewingActivite.motifRefus}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -859,6 +1097,15 @@ export default function MesActivites() {
                 </h4>
                 <p className="whitespace-pre-wrap rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-[#5C5A54]">
                   {viewingActivite.description || "—"}
+                </p>
+              </div>
+
+              <div>
+                <h4 className="mb-2 text-sm font-medium text-[#0F3D3E]">
+                  Objectifs
+                </h4>
+                <p className="whitespace-pre-wrap rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-[#5C5A54]">
+                  {viewingActivite.objectifs || "—"}
                 </p>
               </div>
 
@@ -993,7 +1240,7 @@ export default function MesActivites() {
 
                         {s.note !== null && s.note !== undefined ? (
                           <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-700">
-                            Note : {s.note}/20
+                            Note : {s.note}/{soumissionsModal.activite?.note ?? 20}
                           </span>
                         ) : (
                           <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
@@ -1041,12 +1288,12 @@ export default function MesActivites() {
                           <div className="grid gap-3 sm:grid-cols-2">
                             <div>
                               <label className="mb-1 block text-xs font-medium text-[#5C5A54]">
-                                Note (/20)
+                                Note (/{soumissionsModal.activite?.note ?? 20})
                               </label>
                               <input
                                 type="number"
                                 min={0}
-                                max={20}
+                                max={soumissionsModal.activite?.note ?? 20}
                                 step={0.5}
                                 value={noteForm.note}
                                 onChange={(e) =>
@@ -1172,6 +1419,46 @@ export default function MesActivites() {
                   />
                 </div>
 
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                      Catégorie *
+                    </label>
+                    <select
+                      name="categorie"
+                      value={form.categorie}
+                      onChange={handleChange}
+                      required
+                      className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                    >
+                      <option value="">Choisir une catégorie</option>
+                      {Object.entries(CATEGORIES_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                      Langue *
+                    </label>
+                    <select
+                      name="langue"
+                      value={form.langue}
+                      onChange={handleChange}
+                      required
+                      className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                    >
+                      <option value="">Choisir une langue</option>
+                      <option value="francais">Français</option>
+                      <option value="anglais">Anglais</option>
+                      <option value="arabe">Arabe</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
                     Description *
@@ -1179,6 +1466,20 @@ export default function MesActivites() {
                   <textarea
                     name="description"
                     value={form.description}
+                    onChange={handleChange}
+                    required
+                    rows={3}
+                    className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                    Objectifs *
+                  </label>
+                  <textarea
+                    name="objectifs"
+                    value={form.objectifs}
                     onChange={handleChange}
                     required
                     rows={3}
@@ -1230,6 +1531,70 @@ export default function MesActivites() {
                       onChange={handleChange}
                       required
                       min={1}
+                      className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                      Note / Barème (/20)
+                    </label>
+                    <input
+                      type="number"
+                      name="note"
+                      value={form.note}
+                      onChange={handleChange}
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                      Prix (DT) *
+                    </label>
+                    <input
+                      type="number"
+                      name="prix"
+                      value={form.prix}
+                      onChange={handleChange}
+                      required
+                      min={0}
+                      step={0.5}
+                      className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                      Nombre max de participants
+                    </label>
+                    <input
+                      type="number"
+                      name="maxParticipants"
+                      value={form.maxParticipants}
+                      onChange={handleChange}
+                      min={1}
+                      placeholder="Illimité si vide"
+                      className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                      Date limite de dépôt
+                    </label>
+                    <input
+                      type="datetime-local"
+                      name="dateLimiteDepot"
+                      value={form.dateLimiteDepot}
+                      onChange={handleChange}
                       className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
                     />
                   </div>

@@ -2,6 +2,29 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle } from "lucide-react";
 
+const CATEGORIES_OPTIONS = [
+  { value: "premiers_secours", label: "Premiers secours" },
+  { value: "simulation_medicale", label: "Simulation médicale" },
+  { value: "anatomie", label: "Anatomie" },
+  { value: "cardiologie", label: "Cardiologie" },
+  { value: "chirurgie", label: "Chirurgie" },
+  { value: "pediatrie", label: "Pédiatrie" },
+  { value: "dermatologie", label: "Dermatologie" },
+  { value: "neurologie", label: "Neurologie" },
+  { value: "medecine_generale", label: "Médecine générale" },
+  { value: "sante_publique", label: "Santé publique" },
+  { value: "hygiene_hospitaliere", label: "Hygiène hospitalière" },
+  { value: "nutrition", label: "Nutrition" },
+  { value: "secourisme", label: "Secourisme" },
+  { value: "radiologie", label: "Radiologie" },
+  { value: "pharmacie", label: "Pharmacie" },
+  { value: "sante_mentale", label: "Santé mentale" },
+  { value: "gynecologie", label: "Gynécologie" },
+  { value: "ophtalmologie", label: "Ophtalmologie" },
+  { value: "medecine_urgence", label: "Médecine d'urgence" },
+  { value: "biologie_medicale", label: "Biologie médicale" },
+];
+
 export default function AjouterActivite() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -10,9 +33,16 @@ export default function AjouterActivite() {
   const [form, setForm] = useState({
     titre: "",
     description: "",
+    objectifs: "",
     instructions: "",
+    categorie: "",
+    langue: "",
     difficulte: "",
     duree: "",
+    note: "",
+    maxParticipants: "",
+    prix: "0",
+    dateLimiteDepot: "",
   });
 
   const handleChange = (e) => {
@@ -26,6 +56,18 @@ export default function AjouterActivite() {
     setError(null);
 
     try {
+      const payload = {
+        ...form,
+        duree: parseInt(form.duree, 10),
+        note: form.note !== "" ? parseFloat(form.note) : null,
+        maxParticipants:
+          form.maxParticipants !== ""
+            ? parseInt(form.maxParticipants, 10)
+            : null,
+        prix: form.prix !== "" ? parseFloat(form.prix) : 0,
+        dateLimiteDepot: form.dateLimiteDepot || null,
+      };
+
       const res = await fetch("/api/medecin/activites", {
         method: "POST",
         headers: {
@@ -33,10 +75,7 @@ export default function AjouterActivite() {
           Accept: "application/json",
         },
         credentials: "include",
-        body: JSON.stringify({
-          ...form,
-          duree: parseInt(form.duree, 10),
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
@@ -55,7 +94,6 @@ export default function AjouterActivite() {
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-6 sm:p-8">
       <div className="mx-auto max-w-2xl">
-
         {/* Header */}
         <div className="mb-8">
           <Link
@@ -71,8 +109,8 @@ export default function AjouterActivite() {
           </h1>
 
           <p className="mt-1 text-[#5C5A54]">
-            Créez une nouvelle activité pour vos étudiants.
-            Elle sera visible sur la plateforme uniquement après validation par un administrateur.
+            Créez une nouvelle activité pour vos étudiants. Elle sera visible sur
+            la plateforme uniquement après validation par un administrateur.
           </p>
         </div>
 
@@ -81,7 +119,6 @@ export default function AjouterActivite() {
           onSubmit={handleSubmit}
           className="rounded-2xl border border-[#E4DFD3] bg-white p-6 shadow-sm sm:p-8"
         >
-          {/* Erreur */}
           {error && (
             <div className="mb-6 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
               <AlertCircle size={18} />
@@ -90,13 +127,11 @@ export default function AjouterActivite() {
           )}
 
           <div className="space-y-5">
-
             {/* Titre */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
                 Titre *
               </label>
-
               <input
                 type="text"
                 name="titre"
@@ -105,9 +140,50 @@ export default function AjouterActivite() {
                 required
                 minLength={3}
                 maxLength={150}
-                placeholder="Ex : Exercice de respiration contrôlée"
+                placeholder="Ex : Gestes de premiers secours en cas d'arrêt cardiaque"
                 className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
               />
+            </div>
+
+            {/* Catégorie + Langue */}
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                  Catégorie *
+                </label>
+                <select
+                  name="categorie"
+                  value={form.categorie}
+                  onChange={handleChange}
+                  required
+                  className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                >
+                  <option value="">Choisir une catégorie</option>
+                  {CATEGORIES_OPTIONS.map((cat) => (
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                  Langue *
+                </label>
+                <select
+                  name="langue"
+                  value={form.langue}
+                  onChange={handleChange}
+                  required
+                  className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                >
+                  <option value="">Choisir une langue</option>
+                  <option value="francais">Français</option>
+                  <option value="anglais">Anglais</option>
+                  <option value="arabe">Arabe</option>
+                </select>
+              </div>
             </div>
 
             {/* Description */}
@@ -115,7 +191,6 @@ export default function AjouterActivite() {
               <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
                 Description *
               </label>
-
               <textarea
                 name="description"
                 value={form.description}
@@ -127,12 +202,27 @@ export default function AjouterActivite() {
               />
             </div>
 
+            {/* Objectifs */}
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                Objectifs *
+              </label>
+              <textarea
+                name="objectifs"
+                value={form.objectifs}
+                onChange={handleChange}
+                required
+                rows={3}
+                placeholder="Précisez les objectifs pédagogiques ou cliniques..."
+                className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+              />
+            </div>
+
             {/* Instructions */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
                 Instructions *
               </label>
-
               <textarea
                 name="instructions"
                 value={form.instructions}
@@ -146,13 +236,10 @@ export default function AjouterActivite() {
 
             {/* Difficulté + Durée */}
             <div className="grid gap-5 sm:grid-cols-2">
-
-              {/* Difficulté */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
                   Difficulté *
                 </label>
-
                 <select
                   name="difficulte"
                   value={form.difficulte}
@@ -167,12 +254,10 @@ export default function AjouterActivite() {
                 </select>
               </div>
 
-              {/* Durée */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
                   Durée (minutes) *
                 </label>
-
                 <input
                   type="number"
                   name="duree"
@@ -185,12 +270,78 @@ export default function AjouterActivite() {
                 />
               </div>
             </div>
+
+            {/* Note + Prix */}
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                  Note / Barème (/20)
+                </label>
+                <input
+                  type="number"
+                  name="note"
+                  value={form.note}
+                  onChange={handleChange}
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  placeholder="Ex : 20"
+                  className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                  Prix (DT) *
+                </label>
+                <input
+                  type="number"
+                  name="prix"
+                  value={form.prix}
+                  onChange={handleChange}
+                  required
+                  min={0}
+                  step={0.5}
+                  placeholder="0 (Gratuit)"
+                  className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                />
+              </div>
+            </div>
+
+            {/* Nombre de participants + Date limite dépôt */}
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                  Nombre max de participants
+                </label>
+                <input
+                  type="number"
+                  name="maxParticipants"
+                  value={form.maxParticipants}
+                  onChange={handleChange}
+                  min={1}
+                  placeholder="Illimité si vide"
+                  className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                  Date limite de dépôt
+                </label>
+                <input
+                  type="datetime-local"
+                  name="dateLimiteDepot"
+                  value={form.dateLimiteDepot}
+                  onChange={handleChange}
+                  className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Boutons */}
           <div className="mt-8 flex flex-wrap items-center justify-end gap-3">
-
-            {/* Annuler */}
             <Link
               to="/dashboard/medecin/activites"
               className="rounded-xl border border-[#E4DFD3] bg-white px-5 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
@@ -198,29 +349,23 @@ export default function AjouterActivite() {
               Annuler
             </Link>
 
-            {/* Enregistrer */}
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0F3D3E] px-6 py-2.5 text-sm font-semibold text-black shadow-md transition hover:bg-[#082829] disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0F3D3E] px-6 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#082829] disabled:opacity-60"
             >
               {loading ? (
                 <>
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-black border-t-transparent" />
-                  <span className="text-black">
-                    Enregistrement...
-                  </span>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  <span>Enregistrement...</span>
                 </>
               ) : (
                 <>
-                  <Save size={16} className="text-black" />
-                  <span className="text-black">
-                    Enregistrer l’activité
-                  </span>
+                  <Save size={16} />
+                  <span>Enregistrer l’activité</span>
                 </>
               )}
             </button>
-
           </div>
         </form>
       </div>

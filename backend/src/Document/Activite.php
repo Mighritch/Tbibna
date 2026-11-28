@@ -21,6 +21,35 @@ class Activite
         'Refusée'    => 'refuse',
     ];
 
+    public const LANGUES = [
+        'Français' => 'francais',
+        'Anglais'  => 'anglais',
+        'Arabe'    => 'arabe',
+    ];
+
+    public const CATEGORIES = [
+        'Premiers secours'     => 'premiers_secours',
+        'Simulation médicale'  => 'simulation_medicale',
+        'Anatomie'             => 'anatomie',
+        'Cardiologie'          => 'cardiologie',
+        'Chirurgie'            => 'chirurgie',
+        'Pédiatrie'            => 'pediatrie',
+        'Dermatologie'         => 'dermatologie',
+        'Neurologie'           => 'neurologie',
+        'Médecine générale'    => 'medecine_generale',
+        'Santé publique'       => 'sante_publique',
+        'Hygiène hospitalière' => 'hygiene_hospitaliere',
+        'Nutrition'            => 'nutrition',
+        'Secourisme'           => 'secourisme',
+        'Radiologie'           => 'radiologie',
+        'Pharmacie'            => 'pharmacie',
+        'Santé mentale'        => 'sante_mentale',
+        'Gynécologie'          => 'gynecologie',
+        'Ophtalmologie'        => 'ophtalmologie',
+        'Médecine d\'urgence'  => 'medecine_urgence',
+        'Biologie médicale'    => 'biologie_medicale',
+    ];
+
     #[ODM\Id]
     private ?string $id = null;
 
@@ -38,6 +67,10 @@ class Activite
     private ?string $instructions = null;
 
     #[ODM\Field(type: "string")]
+    #[Assert\NotBlank(message: "Les objectifs sont obligatoires.")]
+    private ?string $objectifs = null;
+
+    #[ODM\Field(type: "string")]
     #[Assert\NotBlank(message: "La difficulté est obligatoire.")]
     #[Assert\Choice(choices: ['facile', 'moyen', 'difficile'])]
     private ?string $difficulte = null;
@@ -46,6 +79,55 @@ class Activite
     #[Assert\NotBlank(message: "La durée est obligatoire.")]
     #[Assert\Positive(message: "La durée doit être supérieure à 0.")]
     private ?int $duree = null;
+
+    #[ODM\Field(type: "float", nullable: true)]
+    #[Assert\Range(min: 0, max: 20, notInRangeMessage: "La note doit être comprise entre {{ min }} et {{ max }}.")]
+    private ?float $note = null;
+
+    #[ODM\Field(type: "string")]
+    #[Assert\NotBlank(message: "La langue est obligatoire.")]
+    #[Assert\Choice(choices: ['francais', 'anglais', 'arabe'])]
+    private ?string $langue = null;
+
+    #[ODM\Field(type: "string")]
+    #[Assert\NotBlank(message: "La catégorie est obligatoire.")]
+    #[Assert\Choice(choices: [
+        'premiers_secours',
+        'simulation_medicale',
+        'anatomie',
+        'cardiologie',
+        'chirurgie',
+        'pediatrie',
+        'dermatologie',
+        'neurologie',
+        'medecine_generale',
+        'sante_publique',
+        'hygiene_hospitaliere',
+        'nutrition',
+        'secourisme',
+        'radiologie',
+        'pharmacie',
+        'sante_mentale',
+        'gynecologie',
+        'ophtalmologie',
+        'medecine_urgence',
+        'biologie_medicale',
+    ])]
+    private ?string $categorie = null;
+
+    #[ODM\Field(type: "date_immutable", nullable: true)]
+    private ?\DateTimeImmutable $dateLimiteDepot = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $motifRefus = null;
+
+    #[ODM\Field(type: "int", nullable: true)]
+    #[Assert\Positive(message: "Le nombre maximum de participants doit être supérieur à 0.")]
+    private ?int $maxParticipants = null;
+
+    #[ODM\Field(type: "float")]
+    #[Assert\PositiveOrZero(message: "Le prix ne peut pas être négatif.")]
+    private float $prix = 0.0;
 
     #[ODM\Field(type: "string")]
     #[Assert\Choice(choices: ['en_attente', 'accepte', 'refuse'])]
@@ -72,6 +154,7 @@ class Activite
         $this->statut = 'en_attente';
         $this->favoris = [];
         $this->participants = [];
+        $this->prix = 0.0;
     }
 
     public function getId(): ?string
@@ -112,6 +195,17 @@ class Activite
         return $this;
     }
 
+    public function getObjectifs(): ?string
+    {
+        return $this->objectifs;
+    }
+
+    public function setObjectifs(?string $objectifs): static
+    {
+        $this->objectifs = $objectifs;
+        return $this;
+    }
+
     public function getDifficulte(): ?string
     {
         return $this->difficulte;
@@ -131,6 +225,83 @@ class Activite
     public function setDuree(?int $duree): static
     {
         $this->duree = $duree;
+        return $this;
+    }
+
+    public function getNote(): ?float
+    {
+        return $this->note;
+    }
+
+    public function setNote(?float $note): static
+    {
+        $this->note = $note;
+        return $this;
+    }
+
+    public function getLangue(): ?string
+    {
+        return $this->langue;
+    }
+
+    public function setLangue(?string $langue): static
+    {
+        $this->langue = $langue;
+        return $this;
+    }
+
+    public function getCategorie(): ?string
+    {
+        return $this->categorie;
+    }
+
+    public function setCategorie(?string $categorie): static
+    {
+        $this->categorie = $categorie;
+        return $this;
+    }
+
+    public function getDateLimiteDepot(): ?\DateTimeImmutable
+    {
+        return $this->dateLimiteDepot;
+    }
+
+    public function setDateLimiteDepot(?\DateTimeImmutable $dateLimiteDepot): static
+    {
+        $this->dateLimiteDepot = $dateLimiteDepot;
+        return $this;
+    }
+
+    public function getMotifRefus(): ?string
+    {
+        return $this->motifRefus;
+    }
+
+    public function setMotifRefus(?string $motifRefus): static
+    {
+        $this->motifRefus = $motifRefus;
+        return $this;
+    }
+
+    public function getMaxParticipants(): ?int
+    {
+        return $this->maxParticipants;
+    }
+
+    public function setMaxParticipants(?int $maxParticipants): static
+    {
+        $this->maxParticipants = $maxParticipants;
+        return $this;
+    }
+
+    public function getPrix(): float
+    {
+        return $this->prix;
+    }
+
+    public function setPrix(float $prix): static
+    {
+        $this->prix = $prix;
         return $this;
     }
 

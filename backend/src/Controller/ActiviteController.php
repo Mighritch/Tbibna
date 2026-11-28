@@ -53,19 +53,7 @@ class ActiviteController extends AbstractController
                 $medecinData = null;
             }
 
-            return [
-                'id' => $a->getId(),
-                'titre' => $a->getTitre(),
-                'description' => $a->getDescription(),
-                'instructions' => $a->getInstructions(),
-                'difficulte' => $a->getDifficulte(),
-                'duree' => $a->getDuree(),
-                'statut' => $a->getStatut(),
-                'createdAt' => $a->getCreatedAt()?->format('c'),
-                'nbParticipants' => count($a->getParticipants()),
-                'medecin' => $medecinData,
-                'isFavori' => $a->isFavoriPar($medecinId),
-            ];
+            return $this->serializeActivite($a, $medecinData, $medecinId);
         }, $activites);
 
         return $this->json($data);
@@ -92,13 +80,7 @@ class ActiviteController extends AbstractController
             }
 
             $activite = new Activite();
-            $activite->setTitre($payload['titre'] ?? null);
-            $activite->setDescription($payload['description'] ?? null);
-            $activite->setInstructions($payload['instructions'] ?? null);
-            $activite->setDifficulte($payload['difficulte'] ?? null);
-            $activite->setDuree(
-                isset($payload['duree']) ? (int) $payload['duree'] : null
-            );
+            $this->hydrateActivite($activite, $payload);
             $activite->setMedecin($medecin);
             $activite->setStatut('en_attente');
 
@@ -130,17 +112,7 @@ class ActiviteController extends AbstractController
 
         if ($this->isApiRequest($request)) {
             $data = array_map(
-                fn(Activite $a) => [
-                    'id' => $a->getId(),
-                    'titre' => $a->getTitre(),
-                    'description' => $a->getDescription(),
-                    'instructions' => $a->getInstructions(),
-                    'difficulte' => $a->getDifficulte(),
-                    'duree' => $a->getDuree(),
-                    'statut' => $a->getStatut(),
-                    'createdAt' => $a->getCreatedAt()?->format('c'),
-                    'nbParticipants' => count($a->getParticipants()),
-                ],
+                fn(Activite $a) => $this->serializeActivite($a),
                 $activites
             );
 
@@ -196,24 +168,12 @@ class ActiviteController extends AbstractController
                 ], 400);
             }
 
-            if (array_key_exists('titre', $payload)) {
-                $activite->setTitre($payload['titre']);
-            }
-            if (array_key_exists('description', $payload)) {
-                $activite->setDescription($payload['description']);
-            }
-            if (array_key_exists('instructions', $payload)) {
-                $activite->setInstructions($payload['instructions']);
-            }
-            if (array_key_exists('difficulte', $payload)) {
-                $activite->setDifficulte($payload['difficulte']);
-            }
-            if (array_key_exists('duree', $payload)) {
-                $activite->setDuree(
-                    $payload['duree'] !== null
-                        ? (int) $payload['duree']
-                        : null
-                );
+            $this->hydrateActivite($activite, $payload);
+
+            // Si l'activité était refusée et est modifiée, on la repasse en attente
+            if ($activite->getStatut() === 'refuse') {
+                $activite->setStatut('en_attente');
+                $activite->setMotifRefus(null);
             }
 
             $errors = $validator->validate($activite);
@@ -232,22 +192,13 @@ class ActiviteController extends AbstractController
 
             return $this->json([
                 'id' => $activite->getId(),
+                'activite' => $this->serializeActivite($activite),
                 'message' => 'L\'activité a été modifiée avec succès.'
             ], 200);
         }
 
         if ($this->isApiRequest($request)) {
-            return $this->json([
-                'id' => $activite->getId(),
-                'titre' => $activite->getTitre(),
-                'description' => $activite->getDescription(),
-                'instructions' => $activite->getInstructions(),
-                'difficulte' => $activite->getDifficulte(),
-                'duree' => $activite->getDuree(),
-                'statut' => $activite->getStatut(),
-                'createdAt' => $activite->getCreatedAt()?->format('c'),
-                'nbParticipants' => count($activite->getParticipants()),
-            ]);
+            return $this->json($this->serializeActivite($activite));
         }
 
         return $this->render('activite/show.html.twig', [
@@ -414,9 +365,6 @@ class ActiviteController extends AbstractController
         ]);
     }
 
-    /**
-     * Ajouter / retirer une activité des favoris du médecin connecté
-     */
     #[Route('/api/medecin/activites/{id}/favori', name: 'medecin_activite_favori', methods: ['POST'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function toggleFavori(
@@ -434,14 +382,12 @@ class ActiviteController extends AbstractController
             return $this->json(['message' => 'Activité introuvable.'], 404);
         }
 
-        // On ne peut mettre en favoris que les activités acceptées
         if ($activite->getStatut() !== 'accepte') {
             return $this->json([
                 'message' => 'Seules les activités acceptées peuvent être mises en favoris.'
             ], 400);
         }
 
-        // Un médecin ne peut pas mettre sa propre activité en favoris
         if ($activite->getMedecin()?->getId() === $medecinId) {
             return $this->json([
                 'message' => 'Vous ne pouvez pas mettre vos propres activités en favoris.'
@@ -467,6 +413,100 @@ class ActiviteController extends AbstractController
             'isFavori' => $newState,
             'id' => $activite->getId(),
         ]);
+    }
+
+    private function hydrateActivite(Activite $activite, array $payload): void
+    {
+        if (array_key_exists('titre', $payload)) {
+            $activite->setTitre($payload['titre']);
+        }
+        if (array_key_exists('description', $payload)) {
+            $activite->setDescription($payload['description']);
+        }
+        if (array_key_exists('instructions', $payload)) {
+            $activite->setInstructions($payload['instructions']);
+        }
+        if (array_key_exists('objectifs', $payload)) {
+            $activite->setObjectifs($payload['objectifs']);
+        }
+        if (array_key_exists('difficulte', $payload)) {
+            $activite->setDifficulte($payload['difficulte']);
+        }
+        if (array_key_exists('duree', $payload)) {
+            $activite->setDuree(
+                $payload['duree'] !== null && $payload['duree'] !== ''
+                    ? (int) $payload['duree']
+                    : null
+            );
+        }
+        if (array_key_exists('note', $payload)) {
+            $activite->setNote(
+                $payload['note'] !== null && $payload['note'] !== ''
+                    ? (float) $payload['note']
+                    : null
+            );
+        }
+        if (array_key_exists('langue', $payload)) {
+            $activite->setLangue($payload['langue']);
+        }
+        if (array_key_exists('categorie', $payload)) {
+            $activite->setCategorie($payload['categorie']);
+        }
+        if (array_key_exists('dateLimiteDepot', $payload)) {
+            if (!empty($payload['dateLimiteDepot'])) {
+                try {
+                    $activite->setDateLimiteDepot(new \DateTimeImmutable($payload['dateLimiteDepot']));
+                } catch (\Exception) {
+                    $activite->setDateLimiteDepot(null);
+                }
+            } else {
+                $activite->setDateLimiteDepot(null);
+            }
+        }
+        if (array_key_exists('maxParticipants', $payload)) {
+            $activite->setMaxParticipants(
+                $payload['maxParticipants'] !== null && $payload['maxParticipants'] !== ''
+                    ? (int) $payload['maxParticipants']
+                    : null
+            );
+        }
+        if (array_key_exists('prix', $payload)) {
+            $activite->setPrix(
+                $payload['prix'] !== null && $payload['prix'] !== ''
+                    ? (float) $payload['prix']
+                    : 0.0
+            );
+        }
+    }
+
+    private function serializeActivite(Activite $a, ?array $medecinData = null, ?string $medecinId = null): array
+    {
+        $data = [
+            'id'              => $a->getId(),
+            'titre'           => $a->getTitre(),
+            'description'     => $a->getDescription(),
+            'instructions'    => $a->getInstructions(),
+            'objectifs'       => $a->getObjectifs(),
+            'difficulte'      => $a->getDifficulte(),
+            'duree'           => $a->getDuree(),
+            'note'            => $a->getNote(),
+            'langue'          => $a->getLangue(),
+            'categorie'       => $a->getCategorie(),
+            'dateLimiteDepot' => $a->getDateLimiteDepot()?->format('c'),
+            'motifRefus'      => $a->getMotifRefus(),
+            'maxParticipants' => $a->getMaxParticipants(),
+            'nbParticipants'  => count($a->getParticipants()),
+            'prix'            => $a->getPrix(),
+            'statut'          => $a->getStatut(),
+            'createdAt'       => $a->getCreatedAt()?->format('c'),
+        ];
+
+        if ($medecinData !== null || $medecinId !== null) {
+            $data['medecin'] = $medecinData;
+            $data['isFavori'] = $medecinId ? $a->isFavoriPar($medecinId) : false;
+        }
+
+        return $data;
     }
 
     private function isApiRequest(Request $request): bool

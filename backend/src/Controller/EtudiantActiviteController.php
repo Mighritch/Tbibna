@@ -22,9 +22,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 #[IsGranted('ROLE_ETUDIANT')]
 class EtudiantActiviteController extends AbstractController
 {
-    // =========================================================
-    // LISTE DES ACTIVITÉS ACCEPTÉES (avec isFavori + isParticipant + soumission)
-    // =========================================================
     #[Route('', name: 'etudiant_activites_list', methods: ['GET'])]
     public function list(
         ActiviteRepository $activiteRepository,
@@ -55,7 +52,6 @@ class EtudiantActiviteController extends AbstractController
                 $medecinNom = 'Compte médecin supprimé';
             }
 
-            // Recherche soumission (essaie d'abord avec objets, puis avec IDs)
             $soumission = $soumissionRepository->findOneBy([
                 'activite' => $a,
                 'etudiant' => $etudiant,
@@ -82,28 +78,33 @@ class EtudiantActiviteController extends AbstractController
             }
 
             return [
-                'id'            => $a->getId(),
-                'titre'         => $a->getTitre(),
-                'description'   => $a->getDescription(),
-                'instructions'  => $a->getInstructions(),
-                'difficulte'    => $a->getDifficulte(),
-                'duree'         => $a->getDuree(),
-                'statut'        => $a->getStatut(),
-                'createdAt'     => $a->getCreatedAt()?->format('c'),
-                'medecinNom'    => $medecinNom,
-                'isFavori'      => $a->isFavoriPar($etudiantId),
-                'isParticipant' => $a->isParticipant($etudiantId),
-                'aDejaSoumis'   => $soumission !== null,
-                'soumission'    => $soumissionData,
+                'id'              => $a->getId(),
+                'titre'           => $a->getTitre(),
+                'description'     => $a->getDescription(),
+                'instructions'    => $a->getInstructions(),
+                'objectifs'       => $a->getObjectifs(),
+                'difficulte'      => $a->getDifficulte(),
+                'duree'           => $a->getDuree(),
+                'note'            => $a->getNote(),
+                'langue'          => $a->getLangue(),
+                'categorie'       => $a->getCategorie(),
+                'dateLimiteDepot' => $a->getDateLimiteDepot()?->format('c'),
+                'maxParticipants' => $a->getMaxParticipants(),
+                'nbParticipants'  => count($a->getParticipants()),
+                'prix'            => $a->getPrix(),
+                'statut'          => $a->getStatut(),
+                'createdAt'       => $a->getCreatedAt()?->format('c'),
+                'medecinNom'      => $medecinNom,
+                'isFavori'        => $a->isFavoriPar($etudiantId),
+                'isParticipant'   => $a->isParticipant($etudiantId),
+                'aDejaSoumis'     => $soumission !== null,
+                'soumission'      => $soumissionData,
             ];
         }, $activites);
 
         return $this->json($data);
     }
 
-    // =========================================================
-    // REJOINDRE / QUITTER UNE ACTIVITÉ
-    // =========================================================
     #[Route('/{id}/participer', name: 'etudiant_activite_participer', methods: ['POST', 'DELETE'])]
     public function participer(
         string $id,
@@ -126,6 +127,13 @@ class EtudiantActiviteController extends AbstractController
         }
 
         if ($request->isMethod('POST')) {
+            $max = $activite->getMaxParticipants();
+            if ($max !== null && !$activite->isParticipant($etudiantId) && count($activite->getParticipants()) >= $max) {
+                return $this->json([
+                    'message' => 'Le nombre maximum de participants pour cette activité a été atteint.'
+                ], 403);
+            }
+
             $activite->addParticipant($etudiantId);
             $dm->flush();
 
@@ -135,7 +143,6 @@ class EtudiantActiviteController extends AbstractController
             ]);
         }
 
-        // DELETE = quitter
         $soumissionExistante = $dm->getRepository(SoumissionActivite::class)->findOneBy([
             'activite' => $activite,
             'etudiant' => $etudiant,
@@ -156,9 +163,6 @@ class EtudiantActiviteController extends AbstractController
         ]);
     }
 
-    // =========================================================
-    // FAVORIS
-    // =========================================================
     #[Route('/{id}/favori', name: 'etudiant_activite_favori', methods: ['POST', 'DELETE'])]
     public function favori(
         string $id,
@@ -187,9 +191,6 @@ class EtudiantActiviteController extends AbstractController
         return $this->json(['isFavori' => false]);
     }
 
-    // =========================================================
-    // SOUMISSION DU TRAVAIL (avec contrôle de participation)
-    // =========================================================
     #[Route('/{id}/soumettre', name: 'etudiant_activite_soumettre', methods: ['POST'])]
     public function soumettre(
         string $id,
@@ -211,6 +212,13 @@ class EtudiantActiviteController extends AbstractController
 
         if ($activite->getStatut() !== 'accepte') {
             return $this->json(['message' => 'Cette activité n\'est pas disponible.'], 403);
+        }
+
+        $dateLimite = $activite->getDateLimiteDepot();
+        if ($dateLimite !== null && new \DateTimeImmutable() > $dateLimite) {
+            return $this->json([
+                'message' => 'La date limite de dépôt pour cette activité est dépassée.'
+            ], 403);
         }
 
         if (!$activite->isParticipant($etudiantId)) {
