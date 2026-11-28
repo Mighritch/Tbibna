@@ -26,6 +26,8 @@ import {
   Calendar,
   Coins,
   Award,
+  UserPlus,
+  UserMinus,
 } from "lucide-react";
 
 const ITEMS_PER_PAGE = 4;
@@ -131,6 +133,7 @@ export default function MesActivites() {
   const [error, setError] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [favoritingId, setFavoritingId] = useState(null);
+  const [participatingId, setParticipatingId] = useState(null);
 
   const [vue, setVue] = useState("mes");
 
@@ -353,6 +356,56 @@ export default function MesActivites() {
       alert(err.message || "Une erreur est survenue");
     } finally {
       setFavoritingId(null);
+    }
+  };
+
+  // ===== INSCRIPTION / DÉSINSCRIPTION MÉDECIN =====
+  const toggleParticiper = async (act) => {
+    if (participatingId) return;
+
+    setParticipatingId(act.id);
+
+    try {
+      const method = act.isParticipant ? "DELETE" : "POST";
+
+      const res = await fetch(`/api/medecin/activites/${act.id}/participer`, {
+        method,
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.message || "Erreur lors de l'inscription");
+      }
+
+      setActivites((prev) =>
+        prev.map((a) =>
+          a.id === act.id
+            ? {
+                ...a,
+                isParticipant: data.isParticipant,
+                nbParticipants: data.nbParticipants ?? a.nbParticipants,
+              }
+            : a
+        )
+      );
+
+      setViewingActivite((prev) =>
+        prev && prev.id === act.id
+          ? {
+              ...prev,
+              isParticipant: data.isParticipant,
+              nbParticipants: data.nbParticipants ?? prev.nbParticipants,
+            }
+          : prev
+      );
+    } catch (err) {
+      console.error(err);
+      alert(err.message || "Une erreur est survenue");
+    } finally {
+      setParticipatingId(null);
     }
   };
 
@@ -598,7 +651,7 @@ export default function MesActivites() {
             <p className="mt-1 text-[#5C5A54]">
               {vue === "mes"
                 ? "Gérez les activités que vous proposez aux étudiants. Elles ne seront visibles sur la plateforme qu’après validation par un administrateur."
-                : "Parcourez les activités acceptées publiées par les autres médecins."}
+                : "Parcourez les activités acceptées publiées par les autres médecins et inscrivez-vous à celles qui vous intéressent."}
             </p>
           </div>
 
@@ -801,163 +854,213 @@ export default function MesActivites() {
         ) : (
           <>
             <div className="grid gap-5 sm:grid-cols-2">
-              {paginated.map((act) => (
-                <div
-                  key={act.id}
-                  className="rounded-2xl border border-[#E4DFD3] bg-white p-6 shadow-sm transition hover:border-[#0F3D3E]/25 hover:shadow-md"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="line-clamp-2 text-lg font-semibold text-[#0F3D3E]">
-                      {act.titre}
-                    </h2>
-                    {vue === "mes" && getStatutBadge(act.statut)}
-                  </div>
+              {paginated.map((act) => {
+                const isComplet =
+                  act.maxParticipants !== null &&
+                  act.maxParticipants !== undefined &&
+                  (act.nbParticipants ?? 0) >= act.maxParticipants;
 
-                  {/* Badges Catégorie / Langue / Prix */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                    {act.categorie && (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#E4DFD3] bg-[#FBF9F4] px-2 py-0.5 text-xs font-medium text-[#0F3D3E]">
-                        <Tag size={11} />
-                        {CATEGORIES_LABELS[act.categorie] || act.categorie}
-                      </span>
-                    )}
-                    {act.langue && (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#E4DFD3] bg-[#FBF9F4] px-2 py-0.5 text-xs font-medium text-[#5C5A54]">
-                        <Globe size={11} />
-                        {LANGUES_LABELS[act.langue] || act.langue}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                      <Coins size={11} />
-                      {act.prix > 0 ? `${act.prix} DT` : "Gratuit"}
-                    </span>
-                  </div>
-
-                  {vue === "tous" && act.medecin && (
-                    <p className="mt-2 text-xs font-medium text-[#0F3D3E]/70">
-                      Par Dr. {act.medecin.prenom} {act.medecin.nom}
-                    </p>
-                  )}
-
-                  <p className="mt-3 line-clamp-2 text-sm text-[#5C5A54]">
-                    {act.description}
-                  </p>
-
-                  {vue === "mes" && act.statut === "refuse" && act.motifRefus && (
-                    <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-                      <span className="font-semibold">Motif du refus :</span>{" "}
-                      {act.motifRefus}
-                    </div>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-[#737873]">
-                    <span className="flex items-center gap-1">
-                      <Clock size={14} />
-                      {act.duree} min
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <BarChart3 size={14} />
-                      {act.difficulte}
-                    </span>
-                    <span className="flex items-center gap-1 font-medium text-[#0F3D3E]">
-                      <Users size={14} />
-                      {act.nbParticipants ?? 0}
-                      {act.maxParticipants ? ` / ${act.maxParticipants}` : ""} participant
-                      {(act.nbParticipants ?? 0) > 1 ? "s" : ""}
-                    </span>
-                    {act.note !== null && act.note !== undefined && (
-                      <span className="flex items-center gap-1 text-[#0F3D3E]">
-                        <Award size={14} />
-                        /{act.note}
-                      </span>
-                    )}
-                  </div>
-
-                  {act.dateLimiteDepot && (
-                    <p className="mt-2 flex items-center gap-1.5 text-xs text-[#5C5A54]">
-                      <Calendar size={13} />
-                      Limite dépôt :{" "}
-                      {new Date(act.dateLimiteDepot).toLocaleDateString("fr-FR", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                  )}
-
-                  <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[#E4DFD3] pt-4">
-                    <button
-                      type="button"
-                      onClick={() => openViewModal(act)}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
-                    >
-                      <Eye size={16} />
-                      Voir
-                    </button>
-
-                    {vue === "tous" && (
-                      <button
-                        type="button"
-                        onClick={() => toggleFavori(act)}
-                        disabled={favoritingId === act.id}
-                        className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
-                          act.isFavori
-                            ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                            : "border-[#E4DFD3] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
-                        } disabled:opacity-60`}
-                        title={act.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"}
-                      >
-                        {favoritingId === act.id ? (
-                          <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                        ) : (
-                          <Heart
-                            size={16}
-                            className={act.isFavori ? "fill-current" : ""}
-                          />
+                return (
+                  <div
+                    key={act.id}
+                    className="rounded-2xl border border-[#E4DFD3] bg-white p-6 shadow-sm transition hover:border-[#0F3D3E]/25 hover:shadow-md"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h2 className="line-clamp-2 text-lg font-semibold text-[#0F3D3E]">
+                        {act.titre}
+                      </h2>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {vue === "mes" && getStatutBadge(act.statut)}
+                        {vue === "tous" && act.isOwnActivite && (
+                          <span className="inline-flex items-center rounded-full bg-[#0F3D3E]/10 px-2.5 py-1 text-xs font-medium text-[#0F3D3E]">
+                            Votre activité
+                          </span>
                         )}
-                      </button>
+                        {vue === "tous" && !act.isOwnActivite && act.isParticipant && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700">
+                            <UserPlus size={12} />
+                            Inscrit
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Badges Catégorie / Langue / Prix */}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {act.categorie && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[#E4DFD3] bg-[#FBF9F4] px-2 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                          <Tag size={11} />
+                          {CATEGORIES_LABELS[act.categorie] || act.categorie}
+                        </span>
+                      )}
+                      {act.langue && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[#E4DFD3] bg-[#FBF9F4] px-2 py-0.5 text-xs font-medium text-[#5C5A54]">
+                          <Globe size={11} />
+                          {LANGUES_LABELS[act.langue] || act.langue}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                        <Coins size={11} />
+                        {act.prix > 0 ? `${act.prix} DT` : "Gratuit"}
+                      </span>
+                    </div>
+
+                    {vue === "tous" && act.medecin && (
+                      <p className="mt-2 text-xs font-medium text-[#0F3D3E]/70">
+                        Par Dr. {act.medecin.prenom} {act.medecin.nom}
+                      </p>
                     )}
 
-                    {vue === "mes" && (
+                    <p className="mt-3 line-clamp-2 text-sm text-[#5C5A54]">
+                      {act.description}
+                    </p>
+
+                    {vue === "mes" && act.statut === "refuse" && act.motifRefus && (
+                      <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                        <span className="font-semibold">Motif du refus :</span>{" "}
+                        {act.motifRefus}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-[#737873]">
+                      <span className="flex items-center gap-1">
+                        <Clock size={14} />
+                        {act.duree} min
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <BarChart3 size={14} />
+                        {act.difficulte}
+                      </span>
+                      <span className="flex items-center gap-1 font-medium text-[#0F3D3E]">
+                        <Users size={14} />
+                        {act.nbParticipants ?? 0}
+                        {act.maxParticipants ? ` / ${act.maxParticipants}` : ""} participant
+                        {(act.nbParticipants ?? 0) > 1 ? "s" : ""}
+                      </span>
+                      {act.note !== null && act.note !== undefined && (
+                        <span className="flex items-center gap-1 text-[#0F3D3E]">
+                          <Award size={14} />
+                          /{act.note}
+                        </span>
+                      )}
+                    </div>
+
+                    {act.dateLimiteDepot && (
+                      <p className="mt-2 flex items-center gap-1.5 text-xs text-[#5C5A54]">
+                        <Calendar size={13} />
+                        Limite dépôt :{" "}
+                        {new Date(act.dateLimiteDepot).toLocaleDateString("fr-FR", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    )}
+
+                    <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-[#E4DFD3] pt-4">
                       <button
                         type="button"
-                        onClick={() => openSoumissionsModal(act)}
-                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#0F3D3E]/5 px-4 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#0F3D3E]/10"
+                        onClick={() => openViewModal(act)}
+                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
                       >
-                        <FileText size={16} />
-                        Soumissions
+                        <Eye size={16} />
+                        Voir
                       </button>
-                    )}
 
-                    {vue === "mes" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(act)}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-3 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
-                        >
-                          <Pencil size={16} />
-                        </button>
+                      {vue === "tous" && !act.isOwnActivite && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => toggleParticiper(act)}
+                            disabled={
+                              participatingId === act.id ||
+                              (!act.isParticipant && isComplet)
+                            }
+                            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                              act.isParticipant
+                                ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                : "bg-[#0F3D3E] text-white hover:bg-[#082829]"
+                            } disabled:cursor-not-allowed disabled:opacity-50`}
+                          >
+                            {participatingId === act.id ? (
+                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                            ) : act.isParticipant ? (
+                              <>
+                                <UserMinus size={15} />
+                                Se désinscrire
+                              </>
+                            ) : isComplet ? (
+                              "Complet"
+                            ) : (
+                              <>
+                                <UserPlus size={15} />
+                                S'inscrire
+                              </>
+                            )}
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(act.id)}
-                          disabled={deletingId === act.id}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
-                        >
-                          {deletingId === act.id ? (
-                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-rose-700 border-t-transparent" />
-                          ) : (
-                            <Trash2 size={16} />
-                          )}
-                        </button>
-                      </>
-                    )}
+                          <button
+                            type="button"
+                            onClick={() => toggleFavori(act)}
+                            disabled={favoritingId === act.id}
+                            className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                              act.isFavori
+                                ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                : "border-[#E4DFD3] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+                            } disabled:opacity-60`}
+                            title={act.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"}
+                          >
+                            {favoritingId === act.id ? (
+                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                            ) : (
+                              <Heart
+                                size={16}
+                                className={act.isFavori ? "fill-current" : ""}
+                              />
+                            )}
+                          </button>
+                        </>
+                      )}
+
+                      {vue === "mes" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openSoumissionsModal(act)}
+                            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#0F3D3E]/5 px-4 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#0F3D3E]/10"
+                          >
+                            <FileText size={16} />
+                            Soumissions
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(act)}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-3 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
+                          >
+                            <Pencil size={16} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(act.id)}
+                            disabled={deletingId === act.id}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+                          >
+                            {deletingId === act.id ? (
+                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-rose-700 border-t-transparent" />
+                            ) : (
+                              <Trash2 size={16} />
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <Pagination
@@ -1118,8 +1221,40 @@ export default function MesActivites() {
                 </p>
               </div>
 
-              {vue === "tous" && (
-                <div className="pt-2">
+              {vue === "tous" && !viewingActivite.isOwnActivite && (
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleParticiper(viewingActivite)}
+                    disabled={
+                      participatingId === viewingActivite.id ||
+                      (!viewingActivite.isParticipant &&
+                        viewingActivite.maxParticipants !== null &&
+                        viewingActivite.maxParticipants !== undefined &&
+                        (viewingActivite.nbParticipants ?? 0) >=
+                          viewingActivite.maxParticipants)
+                    }
+                    className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+                      viewingActivite.isParticipant
+                        ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                        : "bg-[#0F3D3E] text-white hover:bg-[#082829]"
+                    } disabled:cursor-not-allowed disabled:opacity-50`}
+                  >
+                    {participatingId === viewingActivite.id ? (
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    ) : viewingActivite.isParticipant ? (
+                      <>
+                        <UserMinus size={16} />
+                        Se désinscrire de l'activité
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus size={16} />
+                        S'inscrire à cette activité
+                      </>
+                    )}
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => toggleFavori(viewingActivite)}

@@ -40,11 +40,11 @@ class ActiviteController extends AbstractController
             $medecinData = null;
 
             try {
-                $medecin = $a->getMedecin();
-                if ($medecin) {
-                    $utilisateur = $medecin->getUtilisateur();
+                $medecinCreateur = $a->getMedecin();
+                if ($medecinCreateur) {
+                    $utilisateur = $medecinCreateur->getUtilisateur();
                     $medecinData = [
-                        'id' => $medecin->getId(),
+                        'id' => $medecinCreateur->getId(),
                         'nom' => $utilisateur?->getNom() ?? 'Compte',
                         'prenom' => $utilisateur?->getPrenom() ?? 'supprimé',
                     ];
@@ -415,6 +415,65 @@ class ActiviteController extends AbstractController
         ]);
     }
 
+    // === NOUVEAU : INSCRIPTION D'UN MÉDECIN À L'ACTIVITÉ D'UN AUTRE MÉDECIN ===
+    #[Route('/api/medecin/activites/{id}/participer', name: 'medecin_activite_participer', methods: ['POST', 'DELETE'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function participer(
+        string $id,
+        Request $request,
+        DocumentManager $dm,
+        ActiviteRepository $activiteRepository,
+        MedecinRepository $medecinRepository
+    ): JsonResponse {
+        $medecin = $this->getMedecinConnecte($medecinRepository);
+        $medecinId = $medecin->getId();
+
+        $activite = $activiteRepository->find($id);
+
+        if (!$activite) {
+            return $this->json(['message' => 'Activité introuvable.'], 404);
+        }
+
+        if ($activite->getStatut() !== 'accepte') {
+            return $this->json([
+                'message' => 'Cette activité n\'est pas disponible pour inscription.'
+            ], 403);
+        }
+
+        if ($activite->getMedecin()?->getId() === $medecinId) {
+            return $this->json([
+                'message' => 'Vous ne pouvez pas vous inscrire à votre propre activité.'
+            ], 403);
+        }
+
+        if ($request->isMethod('POST')) {
+            $max = $activite->getMaxParticipants();
+            if ($max !== null && !$activite->isParticipant($medecinId) && count($activite->getParticipants()) >= $max) {
+                return $this->json([
+                    'message' => 'Le nombre maximum de participants pour cette activité a été atteint.'
+                ], 403);
+            }
+
+            $activite->addParticipant($medecinId);
+            $dm->flush();
+
+            return $this->json([
+                'message' => 'Vous êtes inscrit à cette activité.',
+                'isParticipant' => true,
+                'nbParticipants' => count($activite->getParticipants()),
+            ]);
+        }
+
+        $activite->removeParticipant($medecinId);
+        $dm->flush();
+
+        return $this->json([
+            'message' => 'Vous avez annulé votre inscription à cette activité.',
+            'isParticipant' => false,
+            'nbParticipants' => count($activite->getParticipants()),
+        ]);
+    }
+
     private function hydrateActivite(Activite $activite, array $payload): void
     {
         if (array_key_exists('titre', $payload)) {
@@ -481,6 +540,8 @@ class ActiviteController extends AbstractController
 
     private function serializeActivite(Activite $a, ?array $medecinData = null, ?string $medecinId = null): array
     {
+        $isOwnActivite = ($medecinId !== null && $a->getMedecin()?->getId() === $medecinId);
+
         $data = [
             'id'              => $a->getId(),
             'titre'           => $a->getTitre(),
@@ -499,11 +560,13 @@ class ActiviteController extends AbstractController
             'prix'            => $a->getPrix(),
             'statut'          => $a->getStatut(),
             'createdAt'       => $a->getCreatedAt()?->format('c'),
+            'isOwnActivite'   => $isOwnActivite,
         ];
 
         if ($medecinData !== null || $medecinId !== null) {
             $data['medecin'] = $medecinData;
-            $data['isFavori'] = $medecinId ? $a->isFavoriPar($medecinId) : false;
+            $data['isFavori'] = ($medecinId && !$isOwnActivite) ? $a->isFavoriPar($medecinId) : false;
+            $data['isParticipant'] = ($medecinId && !$isOwnActivite) ? $a->isParticipant($medecinId) : false;
         }
 
         return $data;

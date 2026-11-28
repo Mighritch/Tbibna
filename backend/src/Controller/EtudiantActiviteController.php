@@ -140,6 +140,7 @@ class EtudiantActiviteController extends AbstractController
             return $this->json([
                 'message' => 'Vous avez rejoint l\'activité.',
                 'isParticipant' => true,
+                'nbParticipants' => count($activite->getParticipants()),
             ]);
         }
 
@@ -160,6 +161,7 @@ class EtudiantActiviteController extends AbstractController
         return $this->json([
             'message' => 'Vous avez quitté l\'activité.',
             'isParticipant' => false,
+            'nbParticipants' => count($activite->getParticipants()),
         ]);
     }
 

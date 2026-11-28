@@ -9,6 +9,7 @@ import {
   ChevronRight,
   X,
   User,
+  Users,
   ArrowUpDown,
   Send,
   CheckCircle2,
@@ -311,6 +312,7 @@ export default function ActivitesEtudiant() {
             ? {
                 ...a,
                 isParticipant: data.isParticipant,
+                nbParticipants: data.nbParticipants ?? a.nbParticipants,
               }
             : a
         )
@@ -321,6 +323,7 @@ export default function ActivitesEtudiant() {
           ? {
               ...prev,
               isParticipant: data.isParticipant,
+              nbParticipants: data.nbParticipants ?? prev.nbParticipants,
             }
           : prev
       );
@@ -517,90 +520,135 @@ export default function ActivitesEtudiant() {
         ) : (
           <>
             <div className="grid gap-5 sm:grid-cols-2">
-              {paginated.map((act) => (
-                <div
-                  key={act.id}
-                  className="rounded-2xl border border-[#E4DFD3] bg-white p-6 shadow-sm transition hover:border-[#0F3D3E]/25 hover:shadow-md"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="line-clamp-2 text-lg font-semibold text-[#0F3D3E]">
-                      {act.titre}
-                    </h2>
+              {paginated.map((act) => {
+                const isComplet =
+                  act.maxParticipants !== null &&
+                  act.maxParticipants !== undefined &&
+                  (act.nbParticipants ?? 0) >= act.maxParticipants;
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      {act.aDejaSoumis && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                          <CheckCircle2 size={12} />
-                          Réalisé
-                        </span>
-                      )}
+                return (
+                  <div
+                    key={act.id}
+                    className="rounded-2xl border border-[#E4DFD3] bg-white p-6 shadow-sm transition hover:border-[#0F3D3E]/25 hover:shadow-md"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h2 className="line-clamp-2 text-lg font-semibold text-[#0F3D3E]">
+                        {act.titre}
+                      </h2>
 
-                      {act.isParticipant && !act.aDejaSoumis && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700">
-                          <UserPlus size={12} />
-                          Inscrit
-                        </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {act.aDejaSoumis && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                            <CheckCircle2 size={12} />
+                            Réalisé
+                          </span>
+                        )}
+
+                        {act.isParticipant && !act.aDejaSoumis && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700">
+                            <UserPlus size={12} />
+                            Inscrit
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={(e) => handleToggleFavori(act, e)}
+                          disabled={togglingFavori === act.id}
+                          className={`rounded-full p-1.5 transition ${
+                            act.isFavori
+                              ? "text-rose-500 hover:bg-rose-50"
+                              : "text-[#A8A59D] hover:bg-gray-100 hover:text-rose-400"
+                          }`}
+                          title={
+                            act.isFavori
+                              ? "Retirer des favoris"
+                              : "Ajouter aux favoris"
+                          }
+                        >
+                          <Heart
+                            size={18}
+                            className={act.isFavori ? "fill-current" : ""}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="mt-3 line-clamp-3 text-sm text-[#5C5A54]">
+                      {act.description}
+                    </p>
+
+                    <div className="mt-4 flex items-center gap-2 text-xs text-[#737873]">
+                      <User size={14} />
+                      <span>{act.medecinNom || "Médecin"}</span>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-[#737873]">
+                      <span className="flex items-center gap-1.5">
+                        <Clock size={14} />
+                        {act.duree} min
+                      </span>
+
+                      <span className="flex items-center gap-1.5">
+                        <BarChart3 size={14} />
+                        {act.difficulte}
+                      </span>
+
+                      <span className="flex items-center gap-1.5 font-medium text-[#0F3D3E]">
+                        <Users size={14} />
+                        {act.nbParticipants ?? 0}
+                        {act.maxParticipants ? ` / ${act.maxParticipants}` : ""}
+                      </span>
+                    </div>
+
+                    <div className="mt-6 flex flex-wrap items-center gap-2.5 border-t border-[#E4DFD3] pt-4">
+                      {!act.aDejaSoumis && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleToggleParticiper(act, e)}
+                          disabled={
+                            togglingParticiper === act.id ||
+                            (!act.isParticipant && isComplet)
+                          }
+                          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                            act.isParticipant
+                              ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                              : "bg-[#0F3D3E] text-white hover:bg-[#082829]"
+                          } disabled:cursor-not-allowed disabled:opacity-50`}
+                        >
+                          {togglingParticiper === act.id ? (
+                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                          ) : act.isParticipant ? (
+                            <>
+                              <UserMinus size={15} />
+                              Quitter
+                            </>
+                          ) : isComplet ? (
+                            "Complet"
+                          ) : (
+                            <>
+                              <UserPlus size={15} />
+                              S'inscrire
+                            </>
+                          )}
+                        </button>
                       )}
 
                       <button
                         type="button"
-                        onClick={(e) => handleToggleFavori(act, e)}
-                        disabled={togglingFavori === act.id}
-                        className={`rounded-full p-1.5 transition ${
-                          act.isFavori
-                            ? "text-rose-500 hover:bg-rose-50"
-                            : "text-[#A8A59D] hover:bg-gray-100 hover:text-rose-400"
-                        }`}
-                        title={
-                          act.isFavori
-                            ? "Retirer des favoris"
-                            : "Ajouter aux favoris"
-                        }
+                        onClick={() => openViewModal(act)}
+                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
                       >
-                        <Heart
-                          size={18}
-                          className={act.isFavori ? "fill-current" : ""}
-                        />
+                        <Eye size={16} />
+
+                        {act.aDejaSoumis
+                          ? "Voir ma réalisation"
+                          : "Voir & Soumettre"}
                       </button>
                     </div>
                   </div>
-
-                  <p className="mt-3 line-clamp-3 text-sm text-[#5C5A54]">
-                    {act.description}
-                  </p>
-
-                  <div className="mt-4 flex items-center gap-2 text-xs text-[#737873]">
-                    <User size={14} />
-                    <span>{act.medecinNom || "Médecin"}</span>
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-4 text-xs text-[#737873]">
-                    <span className="flex items-center gap-1.5">
-                      <Clock size={14} />
-                      {act.duree} min
-                    </span>
-
-                    <span className="flex items-center gap-1.5">
-                      <BarChart3 size={14} />
-                      {act.difficulte}
-                    </span>
-                  </div>
-
-                  <div className="mt-6 border-t border-[#E4DFD3] pt-4">
-                    <button
-                      type="button"
-                      onClick={() => openViewModal(act)}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2.5 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
-                    >
-                      <Eye size={16} />
-
-                      {act.aDejaSoumis
-                        ? "Voir ma réalisation"
-                        : "Voir & Soumettre"}
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <Pagination
@@ -675,6 +723,15 @@ export default function ActivitesEtudiant() {
                   <BarChart3 size={16} />
                   {viewingActivite.difficulte}
                 </span>
+
+                <span className="flex items-center gap-1.5 font-medium text-[#0F3D3E]">
+                  <Users size={16} />
+                  {viewingActivite.nbParticipants ?? 0}
+                  {viewingActivite.maxParticipants
+                    ? ` / ${viewingActivite.maxParticipants}`
+                    : ""}{" "}
+                  participant{(viewingActivite.nbParticipants ?? 0) > 1 ? "s" : ""}
+                </span>
               </div>
 
               <div>
@@ -702,12 +759,19 @@ export default function ActivitesEtudiant() {
                   <button
                     type="button"
                     onClick={(e) => handleToggleParticiper(viewingActivite, e)}
-                    disabled={togglingParticiper === viewingActivite.id}
+                    disabled={
+                      togglingParticiper === viewingActivite.id ||
+                      (!viewingActivite.isParticipant &&
+                        viewingActivite.maxParticipants !== null &&
+                        viewingActivite.maxParticipants !== undefined &&
+                        (viewingActivite.nbParticipants ?? 0) >=
+                          viewingActivite.maxParticipants)
+                    }
                     className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium transition ${
                       viewingActivite.isParticipant
                         ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
                         : "bg-[#0F3D3E] text-white hover:bg-[#082829]"
-                    }`}
+                    } disabled:cursor-not-allowed disabled:opacity-50`}
                   >
                     {togglingParticiper === viewingActivite.id ? (
                       <>
@@ -722,14 +786,14 @@ export default function ActivitesEtudiant() {
                     ) : (
                       <>
                         <UserPlus size={16} />
-                        Rejoindre l’activité
+                        S'inscrire à l’activité
                       </>
                     )}
                   </button>
 
                   {!viewingActivite.isParticipant && (
                     <p className="mt-2 text-center text-xs text-[#5C5A54]">
-                      Vous devez rejoindre l’activité pour pouvoir soumettre
+                      Vous devez vous inscrire à l’activité pour pouvoir soumettre
                       votre travail.
                     </p>
                   )}
@@ -867,7 +931,7 @@ export default function ActivitesEtudiant() {
                       Vous n’êtes pas encore inscrit à cette activité.
                     </p>
                     <p className="mt-1">
-                      Cliquez sur « Rejoindre l’activité » ci-dessus pour
+                      Cliquez sur « S'inscrire à l’activité » ci-dessus pour
                       pouvoir soumettre votre travail.
                     </p>
                   </div>
