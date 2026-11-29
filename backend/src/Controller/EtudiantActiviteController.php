@@ -7,13 +7,16 @@ use App\Document\Etudiant;
 use App\Document\SoumissionActivite;
 use App\Document\User;
 use App\Repository\ActiviteRepository;
+use App\Repository\CertificatRepository;
 use App\Repository\EtudiantRepository;
 use App\Repository\SoumissionActiviteRepository;
+use App\Service\CertificatService;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ODM\MongoDB\DocumentNotFoundException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -26,7 +29,8 @@ class EtudiantActiviteController extends AbstractController
     public function list(
         ActiviteRepository $activiteRepository,
         EtudiantRepository $etudiantRepository,
-        SoumissionActiviteRepository $soumissionRepository
+        SoumissionActiviteRepository $soumissionRepository,
+        CertificatRepository $certificatRepository
     ): JsonResponse {
         $etudiant = $this->getEtudiantConnecte($etudiantRepository);
         $etudiantId = $etudiant->getId();
@@ -36,7 +40,7 @@ class EtudiantActiviteController extends AbstractController
             ['createdAt' => 'DESC']
         );
 
-        $data = array_map(function (Activite $a) use ($etudiantId, $soumissionRepository, $etudiant) {
+        $data = array_map(function (Activite $a) use ($etudiantId, $soumissionRepository, $certificatRepository, $etudiant) {
             $medecinNom = 'Médecin';
 
             try {
@@ -66,6 +70,8 @@ class EtudiantActiviteController extends AbstractController
 
             $soumissionData = null;
             if ($soumission) {
+                $certificat = $certificatRepository->findOneBy(['soumission' => $soumission]);
+
                 $soumissionData = [
                     'id'                  => $soumission->getId(),
                     'contenu'             => $soumission->getContenu(),
@@ -74,6 +80,11 @@ class EtudiantActiviteController extends AbstractController
                     'note'                => $soumission->getNote(),
                     'commentaireMedecin'  => $soumission->getCommentaireMedecin(),
                     'createdAt'           => $soumission->getCreatedAt()?->format('c'),
+                    'certificat'          => $certificat ? [
+                        'id'          => $certificat->getId(),
+                        'numero'      => $certificat->getNumero(),
+                        'delivreLe'   => $certificat->getDelivreLe()->format('c'),
+                    ] : null,
                 ];
             }
 
@@ -271,6 +282,54 @@ class EtudiantActiviteController extends AbstractController
             'message' => 'Travail soumis avec succès ! L\'activité est maintenant réalisée.',
             'statut' => $soumission->getStatut(),
         ], 201);
+    }
+
+    // ========== CERTIFICATS ==========
+
+    #[Route('/certificats', name: 'etudiant_certificats_list', methods: ['GET'])]
+    public function mesCertificats(
+        EtudiantRepository $etudiantRepository,
+        CertificatRepository $certificatRepository
+    ): JsonResponse {
+        $etudiant = $this->getEtudiantConnecte($etudiantRepository);
+
+        $certificats = $certificatRepository->findBy(
+            ['etudiant' => $etudiant],
+            ['delivreLe' => 'DESC']
+        );
+
+        return $this->json(array_map(fn ($c) => [
+            'id'            => $c->getId(),
+            'numero'        => $c->getNumero(),
+            'titreActivite' => $c->getTitreActivite(),
+            'categorie'     => $c->getCategorie(),
+            'note'          => $c->getNote(),
+            'delivreLe'     => $c->getDelivreLe()->format('c'),
+        ], $certificats));
+    }
+
+    #[Route('/certificats/{id}/telecharger', name: 'etudiant_certificat_telecharger', methods: ['GET'])]
+    public function telechargerCertificat(
+        string $id,
+        EtudiantRepository $etudiantRepository,
+        CertificatRepository $certificatRepository,
+        CertificatService $certificatService
+    ): Response {
+        $etudiant = $this->getEtudiantConnecte($etudiantRepository);
+
+        $certificat = $certificatRepository->find($id);
+
+        if (!$certificat || $certificat->getEtudiant()?->getId() !== $etudiant->getId()) {
+            return $this->json(['message' => 'Certificat introuvable.'], 404);
+        }
+
+        $pdf = $certificatService->genererPdf($certificat);
+
+        return new Response($pdf, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="certificat-' . $certificat->getNumero() . '.pdf"',
+            'Cache-Control'       => 'private, no-store',
+        ]);
     }
 
     private function getEtudiantConnecte(EtudiantRepository $etudiantRepository): Etudiant

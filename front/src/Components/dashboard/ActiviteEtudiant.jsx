@@ -18,6 +18,8 @@ import {
   Heart,
   UserPlus,
   UserMinus,
+  Award,
+  Download,
 } from "lucide-react";
 
 const ITEMS_PER_PAGE = 4;
@@ -387,6 +389,7 @@ export default function ActivitesEtudiant() {
         statut: data.statut || "realise",
         note: null,
         commentaireMedecin: null,
+        certificat: null,
         createdAt: new Date().toISOString(),
       };
 
@@ -859,6 +862,29 @@ export default function ActivitesEtudiant() {
                             {viewingActivite.soumission.commentaireMedecin}
                           </p>
                         )}
+                      </div>
+                    )}
+
+                    {viewingActivite.soumission.certificat && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-4">
+                        <p className="flex items-center gap-2 text-sm font-medium text-[#0F3D3E]">
+                          <Award size={18} className="text-amber-600" />
+                          Félicitations ! Votre certificat est disponible
+                        </p>
+
+                        <p className="mt-1 text-xs text-[#5C5A54]">
+                          N° {viewingActivite.soumission.certificat.numero}
+                        </p>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <a
+                            href={`/api/etudiant/activites/certificats/${viewingActivite.soumission.certificat.id}/telecharger`}
+                            className="inline-flex items-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-xs font-medium text-[#0F3D3E] shadow-sm transition hover:bg-[#FAF8F5]"
+                          >
+                            <Download size={14} />
+                            Télécharger votre certificat
+                          </a>
+                        </div>
                       </div>
                     )}
                   </div>

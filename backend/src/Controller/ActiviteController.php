@@ -12,6 +12,7 @@ use App\Repository\AvisActiviteRepository;
 use App\Repository\EtudiantRepository;
 use App\Repository\MedecinRepository;
 use App\Repository\SoumissionActiviteRepository;
+use App\Service\CertificatService;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ODM\MongoDB\DocumentNotFoundException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -434,7 +435,8 @@ class ActiviteController extends AbstractController
         Request $request,
         DocumentManager $dm,
         MedecinRepository $medecinRepository,
-        SoumissionActiviteRepository $soumissionRepository
+        SoumissionActiviteRepository $soumissionRepository,
+        CertificatService $certificatService
     ): JsonResponse {
         $medecin = $this->getMedecinConnecte($medecinRepository);
 
@@ -471,10 +473,27 @@ class ActiviteController extends AbstractController
         $soumission->setUpdatedAt(new \DateTimeImmutable());
         $dm->flush();
 
+        // Certificat automatique si note >= 10/20 (généré une seule fois)
+        $certificat = null;
+        try {
+            $certificat = $certificatService->genererSiEligible($soumission);
+        } catch (\Throwable $e) {
+            error_log('Génération du certificat impossible : ' . $e->getMessage());
+        }
+
+        $message = 'Note enregistrée avec succès.';
+        if ($certificat) {
+            $message .= ' Un certificat a été généré : l\'étudiant peut le télécharger depuis son espace.';
+        }
+
         return $this->json([
-            'message' => 'Note enregistrée avec succès.',
+            'message' => $message,
             'note'    => $soumission->getNote(),
             'commentaireMedecin' => $soumission->getCommentaireMedecin(),
+            'certificat' => $certificat ? [
+                'id'          => $certificat->getId(),
+                'numero'      => $certificat->getNumero(),
+            ] : null,
         ]);
     }
 
