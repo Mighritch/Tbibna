@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
+import AvisActivite from "./AvisActivite";
 import {
   BookOpen,
   Clock,
@@ -937,6 +938,15 @@ export default function ActivitesEtudiant() {
                   </div>
                 )}
               </div>
+
+              {/* Notes et commentaires (étudiants & médecins inscrits) */}
+              {(!viewingActivite.statut || viewingActivite.statut === "accepte") && (
+                <AvisActivite
+                  key={viewingActivite.id}
+                  activiteId={viewingActivite.id}
+                  isParticipant={viewingActivite.isParticipant}
+                />
+              )}
             </div>
 
             <div className="sticky bottom-0 flex justify-end border-t border-[#E4DFD3] bg-white px-6 py-4">

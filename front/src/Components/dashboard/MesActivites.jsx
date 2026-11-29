@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
+import AvisActivite from "./AvisActivite";
 import {
   Plus, BookOpen, Clock, BarChart3, AlertCircle, Pencil, Trash2, X, Save, Eye,
   ChevronLeft, ChevronRight, CheckCircle2, XCircle, Hourglass, ArrowUpDown, Users,
@@ -944,6 +945,9 @@ export default function MesActivites() {
                 <FavBtn modal a={v} busy={favoritingId === v.id} onClick={() => toggleFavori(v)} />
               </div>
             )}
+
+            {/* Notes et commentaires (étudiants & médecins inscrits) */}
+            {v.statut === "accepte" && <AvisActivite key={v.id} activiteId={v.id} isParticipant={v.isParticipant} />}
           </div>
         </Modal>
       )}

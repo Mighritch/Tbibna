@@ -8,6 +8,7 @@ use App\Document\SoumissionActivite;
 use App\Document\User;
 use App\Form\ActiviteType;
 use App\Repository\ActiviteRepository;
+use App\Repository\AvisActiviteRepository;
 use App\Repository\EtudiantRepository;
 use App\Repository\MedecinRepository;
 use App\Repository\SoumissionActiviteRepository;
@@ -133,7 +134,8 @@ class ActiviteController extends AbstractController
         DocumentManager $dm,
         MedecinRepository $medecinRepository,
         ActiviteRepository $activiteRepository,
-        ValidatorInterface $validator
+        ValidatorInterface $validator,
+        AvisActiviteRepository $avisRepository
     ): Response {
         $medecin = $this->getMedecinConnecte($medecinRepository);
 
@@ -152,6 +154,8 @@ class ActiviteController extends AbstractController
         }
 
         if ($request->isMethod('DELETE')) {
+            // Supprime aussi les notes/commentaires liés à l'activité
+            $avisRepository->supprimerParActivite($activite->getId());
             $dm->remove($activite);
             $dm->flush();
 
