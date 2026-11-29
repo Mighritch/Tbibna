@@ -8,6 +8,7 @@ use App\Document\SoumissionActivite;
 use App\Document\User;
 use App\Form\ActiviteType;
 use App\Repository\ActiviteRepository;
+use App\Repository\EtudiantRepository;
 use App\Repository\MedecinRepository;
 use App\Repository\SoumissionActiviteRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
@@ -239,6 +240,114 @@ class ActiviteController extends AbstractController
         ]);
     }
 
+    // === NOUVEAU : LISTE DES ÉTUDIANTS ET MÉDECINS INSCRITS À L'ACTIVITÉ ===
+    #[Route('/api/medecin/activites/{id}/participants', name: 'medecin_activite_participants', methods: ['GET'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function participants(
+        string $id,
+        ActiviteRepository $activiteRepository,
+        MedecinRepository $medecinRepository,
+        EtudiantRepository $etudiantRepository
+    ): JsonResponse {
+        $medecinConnecte = $this->getMedecinConnecte($medecinRepository);
+
+        $activite = $activiteRepository->find($id);
+
+        if (!$activite) {
+            return $this->json(['message' => 'Activité introuvable.'], 404);
+        }
+
+        if ($activite->getMedecin()?->getId() !== $medecinConnecte->getId()) {
+            return $this->json([
+                'message' => 'Vous n\'êtes pas autorisé à voir les participants de cette activité.'
+            ], 403);
+        }
+
+        $participantIds = $activite->getParticipants();
+        $etudiants = [];
+        $medecins = [];
+
+        foreach ($participantIds as $participantId) {
+            // 1. Recherche parmi les étudiants
+            $etudiant = $etudiantRepository->find($participantId);
+            if ($etudiant) {
+                $nomComplet = 'Étudiant';
+                $email = null;
+                $detail = null;
+
+                try {
+                    $utilisateur = $etudiant->getUtilisateur();
+                    if ($utilisateur) {
+                        $prenom = method_exists($utilisateur, 'getPrenom') ? ($utilisateur->getPrenom() ?? '') : '';
+                        $nom = method_exists($utilisateur, 'getNom') ? ($utilisateur->getNom() ?? '') : '';
+                        $nomComplet = trim($prenom . ' ' . $nom) ?: 'Étudiant';
+                        $email = method_exists($utilisateur, 'getEmail') ? $utilisateur->getEmail() : null;
+                    }
+                    if (method_exists($etudiant, 'getNiveau') && $etudiant->getNiveau()) {
+                        $detail = $etudiant->getNiveau();
+                    } elseif (method_exists($etudiant, 'getFiliere') && $etudiant->getFiliere()) {
+                        $detail = $etudiant->getFiliere();
+                    }
+                } catch (DocumentNotFoundException) {
+                    $nomComplet = 'Compte étudiant supprimé';
+                }
+
+                $etudiants[] = [
+                    'id'     => $etudiant->getId(),
+                    'type'   => 'etudiant',
+                    'nom'    => $nomComplet,
+                    'email'  => $email,
+                    'detail' => $detail,
+                ];
+                continue;
+            }
+
+            // 2. Recherche parmi les médecins
+            $medecin = $medecinRepository->find($participantId);
+            if ($medecin) {
+                $nomComplet = 'Médecin';
+                $email = null;
+                $detail = null;
+
+                try {
+                    $utilisateur = $medecin->getUtilisateur();
+                    if ($utilisateur) {
+                        $prenom = method_exists($utilisateur, 'getPrenom') ? ($utilisateur->getPrenom() ?? '') : '';
+                        $nom = method_exists($utilisateur, 'getNom') ? ($utilisateur->getNom() ?? '') : '';
+                        $nomComplet = trim($prenom . ' ' . $nom) ?: 'Médecin';
+                        $email = method_exists($utilisateur, 'getEmail') ? $utilisateur->getEmail() : null;
+                    }
+                    if (method_exists($medecin, 'getSpecialite') && $medecin->getSpecialite()) {
+                        $detail = $medecin->getSpecialite();
+                    }
+                } catch (DocumentNotFoundException) {
+                    $nomComplet = 'Compte médecin supprimé';
+                }
+
+                $medecins[] = [
+                    'id'     => $medecin->getId(),
+                    'type'   => 'medecin',
+                    'nom'    => 'Dr. ' . $nomComplet,
+                    'email'  => $email,
+                    'detail' => $detail,
+                ];
+            }
+        }
+
+        return $this->json([
+            'activite' => [
+                'id'              => $activite->getId(),
+                'titre'           => $activite->getTitre(),
+                'maxParticipants' => $activite->getMaxParticipants(),
+            ],
+            'etudiants'      => $etudiants,
+            'medecins'       => $medecins,
+            'totalEtudiants' => count($etudiants),
+            'totalMedecins'  => count($medecins),
+            'total'          => count($etudiants) + count($medecins),
+        ]);
+    }
+
     #[Route('/api/medecin/activites/{id}/soumissions', name: 'medecin_activite_soumissions', methods: ['GET'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function soumissions(
@@ -415,7 +524,6 @@ class ActiviteController extends AbstractController
         ]);
     }
 
-    // === NOUVEAU : INSCRIPTION D'UN MÉDECIN À L'ACTIVITÉ D'UN AUTRE MÉDECIN ===
     #[Route('/api/medecin/activites/{id}/participer', name: 'medecin_activite_participer', methods: ['POST', 'DELETE'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function participer(

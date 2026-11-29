@@ -4,6 +4,7 @@ import {
   Plus, BookOpen, Clock, BarChart3, AlertCircle, Pencil, Trash2, X, Save, Eye,
   ChevronLeft, ChevronRight, CheckCircle2, XCircle, Hourglass, ArrowUpDown, Users,
   FileText, Send, Heart, Globe, Tag, Calendar, Coins, Award, UserPlus, UserMinus,
+  GraduationCap, Stethoscope, Mail,
 } from "lucide-react";
 
 const ITEMS_PER_PAGE = 4;
@@ -137,8 +138,8 @@ const Alert = ({ big, className = "", children }) => (
   </div>
 );
 
-const Empty = ({ modal, title, text, children }) => {
-  const I = modal ? FileText : BookOpen;
+const Empty = ({ modal, icon: CustomIcon, title, text, children }) => {
+  const I = CustomIcon || (modal ? FileText : BookOpen);
   const T = modal ? "p" : "h3";
   return (
     <div
@@ -334,6 +335,8 @@ export default function MesActivites() {
   const [formError, setFormError] = useState(null);
   const [viewingActivite, setViewingActivite] = useState(null);
   const [soumissionsModal, setSoumissionsModal] = useState(null);
+  const [participantsModal, setParticipantsModal] = useState(null);
+  const [participantsTab, setParticipantsTab] = useState("all");
   const [notingId, setNotingId] = useState(null);
   const [noteForm, setNoteForm] = useState(EMPTY_NOTE);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -503,6 +506,44 @@ export default function MesActivites() {
     }
   };
 
+  // ===== Participants (Étudiants & Médecins) =====
+  const openParticipantsModal = async (act) => {
+    setParticipantsTab("all");
+    setParticipantsModal({
+      activite: act,
+      etudiants: [],
+      medecins: [],
+      totalEtudiants: 0,
+      totalMedecins: 0,
+      total: 0,
+      loading: true,
+      error: null,
+    });
+    try {
+      const d = await request(`/api/medecin/activites/${act.id}/participants`, {
+        error: "Impossible de charger la liste des inscrits",
+      });
+      setParticipantsModal({
+        activite: act,
+        etudiants: d.etudiants || [],
+        medecins: d.medecins || [],
+        totalEtudiants: d.totalEtudiants ?? (d.etudiants?.length || 0),
+        totalMedecins: d.totalMedecins ?? (d.medecins?.length || 0),
+        total: d.total ?? 0,
+        loading: false,
+        error: null,
+      });
+    } catch (err) {
+      console.error(err);
+      setParticipantsModal((p) => ({ ...p, loading: false, error: err.message || "Une erreur est survenue" }));
+    }
+  };
+
+  const closeParticipantsModal = () => {
+    setParticipantsModal(null);
+    setParticipantsTab("all");
+  };
+
   // ===== Soumissions =====
   const openSoumissionsModal = async (act) => {
     setSoumissionsModal({ activite: act, soumissions: [], total: 0, loading: true, error: null });
@@ -562,8 +603,16 @@ export default function MesActivites() {
 
   const v = viewingActivite;
   const sm = soumissionsModal;
+  const pm = participantsModal;
   const maxNote = sm?.activite?.note ?? 20;
   const addLink = "/dashboard/medecin/activites/ajouter";
+
+  const participantsAffiches = useMemo(() => {
+    if (!pm) return [];
+    if (participantsTab === "etudiants") return pm.etudiants;
+    if (participantsTab === "medecins") return pm.medecins;
+    return [...pm.medecins, ...pm.etudiants];
+  }, [pm, participantsTab]);
 
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-6 sm:p-8">
@@ -722,11 +771,25 @@ export default function MesActivites() {
                   <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-[#737873]">
                     <Meta icon={Clock}>{act.duree} min</Meta>
                     <Meta icon={BarChart3}>{act.difficulte}</Meta>
-                    <Meta icon={Users} cls="font-medium text-[#0F3D3E]">
-                      {act.nbParticipants ?? 0}
-                      {act.maxParticipants ? ` / ${act.maxParticipants}` : ""} participant
-                      {(act.nbParticipants ?? 0) > 1 ? "s" : ""}
-                    </Meta>
+                    {mes ? (
+                      <button
+                        type="button"
+                        onClick={() => openParticipantsModal(act)}
+                        title="Voir les étudiants et médecins inscrits"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0F3D3E]/5 px-2 py-1 font-medium text-[#0F3D3E] underline-offset-2 transition hover:bg-[#0F3D3E]/15 hover:underline"
+                      >
+                        <Users size={14} />
+                        {act.nbParticipants ?? 0}
+                        {act.maxParticipants ? ` / ${act.maxParticipants}` : ""} inscrit
+                        {(act.nbParticipants ?? 0) > 1 ? "s" : ""}
+                      </button>
+                    ) : (
+                      <Meta icon={Users} cls="font-medium text-[#0F3D3E]">
+                        {act.nbParticipants ?? 0}
+                        {act.maxParticipants ? ` / ${act.maxParticipants}` : ""} participant
+                        {(act.nbParticipants ?? 0) > 1 ? "s" : ""}
+                      </Meta>
+                    )}
                     {act.note != null && (
                       <Meta icon={Award} cls="text-[#0F3D3E]">/{act.note}</Meta>
                     )}
@@ -739,8 +802,8 @@ export default function MesActivites() {
                     </p>
                   )}
 
-                  <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-[#E4DFD3] pt-4">
-                    <button type="button" onClick={() => setViewingActivite(act)} className={`${B} flex-1 px-4 ${OUTLINE}`}>
+                  <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#E4DFD3] pt-4">
+                    <button type="button" onClick={() => setViewingActivite(act)} className={`${B} flex-1 px-3 ${OUTLINE}`}>
                       <Eye size={16} />
                       Voir
                     </button>
@@ -756,8 +819,17 @@ export default function MesActivites() {
                       <>
                         <button
                           type="button"
+                          onClick={() => openParticipantsModal(act)}
+                          title="Voir les étudiants et médecins inscrits"
+                          className={`${B} flex-1 px-3 border-sky-200 bg-sky-50/70 text-sky-800 hover:bg-sky-100`}
+                        >
+                          <Users size={16} />
+                          Inscrits ({act.nbParticipants ?? 0})
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openSoumissionsModal(act)}
-                          className={`${B} flex-1 px-4 border-[#0F3D3E]/20 bg-[#0F3D3E]/5 text-[#0F3D3E] hover:bg-[#0F3D3E]/10`}
+                          className={`${B} flex-1 px-3 border-[#0F3D3E]/20 bg-[#0F3D3E]/5 text-[#0F3D3E] hover:bg-[#0F3D3E]/10`}
                         >
                           <FileText size={16} />
                           Soumissions
@@ -823,6 +895,23 @@ export default function MesActivites() {
               ))}
             </div>
 
+            {mes && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = v;
+                    setViewingActivite(null);
+                    openParticipantsModal(target);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 transition hover:bg-sky-100"
+                >
+                  <Users size={16} />
+                  Voir la liste des inscrits ({v.nbParticipants ?? 0})
+                </button>
+              </div>
+            )}
+
             {mes && v.statut === "en_attente" && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 Cette activité est en attente de validation par un administrateur. Elle n’est pas encore visible sur la plateforme.
@@ -853,6 +942,120 @@ export default function MesActivites() {
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <InscrireBtn modal a={v} busy={participatingId === v.id} onClick={() => toggleParticiper(v)} />
                 <FavBtn modal a={v} busy={favoritingId === v.id} onClick={() => toggleFavori(v)} />
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {/* Modal Participants (Étudiants & Médecins inscrits) */}
+      {pm && (
+        <Modal
+          title="Participants inscrits à l'activité"
+          sub={pm.activite?.titre}
+          wide
+          onClose={closeParticipantsModal}
+          footer
+        >
+          <div className="p-6">
+            {pm.loading ? (
+              <Big py="py-12" />
+            ) : pm.error ? (
+              <Alert>{pm.error}</Alert>
+            ) : pm.total === 0 ? (
+              <Empty
+                modal
+                icon={Users}
+                title="Aucun participant inscrit pour le moment"
+                text="Les étudiants et médecins qui s'inscriront à cette activité apparaîtront ici."
+              />
+            ) : (
+              <div className="space-y-5">
+                {/* Compteurs & Filtres par rôle */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      ["all", `Tous (${pm.total})`],
+                      ["etudiants", `Étudiants (${pm.totalEtudiants})`],
+                      ["medecins", `Médecins (${pm.totalMedecins})`],
+                    ].map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setParticipantsTab(key)}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                          participantsTab === key
+                            ? "bg-[#0F3D3E] text-white"
+                            : "border border-[#E4DFD3] bg-[#FAF8F5] text-[#0F3D3E] hover:bg-white"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {pm.activite?.maxParticipants && (
+                    <span className="text-xs font-medium text-[#5C5A54]">
+                      Capacité : {pm.total} / {pm.activite.maxParticipants} places
+                    </span>
+                  )}
+                </div>
+
+                {/* Liste des inscrits */}
+                {participantsAffiches.length === 0 ? (
+                  <Empty
+                    modal
+                    icon={Users}
+                    title="Aucun inscrit dans cette catégorie"
+                    text="Sélectionnez un autre onglet ci-dessus."
+                  />
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {participantsAffiches.map((p) => {
+                      const isMedecin = p.type === "medecin";
+                      return (
+                        <div
+                          key={`${p.type}-${p.id}`}
+                          className="flex items-start justify-between gap-3 rounded-2xl border border-[#E4DFD3] bg-[#FAF8F5] p-4"
+                        >
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                                isMedecin
+                                  ? "bg-[#0F3D3E] text-[#F4C95D]"
+                                  : "bg-sky-100 text-sky-700"
+                              }`}
+                            >
+                              {isMedecin ? <Stethoscope size={17} /> : <GraduationCap size={17} />}
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-[#0F3D3E]">{p.nom}</p>
+                              {p.detail && (
+                                <p className="mt-0.5 text-xs text-[#5C5A54]">{p.detail}</p>
+                              )}
+                              {p.email && (
+                                <p className="mt-1 flex items-center gap-1 text-xs text-[#737873]">
+                                  <Mail size={12} />
+                                  {p.email}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                              isMedecin
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-sky-50 text-sky-700"
+                            }`}
+                          >
+                            {isMedecin ? "Médecin" : "Étudiant"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
