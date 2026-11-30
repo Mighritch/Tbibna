@@ -1,6 +1,4 @@
-/* ===== Navbar Base ===== */
-
-.navbar {
+*.navbar {
   position: sticky;
   top: 0;
   left: 0;
@@ -159,6 +157,46 @@
   font-weight: 500;
   color: #fbf9f4;
   text-decoration: none;
+}
+
+/* ===== 🔔 Cloche de notifications ===== */
+
+.navbar__bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  color: #0f3d3e;
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.navbar__bell:hover {
+  background-color: rgba(15, 61, 62, 0.08);
+  color: #082829;
+}
+
+.navbar__bell-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 999px;
+  border: 2px solid #e0f2fe; /* même couleur que le fond de la navbar */
+  box-sizing: content-box;
 }
 
 /* ===== Bouton Hamburger (Fenêtre Réduite) ===== */

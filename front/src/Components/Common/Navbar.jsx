@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Menu, X, LogOut, User as UserIcon } from "lucide-react";
+import { Menu, X, LogOut, Bell, User as UserIcon } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import "./Navbar.css";
 
@@ -70,7 +70,6 @@ function getNavLinks(user) {
       { label: "Examens", to: "/dashboard/admin/examens" },
       { label: "Formations", to: "/dashboard/admin/formations" },
       { label: "Évènements", to: "/dashboard/admin/evenements" },
-
     ];
   } else if (medecin) {
     links = [
@@ -107,6 +106,7 @@ function getNavLinks(user) {
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -125,6 +125,42 @@ export default function Navbar() {
       document.body.style.overflow = "";
     };
   }, [open]);
+
+  // =====================================================
+  // Nombre de notifications non lues (optionnel, silencieux)
+  // Adapte l'URL à ton API. Si elle n'existe pas : badge masqué.
+  // setState n'est appelé que dans le callback asynchrone (fetch),
+  // jamais de façon synchrone dans le corps de l'effet.
+  // =====================================================
+  useEffect(() => {
+    if (!user) return;
+
+    let isMounted = true;
+
+    const fetchUnread = async () => {
+      try {
+        const res = await fetch("/api/notifications/unread-count", {
+          credentials: "include",
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (isMounted) setUnreadCount(Number(data?.count) || 0);
+      } catch {
+        // Silencieux
+      }
+    };
+
+    fetchUnread();
+    const interval = setInterval(fetchUnread, 60000); // toutes les 60 s
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [user]);
+
+  // Valeur dérivée : 0 si déconnecté (pas besoin de reset dans l'effet)
+  const displayedUnread = user ? unreadCount : 0;
 
   const handleLogout = async () => {
     setOpen(false);
@@ -180,6 +216,26 @@ export default function Navbar() {
               </>
             )}
           </div>
+
+          {/* 🔔 Cloche de notifications (visible desktop + mobile) */}
+          {!loading && user && (
+            <Link
+              to="/notifications"
+              className="navbar__bell"
+              aria-label={
+                displayedUnread > 0
+                  ? `Notifications (${displayedUnread} non lues)`
+                  : "Notifications"
+              }
+            >
+              <Bell size={20} strokeWidth={2} />
+              {displayedUnread > 0 && (
+                <span className="navbar__bell-badge">
+                  {displayedUnread > 9 ? "9+" : displayedUnread}
+                </span>
+              )}
+            </Link>
+          )}
 
           <button
             type="button"
