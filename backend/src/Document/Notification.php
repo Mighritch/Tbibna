@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Document;
+
+use App\Repository\NotificationRepository;
+use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
+
+#[ODM\Document(collection: "notifications", repositoryClass: NotificationRepository::class)]
+class Notification
+{
+    #[ODM\Id]
+    private ?string $id = null;
+
+    /** Ex : "nouvelle_activite" */
+    #[ODM\Field(type: "string")]
+    private string $type = '';
+
+    #[ODM\Field(type: "string")]
+    private string $titre = '';
+
+    #[ODM\Field(type: "string")]
+    private string $message = '';
+
+    /** Lien frontend vers lequel la notification redirige */
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $lien = null;
+
+    /** Rôle destinataire (ex : ROLE_ADMIN) : visible par tous les utilisateurs ayant ce rôle */
+    #[ODM\Field(type: "string")]
+    private string $destinataireRole = 'ROLE_ADMIN';
+
+    /** IDs des utilisateurs qui ont déjà lu la notification */
+    #[ODM\Field(type: "collection")]
+    private array $readBy = [];
+
+    #[ODM\Field(type: "date_immutable")]
+    private ?\DateTimeImmutable $createdAt = null;
+
+    public function __construct()
+    {
+        $this->createdAt = new \DateTimeImmutable();
+        $this->readBy = [];
+    }
+
+    public function getId(): ?string { return $this->id; }
+
+    public function getType(): string { return $this->type; }
+    public function setType(string $type): static { $this->type = $type; return $this; }
+
+    public function getTitre(): string { return $this->titre; }
+    public function setTitre(string $titre): static { $this->titre = $titre; return $this; }
+
+    public function getMessage(): string { return $this->message; }
+    public function setMessage(string $message): static { $this->message = $message; return $this; }
+
+    public function getLien(): ?string { return $this->lien; }
+    public function setLien(?string $lien): static { $this->lien = $lien; return $this; }
+
+    public function getDestinataireRole(): string { return $this->destinataireRole; }
+    public function setDestinataireRole(string $role): static { $this->destinataireRole = $role; return $this; }
+
+    public function getReadBy(): array { return $this->readBy ?? []; }
+
+    public function isReadBy(string $userId): bool
+    {
+        return in_array($userId, $this->getReadBy(), true);
+    }
+
+    public function markReadBy(string $userId): static
+    {
+        $readBy = $this->getReadBy();
+        if (!in_array($userId, $readBy, true)) {
+            $readBy[] = $userId;
+            $this->readBy = $readBy;
+        }
+        return $this;
+    }
+
+    public function getCreatedAt(): ?\DateTimeImmutable { return $this->createdAt; }
+}

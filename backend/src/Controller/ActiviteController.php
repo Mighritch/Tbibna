@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Document\Activite;
 use App\Document\Medecin;
+use App\Document\Notification;
 use App\Document\SoumissionActivite;
 use App\Document\User;
 use App\Form\ActiviteType;
@@ -101,6 +102,9 @@ class ActiviteController extends AbstractController
 
             $dm->persist($activite);
             $dm->flush();
+
+            // Notification pour les administrateurs (ne bloque jamais la création)
+            $this->notifierAdmins($dm, $activite, $medecin);
 
             return $this->json([
                 'id' => $activite->getId(),
@@ -603,6 +607,37 @@ class ActiviteController extends AbstractController
             'isParticipant' => false,
             'nbParticipants' => count($activite->getParticipants()),
         ]);
+    }
+
+    private function notifierAdmins(DocumentManager $dm, Activite $activite, Medecin $medecin): void
+    {
+        try {
+            $nomMedecin = 'Un médecin';
+            try {
+                $u = $medecin->getUtilisateur();
+                if ($u) {
+                    $nom = trim(($u->getPrenom() ?? '') . ' ' . ($u->getNom() ?? ''));
+                    if ($nom !== '') {
+                        $nomMedecin = 'Dr. ' . $nom;
+                    }
+                }
+            } catch (DocumentNotFoundException) {
+                // on garde le libellé par défaut
+            }
+
+            $notification = new Notification();
+            $notification
+                ->setType('nouvelle_activite')
+                ->setTitre('Nouvelle activité à valider')
+                ->setMessage(sprintf('%s a ajouté l\'activité « %s ».', $nomMedecin, $activite->getTitre()))
+                ->setLien('/dashboard/admin/activites')
+                ->setDestinataireRole('ROLE_ADMIN');
+
+            $dm->persist($notification);
+            $dm->flush();
+        } catch (\Throwable $e) {
+            error_log('Notification admin impossible : ' . $e->getMessage());
+        }
     }
 
     private function hydrateActivite(Activite $activite, array $payload): void

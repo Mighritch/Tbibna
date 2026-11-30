@@ -1,5 +1,6 @@
 import { Routes, Route } from "react-router-dom";
 import Navbar from "./Components/Common/Navbar";
+import Notifications from "./Components/Common/Notifications";
 import Login from "./Components/auth/Login";
 import Register from "./Components/auth/Register";
 import ProtectedRoute from "./Components/auth/ProtectedRoute";
@@ -351,6 +352,15 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute allowedRoles={["ROLE_ADMIN", "ROLE_MEDECIN", "ROLE_ETUDIANT"]}>
+                <Notifications />
+              </ProtectedRoute>
+            }
+          />
 
           <Route path="/dashboard" element={<RoleRedirect />} />
 

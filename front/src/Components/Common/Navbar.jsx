@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Menu, X, LogOut, Bell, User as UserIcon } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
@@ -107,6 +107,9 @@ export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [toast, setToast] = useState(null);
+  const prevCountRef = useRef(null);
+  const toastTimerRef = useRef(null);
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -127,39 +130,60 @@ export default function Navbar() {
   }, [open]);
 
   // =====================================================
-  // Nombre de notifications non lues (optionnel, silencieux)
-  // Adapte l'URL à ton API. Si elle n'existe pas : badge masqué.
-  // setState n'est appelé que dans le callback asynchrone (fetch),
-  // jamais de façon synchrone dans le corps de l'effet.
+  // Notifications quasi temps réel : vérification toutes les 5 s.
+  // Si le compteur augmente, un toast s'affiche.
+  // setState n'est appelé que dans le callback asynchrone (fetch).
   // =====================================================
   useEffect(() => {
     if (!user) return;
 
     let isMounted = true;
+    prevCountRef.current = null;
 
     const fetchUnread = async () => {
+      if (document.hidden) return; // onglet inactif : on économise les requêtes
       try {
         const res = await fetch("/api/notifications/unread-count", {
           credentials: "include",
+          headers: { Accept: "application/json" },
         });
         if (!res.ok) return;
         const data = await res.json();
-        if (isMounted) setUnreadCount(Number(data?.count) || 0);
+        if (!isMounted) return;
+
+        const count = Number(data?.count) || 0;
+        const prev = prevCountRef.current;
+        prevCountRef.current = count;
+        setUnreadCount(count);
+
+        // Nouvelle notification arrivée (pas au premier chargement)
+        if (prev !== null && count > prev && data?.latest) {
+          setToast({
+            titre: data.latest.titre,
+            message: data.latest.message,
+            lien: data.latest.lien,
+          });
+          clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = setTimeout(() => setToast(null), 8000);
+        }
       } catch {
         // Silencieux
       }
     };
 
     fetchUnread();
-    const interval = setInterval(fetchUnread, 60000); // toutes les 60 s
+    const interval = setInterval(fetchUnread, 5000);
+    document.addEventListener("visibilitychange", fetchUnread);
 
     return () => {
       isMounted = false;
       clearInterval(interval);
+      clearTimeout(toastTimerRef.current);
+      document.removeEventListener("visibilitychange", fetchUnread);
     };
   }, [user]);
 
-  // Valeur dérivée : 0 si déconnecté (pas besoin de reset dans l'effet)
+  // Valeur dérivée : 0 si déconnecté (pas de reset dans l'effet)
   const displayedUnread = user ? unreadCount : 0;
 
   const handleLogout = async () => {
@@ -316,6 +340,36 @@ export default function Navbar() {
           </div>
         </div>
       </div>
+
+      {/* 🔔 Toast : nouvelle notification */}
+      {toast && (
+        <div className="fixed right-4 top-20 z-[60] w-[90%] max-w-sm animate-[fadeIn_0.3s_ease-out]">
+          <div className="flex items-start gap-3 rounded-2xl border border-[#E4DFD3] bg-white p-4 shadow-lg">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F3D3E] text-[#E8C77E]">
+              <Bell size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[#0F3D3E]">{toast.titre}</p>
+              <p className="mt-0.5 text-sm text-[#5C5A54]">{toast.message}</p>
+              <Link
+                to={toast.lien || "/notifications"}
+                onClick={() => setToast(null)}
+                className="mt-2 inline-block text-sm font-medium text-[#0F3D3E] underline underline-offset-2"
+              >
+                Voir
+              </Link>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="shrink-0 text-[#5C5A54] hover:text-[#0F3D3E]"
+              aria-label="Fermer"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
