@@ -11,7 +11,7 @@ class Notification
     #[ODM\Id]
     private ?string $id = null;
 
-    /** Ex : "nouvelle_activite" */
+    /** Ex : "nouvelle_activite", "activite_acceptee", "activite_refusee" */
     #[ODM\Field(type: "string")]
     private string $type = '';
 
@@ -26,8 +26,12 @@ class Notification
     private ?string $lien = null;
 
     /** Rôle destinataire (ex : ROLE_ADMIN) : visible par tous les utilisateurs ayant ce rôle */
-    #[ODM\Field(type: "string")]
-    private string $destinataireRole = 'ROLE_ADMIN';
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $destinataireRole = null;
+
+    /** ID du User destinataire précis (ex : médecin propriétaire de l'activité) */
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $destinataireUserId = null;
 
     /** IDs des utilisateurs qui ont déjà lu la notification */
     #[ODM\Field(type: "collection")]
@@ -56,8 +60,11 @@ class Notification
     public function getLien(): ?string { return $this->lien; }
     public function setLien(?string $lien): static { $this->lien = $lien; return $this; }
 
-    public function getDestinataireRole(): string { return $this->destinataireRole; }
-    public function setDestinataireRole(string $role): static { $this->destinataireRole = $role; return $this; }
+    public function getDestinataireRole(): ?string { return $this->destinataireRole; }
+    public function setDestinataireRole(?string $role): static { $this->destinataireRole = $role; return $this; }
+
+    public function getDestinataireUserId(): ?string { return $this->destinataireUserId; }
+    public function setDestinataireUserId(?string $userId): static { $this->destinataireUserId = $userId; return $this; }
 
     public function getReadBy(): array { return $this->readBy ?? []; }
 

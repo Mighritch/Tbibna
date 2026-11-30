@@ -15,26 +15,21 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('IS_AUTHENTICATED_FULLY')]
 class NotificationController extends AbstractController
 {
-    /**
-     * Pour l'instant seuls les administrateurs reçoivent des notifications.
-     * Les autres rôles obtiennent une liste vide (la cloche reste simplement sans badge).
-     */
     #[Route('', name: 'app_notification_index', methods: ['GET'])]
     public function index(NotificationRepository $repo): JsonResponse
     {
-        if (!$this->isGranted('ROLE_ADMIN')) {
-            return $this->json(['notifications' => [], 'unread' => 0]);
-        }
+        $user = $this->currentUser();
+        $userId = (string) $user->getId();
+        $roles = $user->getRoles();
 
-        $userId = $this->currentUserId();
-        $items = $repo->findByRole('ROLE_ADMIN', 50);
+        $items = $repo->findForUser($roles, $userId, 50);
 
         return $this->json([
             'notifications' => array_map(
                 fn(Notification $n) => $this->serialize($n, $userId),
                 $items
             ),
-            'unread' => $repo->countUnread('ROLE_ADMIN', $userId),
+            'unread' => $repo->countUnreadForUser($roles, $userId),
         ]);
     }
 
@@ -42,15 +37,14 @@ class NotificationController extends AbstractController
     #[Route('/unread-count', name: 'app_notification_unread_count', methods: ['GET'])]
     public function unreadCount(NotificationRepository $repo): JsonResponse
     {
-        if (!$this->isGranted('ROLE_ADMIN')) {
-            return $this->json(['count' => 0, 'latest' => null]);
-        }
+        $user = $this->currentUser();
+        $userId = (string) $user->getId();
+        $roles = $user->getRoles();
 
-        $userId = $this->currentUserId();
-        $latest = $repo->findLatestUnread('ROLE_ADMIN', $userId);
+        $latest = $repo->findLatestUnreadForUser($roles, $userId);
 
         return $this->json([
-            'count'  => $repo->countUnread('ROLE_ADMIN', $userId),
+            'count'  => $repo->countUnreadForUser($roles, $userId),
             'latest' => $latest ? $this->serialize($latest, $userId) : null,
         ]);
     }
@@ -58,12 +52,11 @@ class NotificationController extends AbstractController
     #[Route('/read-all', name: 'app_notification_read_all', methods: ['PUT'])]
     public function readAll(NotificationRepository $repo, DocumentManager $dm): JsonResponse
     {
-        if (!$this->isGranted('ROLE_ADMIN')) {
-            return $this->json(['message' => 'Accès refusé.'], 403);
-        }
+        $user = $this->currentUser();
+        $userId = (string) $user->getId();
+        $roles = $user->getRoles();
 
-        $userId = $this->currentUserId();
-        foreach ($repo->findUnread('ROLE_ADMIN', $userId) as $n) {
+        foreach ($repo->findUnreadForUser($roles, $userId) as $n) {
             $n->markReadBy($userId);
         }
         $dm->flush();
@@ -74,28 +67,42 @@ class NotificationController extends AbstractController
     #[Route('/{id}/read', name: 'app_notification_read', methods: ['PUT'])]
     public function markRead(string $id, NotificationRepository $repo, DocumentManager $dm): JsonResponse
     {
-        if (!$this->isGranted('ROLE_ADMIN')) {
-            return $this->json(['message' => 'Accès refusé.'], 403);
-        }
+        $user = $this->currentUser();
+        $userId = (string) $user->getId();
 
         $notification = $repo->find($id);
         if (!$notification) {
             return $this->json(['message' => 'Notification introuvable.'], 404);
         }
 
-        $notification->markReadBy($this->currentUserId());
+        if (!$this->canAccess($notification, $user)) {
+            return $this->json(['message' => 'Accès refusé.'], 403);
+        }
+
+        $notification->markReadBy($userId);
         $dm->flush();
 
         return $this->json(['message' => 'Notification lue.']);
     }
 
-    private function currentUserId(): string
+    private function canAccess(Notification $notification, User $user): bool
+    {
+        $userId = (string) $user->getId();
+        if ($notification->getDestinataireUserId() === $userId) {
+            return true;
+        }
+
+        $role = $notification->getDestinataireRole();
+        return $role !== null && in_array($role, $user->getRoles(), true);
+    }
+
+    private function currentUser(): User
     {
         $user = $this->getUser();
         if (!$user instanceof User) {
             throw $this->createAccessDeniedException('Utilisateur non authentifié.');
         }
-        return (string) $user->getId();
+        return $user;
     }
 
     private function serialize(Notification $n, string $userId): array

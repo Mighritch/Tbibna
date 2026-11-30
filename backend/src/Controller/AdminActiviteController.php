@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Document\Activite;
+use App\Document\Notification;
 use App\Repository\ActiviteRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ODM\MongoDB\DocumentNotFoundException;
@@ -167,22 +168,18 @@ class AdminActiviteController extends AbstractController
         $activite->setStatut($statut);
         $dm->flush();
 
+        // ========== NOTIFICATION TEMPS RÉEL AU MÉDECIN (ACCEPTÉ OU REFUSÉ) ==========
+        if ($statut !== $ancienStatut && in_array($statut, ['accepte', 'refuse'], true)) {
+            $this->notifierMedecin($dm, $activite, $statut);
+        }
+
         // ========== ENVOI EMAIL UNIQUEMENT SI PASSAGE À "accepte" ==========
         $emailSent = false;
         $emailError = null;
 
         if ($statut === 'accepte' && $ancienStatut !== 'accepte') {
             try {
-                $medecin = $activite->getMedecin();
-                $utilisateur = null;
-
-                if ($medecin) {
-                    if (method_exists($medecin, 'getUtilisateur')) {
-                        $utilisateur = $medecin->getUtilisateur();
-                    } elseif (method_exists($medecin, 'getUser')) {
-                        $utilisateur = $medecin->getUser();
-                    }
-                }
+                $utilisateur = $this->resolveMedecinUser($activite);
 
                 $emailMedecin = null;
                 if ($utilisateur) {
@@ -220,6 +217,73 @@ class AdminActiviteController extends AbstractController
         }
 
         return $this->json($response);
+    }
+
+    private function notifierMedecin(DocumentManager $dm, Activite $activite, string $statut): void
+    {
+        try {
+            $utilisateur = $this->resolveMedecinUser($activite);
+            $userId = $utilisateur && method_exists($utilisateur, 'getId')
+                ? (string) $utilisateur->getId()
+                : null;
+
+            if (!$userId) {
+                return;
+            }
+
+            $titreActivite = $activite->getTitre() ?? 'Votre activité';
+
+            if ($statut === 'accepte') {
+                $type = 'activite_acceptee';
+                $titre = 'Activité acceptée';
+                $message = sprintf(
+                    'Votre activité « %s » a été validée par un administrateur et est désormais publiée.',
+                    $titreActivite
+                );
+            } else {
+                $type = 'activite_refusee';
+                $titre = 'Activité refusée';
+                $motif = $activite->getMotifRefus();
+                $message = $motif
+                    ? sprintf('Votre activité « %s » a été refusée. Motif : %s', $titreActivite, $motif)
+                    : sprintf('Votre activité « %s » a été refusée par un administrateur.', $titreActivite);
+            }
+
+            $notification = new Notification();
+            $notification
+                ->setType($type)
+                ->setTitre($titre)
+                ->setMessage($message)
+                ->setLien('/dashboard/medecin/activites')
+                ->setDestinataireUserId($userId);
+
+            $dm->persist($notification);
+            $dm->flush();
+        } catch (\Throwable $e) {
+            error_log('Notification médecin impossible : ' . $e->getMessage());
+        }
+    }
+
+    private function resolveMedecinUser(Activite $activite): ?object
+    {
+        try {
+            $medecin = $activite->getMedecin();
+            if (!$medecin) {
+                return null;
+            }
+
+            if (method_exists($medecin, 'getUtilisateur')) {
+                return $medecin->getUtilisateur();
+            }
+
+            if (method_exists($medecin, 'getUser')) {
+                return $medecin->getUser();
+            }
+        } catch (DocumentNotFoundException) {
+            return null;
+        }
+
+        return null;
     }
 
     private function sendApprovalEmail(string $toEmail, Activite $activite): void
