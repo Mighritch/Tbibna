@@ -20,7 +20,9 @@ import {
   BookCheck,
   Star,
   ArrowUpDown,
+  MessageSquare,
 } from "lucide-react";
+import AvisCoursModal from "./AvisCoursModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -64,6 +66,7 @@ export default function CoursEtudiant() {
   const [resumes, setResumes] = useState({});
   const [favoriLoading, setFavoriLoading] = useState({});
   const [noteLoading, setNoteLoading] = useState({});
+  const [avisCoursId, setAvisCoursId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
@@ -266,6 +269,9 @@ export default function CoursEtudiant() {
                 maNote: data.maNote,
                 moyenneNotes: data.moyenneNotes,
                 nombreNotes: data.nombreNotes,
+                monAvis: c.monAvis
+                  ? { ...c.monAvis, note: data.maNote }
+                  : c.monAvis,
               }
             : c
         )
@@ -277,6 +283,14 @@ export default function CoursEtudiant() {
       setNoteLoading((prev) => ({ ...prev, [coursId]: false }));
     }
   };
+
+  const handleAvisChange = (coursId, patch) => {
+    setCours((prev) =>
+      prev.map((c) => (c.id === coursId ? { ...c, ...patch } : c))
+    );
+  };
+
+  const coursAvisSelectionne = cours.find((c) => c.id === avisCoursId) || null;
 
   const getTypeIcon = (type) => {
     switch (type) {
@@ -739,6 +753,22 @@ export default function CoursEtudiant() {
                         </span>
                       </div>
 
+                      <button
+                        type="button"
+                        onClick={() => setAvisCoursId(c.id)}
+                        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100/70"
+                      >
+                        <MessageSquare size={14} />
+                        {c.estProprietaire
+                          ? "Voir les avis"
+                          : c.monAvis
+                          ? "Modifier mon avis"
+                          : "Donner mon avis"}
+                        <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[11px]">
+                          {c.nombreAvis || 0}
+                        </span>
+                      </button>
+
                       {resumeState.text && (
                         <div className="mt-4 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-3.5">
                           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#2A6B59]">
@@ -855,6 +885,14 @@ export default function CoursEtudiant() {
           </>
         )}
       </div>
+
+      {coursAvisSelectionne && (
+        <AvisCoursModal
+          cours={coursAvisSelectionne}
+          onClose={() => setAvisCoursId(null)}
+          onChange={handleAvisChange}
+        />
+      )}
     </div>
   );
 }

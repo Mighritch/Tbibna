@@ -48,6 +48,12 @@ class Cours
     #[ODM\Field(type: "collection")]
     private array $notes = [];
 
+    // Avis (commentaire + note) laissés par les étudiants et les médecins.
+    // Un seul avis par utilisateur. Structure d'une entrée :
+    // ['userId','auteurNom','role' ('etudiant'|'medecin'),'note','commentaire','dateCreation','dateModification']
+    #[ODM\Field(type: "collection")]
+    private array $avis = [];
+
     // Objectifs pédagogiques du cours
     #[ODM\Field(type: "collection")]
     private array $objectifs = [];
@@ -89,6 +95,7 @@ class Cours
         $this->favorisUserIds = [];
         $this->specialites = [];
         $this->notes = [];
+        $this->avis = [];
         $this->objectifs = [];
     }
 
@@ -232,6 +239,15 @@ class Cours
                 'note' => $note,
             ];
         }
+
+        // Garde la note de l'avis (s'il existe) synchronisée
+        foreach ($this->avis as &$avisEntry) {
+            if (($avisEntry['userId'] ?? null) === $userId) {
+                $avisEntry['note'] = $note;
+                break;
+            }
+        }
+        unset($avisEntry);
     }
 
     public function getMoyenneNotes(): ?float
@@ -260,6 +276,100 @@ class Cours
         }
         return null;
     }
+
+    // ----------------------- AVIS -----------------------
+
+    public function getAvis(): array
+    {
+        return array_values($this->avis);
+    }
+
+    public function getNombreAvis(): int
+    {
+        return count($this->avis);
+    }
+
+    public function getAvisByUser(?string $userId): ?array
+    {
+        if (!$userId) {
+            return null;
+        }
+        foreach ($this->avis as $entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                return $entry;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Crée ou met à jour l'avis d'un utilisateur (1 avis max par utilisateur)
+     * et met à jour sa note (utilisée pour la moyenne du cours).
+     *
+     * @return array l'avis enregistré
+     */
+    public function ajouterOuModifierAvis(
+        string $userId,
+        string $auteurNom,
+        string $role,
+        int $note,
+        ?string $commentaire
+    ): array {
+        $note = max(1, min(5, $note));
+        $now = (new \DateTime())->format('Y-m-d H:i:s');
+
+        // Met à jour la liste des notes (moyenne)
+        $this->noterParUser($userId, $note);
+
+        foreach ($this->avis as &$entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                $entry['auteurNom'] = $auteurNom;
+                $entry['role'] = $role;
+                $entry['note'] = $note;
+                $entry['commentaire'] = $commentaire;
+                $entry['dateModification'] = $now;
+                $saved = $entry;
+                unset($entry);
+                return $saved;
+            }
+        }
+        unset($entry);
+
+        $nouveau = [
+            'userId' => $userId,
+            'auteurNom' => $auteurNom,
+            'role' => $role,
+            'note' => $note,
+            'commentaire' => $commentaire,
+            'dateCreation' => $now,
+            'dateModification' => null,
+        ];
+        $this->avis[] = $nouveau;
+
+        return $nouveau;
+    }
+
+    /**
+     * Supprime l'avis ET la note d'un utilisateur.
+     */
+    public function supprimerAvisParUser(string $userId): bool
+    {
+        $before = count($this->avis);
+
+        $this->avis = array_values(array_filter(
+            $this->avis,
+            static fn(array $e) => ($e['userId'] ?? null) !== $userId
+        ));
+
+        $this->notes = array_values(array_filter(
+            $this->notes,
+            static fn(array $e) => ($e['userId'] ?? null) !== $userId
+        ));
+
+        return count($this->avis) < $before;
+    }
+
+    // ----------------------------------------------------
 
     public function getObjectifs(): array
     {

@@ -28,7 +28,10 @@ import {
   User,
   Stethoscope,
   ArrowUpDown,
+  Star,
+  MessageSquare,
 } from "lucide-react";
+import AvisCoursModal from "./AvisCoursModal";
 
 const FILES_BASE_URL = "";
 
@@ -449,6 +452,7 @@ export default function MesCours() {
 
   const [vue, setVue] = useState("mes");
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
+  const [avisCoursId, setAvisCoursId] = useState(null);
 
   const [coursAModifier, setCoursAModifier] = useState(null);
   const [coursASupprimer, setCoursASupprimer] = useState(null);
@@ -515,6 +519,14 @@ export default function MesCours() {
 
     return () => clearTimeout(timer);
   }, [successMessage]);
+
+  const handleAvisChange = (coursId, patch) => {
+    setCours((prev) =>
+      prev.map((c) => (c.id === coursId ? { ...c, ...patch } : c))
+    );
+  };
+
+  const coursAvisSelectionne = cours.find((c) => c.id === avisCoursId) || null;
 
   const handleToggleFavori = async (coursId) => {
     if (togglingFavoriId) return;
@@ -1211,6 +1223,33 @@ export default function MesCours() {
                       </a>
                     )}
 
+                    {c.statut === "approuve" && (
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E4DFD3] pt-3">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#737873]">
+                          <Star size={14} className="fill-amber-400 text-amber-400" />
+                          {c.moyenneNotes
+                            ? `${c.moyenneNotes}/5 (${c.nombreNotes})`
+                            : "Aucune note"}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => setAvisCoursId(c.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/60 bg-amber-50/60 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100/70"
+                        >
+                          <MessageSquare size={14} />
+                          {c.estProprietaire
+                            ? "Voir les avis"
+                            : c.monAvis
+                            ? "Modifier mon avis"
+                            : "Donner mon avis"}
+                          <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[11px]">
+                            {c.nombreAvis || 0}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
                     {vue === "mes" && c.statut !== "approuve" && (
                       <div className="mt-3 flex gap-2">
                         <button
@@ -1315,6 +1354,14 @@ export default function MesCours() {
           cours={coursASupprimer}
           onClose={() => setCoursASupprimer(null)}
           onDeleted={handleCoursSupprime}
+        />
+      )}
+
+      {coursAvisSelectionne && (
+        <AvisCoursModal
+          cours={coursAvisSelectionne}
+          onClose={() => setAvisCoursId(null)}
+          onChange={handleAvisChange}
         />
       )}
     </div>
