@@ -168,9 +168,15 @@ class AdminActiviteController extends AbstractController
         $activite->setStatut($statut);
         $dm->flush();
 
-        // ========== NOTIFICATION TEMPS RÉEL AU MÉDECIN (ACCEPTÉ OU REFUSÉ) ==========
+        // ========== NOTIFICATION TEMPS RÉEL AU MÉDECIN CRÉATEUR (ACCEPTÉ OU REFUSÉ) ==========
         if ($statut !== $ancienStatut && in_array($statut, ['accepte', 'refuse'], true)) {
-            $this->notifierMedecin($dm, $activite, $statut);
+            $this->notifierMedecinCreateur($dm, $activite, $statut);
+        }
+
+        // ========== NOUVELLE NOTIFICATION : étudiants + autres médecins ==========
+        // Seulement lors du passage à "accepte"
+        if ($statut === 'accepte' && $ancienStatut !== 'accepte') {
+            $this->notifierEtudiantsEtMedecins($dm, $activite);
         }
 
         // ========== ENVOI EMAIL UNIQUEMENT SI PASSAGE À "accepte" ==========
@@ -219,7 +225,10 @@ class AdminActiviteController extends AbstractController
         return $this->json($response);
     }
 
-    private function notifierMedecin(DocumentManager $dm, Activite $activite, string $statut): void
+    /**
+     * Notifie le médecin créateur de l'activité (acceptée ou refusée).
+     */
+    private function notifierMedecinCreateur(DocumentManager $dm, Activite $activite, string $statut): void
     {
         try {
             $utilisateur = $this->resolveMedecinUser($activite);
@@ -260,7 +269,50 @@ class AdminActiviteController extends AbstractController
             $dm->persist($notification);
             $dm->flush();
         } catch (\Throwable $e) {
-            error_log('Notification médecin impossible : ' . $e->getMessage());
+            error_log('Notification médecin créateur impossible : ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Notifie TOUS les étudiants et TOUS les médecins
+     * qu'une nouvelle activité a été ajoutée sur la plateforme.
+     */
+    private function notifierEtudiantsEtMedecins(DocumentManager $dm, Activite $activite): void
+    {
+        try {
+            $titreActivite = $activite->getTitre() ?? 'Nouvelle activité';
+
+            // ---- Notification pour les étudiants ----
+            $notifEtudiants = new Notification();
+            $notifEtudiants
+                ->setType('nouvelle_activite_disponible')
+                ->setTitre('Nouvelle activité disponible')
+                ->setMessage(sprintf(
+                    'Une nouvelle activité « %s » vient d\'être ajoutée sur la plateforme. Inscrivez-vous dès maintenant !',
+                    $titreActivite
+                ))
+                ->setLien('/dashboard/etudiant/activites')
+                ->setDestinataireRole('ROLE_ETUDIANT');
+
+            $dm->persist($notifEtudiants);
+
+            // ---- Notification pour les médecins (autres + éventuellement le créateur) ----
+            $notifMedecins = new Notification();
+            $notifMedecins
+                ->setType('nouvelle_activite_disponible')
+                ->setTitre('Nouvelle activité disponible')
+                ->setMessage(sprintf(
+                    'Une nouvelle activité « %s » vient d\'être publiée sur la plateforme.',
+                    $titreActivite
+                ))
+                ->setLien('/dashboard/medecin/activites')
+                ->setDestinataireRole('ROLE_MEDECIN');
+
+            $dm->persist($notifMedecins);
+
+            $dm->flush();
+        } catch (\Throwable $e) {
+            error_log('Notification étudiants/médecins impossible : ' . $e->getMessage());
         }
     }
 
