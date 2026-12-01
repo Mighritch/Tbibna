@@ -108,7 +108,6 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [toast, setToast] = useState(null);
-  const prevCountRef = useRef(null);
   const toastTimerRef = useRef(null);
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
@@ -130,18 +129,17 @@ export default function Navbar() {
   }, [open]);
 
   // =====================================================
-  // Notifications quasi temps réel : vérification toutes les 5 s.
-  // Si le compteur augmente, un toast s'affiche.
-  // setState n'est appelé que dans le callback asynchrone (fetch).
+  // Notifications temps réel via Mercure (SSE) + compteur initial
   // =====================================================
   useEffect(() => {
     if (!user) return;
 
+    let eventSource = null;
+    let reconnectTimer = null;
     let isMounted = true;
-    prevCountRef.current = null;
 
-    const fetchUnread = async () => {
-      if (document.hidden) return; // onglet inactif : on économise les requêtes
+    // Chargement initial du compteur de notifications non lues
+    const fetchInitialUnread = async () => {
       try {
         const res = await fetch("/api/notifications/unread-count", {
           credentials: "include",
@@ -149,37 +147,83 @@ export default function Navbar() {
         });
         if (!res.ok) return;
         const data = await res.json();
-        if (!isMounted) return;
-
-        const count = Number(data?.count) || 0;
-        const prev = prevCountRef.current;
-        prevCountRef.current = count;
-        setUnreadCount(count);
-
-        // Nouvelle notification arrivée (pas au premier chargement)
-        if (prev !== null && count > prev && data?.latest) {
-          setToast({
-            titre: data.latest.titre,
-            message: data.latest.message,
-            lien: data.latest.lien,
-          });
-          clearTimeout(toastTimerRef.current);
-          toastTimerRef.current = setTimeout(() => setToast(null), 8000);
+        if (isMounted) {
+          setUnreadCount(Number(data?.count) || 0);
         }
       } catch {
         // Silencieux
       }
     };
 
-    fetchUnread();
-    const interval = setInterval(fetchUnread, 5000);
-    document.addEventListener("visibilitychange", fetchUnread);
+    const connectMercure = () => {
+      if (!isMounted) return;
+
+      // On s'abonne aux topics selon l'identifiant et les rôles de l'utilisateur
+      const topics = [];
+
+      if (user.id) {
+        topics.push(`/notifications/user/${user.id}`);
+      }
+
+      if (Array.isArray(user.roles)) {
+        user.roles.forEach((role) => {
+          topics.push(`/notifications/role/${role}`);
+        });
+      }
+
+      if (topics.length === 0) return;
+
+      const url = new URL(
+        import.meta.env.VITE_MERCURE_URL || "https://example.com/.well-known/mercure"
+      );
+      topics.forEach((t) => url.searchParams.append("topic", t));
+
+      eventSource = new EventSource(url.toString(), { withCredentials: true });
+
+      eventSource.onmessage = (event) => {
+        if (!isMounted) return;
+
+        try {
+          const data = JSON.parse(event.data);
+
+          // Mise à jour du compteur
+          setUnreadCount((prev) => prev + 1);
+
+          // Affichage du toast
+          setToast({
+            titre: data.titre,
+            message: data.message,
+            lien: data.lien,
+          });
+
+          clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = setTimeout(() => setToast(null), 8000);
+        } catch (e) {
+          console.error("Erreur parsing notification Mercure", e);
+        }
+      };
+
+      eventSource.onerror = () => {
+        // Reconnexion automatique après 3 secondes
+        if (eventSource) {
+          eventSource.close();
+        }
+        if (isMounted) {
+          reconnectTimer = setTimeout(connectMercure, 3000);
+        }
+      };
+    };
+
+    fetchInitialUnread();
+    connectMercure();
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      if (eventSource) {
+        eventSource.close();
+      }
+      clearTimeout(reconnectTimer);
       clearTimeout(toastTimerRef.current);
-      document.removeEventListener("visibilitychange", fetchUnread);
     };
   }, [user]);
 

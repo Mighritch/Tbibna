@@ -10,6 +10,8 @@ use Doctrine\ODM\MongoDB\DocumentNotFoundException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mercure\HubInterface;
+use Symfony\Component\Mercure\Update;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -20,6 +22,7 @@ class AdminActiviteController extends AbstractController
 {
     public function __construct(
         private HttpClientInterface $httpClient,
+        private HubInterface $hub,
     ) {}
 
     #[Route('', name: 'app_admin_activite_index', methods: ['GET'])]
@@ -226,7 +229,7 @@ class AdminActiviteController extends AbstractController
     }
 
     /**
-     * Notifie le médecin créateur de l'activité (acceptée ou refusée).
+     * Notifie le médecin créateur de l'activité (acceptée ou refusée) en base + Mercure.
      */
     private function notifierMedecinCreateur(DocumentManager $dm, Activite $activite, string $statut): void
     {
@@ -268,13 +271,16 @@ class AdminActiviteController extends AbstractController
 
             $dm->persist($notification);
             $dm->flush();
+
+            // Push temps réel au médecin créateur
+            $this->publishNotification($notification, $userId);
         } catch (\Throwable $e) {
             error_log('Notification médecin créateur impossible : ' . $e->getMessage());
         }
     }
 
     /**
-     * Notifie TOUS les étudiants et TOUS les médecins
+     * Notifie TOUS les étudiants et TOUS les médecins (en base + Mercure)
      * qu'une nouvelle activité a été ajoutée sur la plateforme.
      */
     private function notifierEtudiantsEtMedecins(DocumentManager $dm, Activite $activite): void
@@ -296,7 +302,7 @@ class AdminActiviteController extends AbstractController
 
             $dm->persist($notifEtudiants);
 
-            // ---- Notification pour les médecins (autres + éventuellement le créateur) ----
+            // ---- Notification pour les médecins ----
             $notifMedecins = new Notification();
             $notifMedecins
                 ->setType('nouvelle_activite_disponible')
@@ -309,10 +315,53 @@ class AdminActiviteController extends AbstractController
                 ->setDestinataireRole('ROLE_MEDECIN');
 
             $dm->persist($notifMedecins);
-
             $dm->flush();
+
+            // Push temps réel via Mercure
+            $this->publishNotification($notifEtudiants, null, 'ROLE_ETUDIANT');
+            $this->publishNotification($notifMedecins, null, 'ROLE_MEDECIN');
         } catch (\Throwable $e) {
             error_log('Notification étudiants/médecins impossible : ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Publie la notification via Mercure (temps réel).
+     */
+    private function publishNotification(Notification $notification, ?string $userId = null, ?string $role = null): void
+    {
+        try {
+            $data = [
+                'id'        => $notification->getId(),
+                'type'      => $notification->getType(),
+                'titre'     => $notification->getTitre(),
+                'message'   => $notification->getMessage(),
+                'lien'      => $notification->getLien(),
+                'createdAt' => $notification->getCreatedAt()?->format('c'),
+            ];
+
+            $topics = [];
+
+            if ($userId) {
+                $topics[] = "/notifications/user/{$userId}";
+            }
+
+            if ($role) {
+                $topics[] = "/notifications/role/{$role}";
+            }
+
+            if (empty($topics)) {
+                return;
+            }
+
+            $update = new Update(
+                $topics,
+                json_encode($data)
+            );
+
+            $this->hub->publish($update);
+        } catch (\Throwable $e) {
+            error_log('Publication Mercure impossible : ' . $e->getMessage());
         }
     }
 
