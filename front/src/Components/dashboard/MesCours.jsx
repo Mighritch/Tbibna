@@ -1,13 +1,61 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
-  BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video, ExternalLink, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw, Users, ChevronLeft, ChevronRight, Heart, User
+  BookOpen,
+  Plus,
+  Clock,
+  Globe,
+  Calendar,
+  Loader2,
+  AlertCircle,
+  FileText,
+  FileType2,
+  Video,
+  ExternalLink,
+  Pencil,
+  Trash2,
+  X,
+  CheckCircle2,
+  Hourglass,
+  Ban,
+  Filter,
+  Search,
+  RotateCcw,
+  Users,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  User,
+  Stethoscope,
+  ArrowUpDown,
 } from "lucide-react";
 
 const FILES_BASE_URL = "";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
+const SPECIALITES_COURS = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
 
 const COURS_PAR_PAGE = 4;
 
@@ -65,6 +113,7 @@ function ModifierCoursModal({ cours, onClose, onSaved }) {
     duree: cours.duree ?? "",
     langueCours: cours.langueCours || "",
     niveauCours: cours.niveauCours || "",
+    specialites: Array.isArray(cours.specialites) ? cours.specialites : [],
   });
 
   const [loading, setLoading] = useState(false);
@@ -73,6 +122,18 @@ function ModifierCoursModal({ cours, onClose, onSaved }) {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const toggleSpecialite = (spec) => {
+    setForm((prev) => {
+      const exists = prev.specialites.includes(spec);
+      return {
+        ...prev,
+        specialites: exists
+          ? prev.specialites.filter((s) => s !== spec)
+          : [...prev.specialites, spec],
+      };
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -124,7 +185,7 @@ function ModifierCoursModal({ cours, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 className="font-serif text-xl font-bold text-[#0F3D3E]">
             Modifier le cours
@@ -174,6 +235,31 @@ function ModifierCoursModal({ cours, onClose, onSaved }) {
               rows={3}
               className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
             />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
+              Spécialités médicales
+            </label>
+            <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] p-2.5">
+              {SPECIALITES_COURS.map((spec) => {
+                const selected = form.specialites.includes(spec);
+                return (
+                  <button
+                    key={spec}
+                    type="button"
+                    onClick={() => toggleSpecialite(spec)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      selected
+                        ? "bg-[#0F3D3E] text-[#F4C95D]"
+                        : "border border-[#E4DFD3] bg-white text-[#5C5A54] hover:border-[#0F3D3E]/40"
+                    }`}
+                  >
+                    {spec}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -361,7 +447,6 @@ export default function MesCours() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // "mes" | "tous" | "favoris"
   const [vue, setVue] = useState("mes");
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
 
@@ -370,12 +455,13 @@ export default function MesCours() {
   const [successMessage, setSuccessMessage] = useState(null);
 
   const [searchTerm, setSearchTerm] = useState("");
+  const [filtreSpecialite, setFiltreSpecialite] = useState("");
   const [filtreLangue, setFiltreLangue] = useState("");
   const [filtreNiveau, setFiltreNiveau] = useState("");
+  const [tri, setTri] = useState("defaut");
 
   const [pageActuelle, setPageActuelle] = useState(1);
 
-  // ========== CHARGEMENT INITIAL & CHANGEMENT D'ONGLET ==========
   useEffect(() => {
     const controller = new AbortController();
     const url = vue === "mes" ? "/api/cours/mes-cours" : "/api/cours/public";
@@ -430,12 +516,10 @@ export default function MesCours() {
     return () => clearTimeout(timer);
   }, [successMessage]);
 
-  // ========== TOGGLE FAVORI ==========
   const handleToggleFavori = async (coursId) => {
     if (togglingFavoriId) return;
     setTogglingFavoriId(coursId);
 
-    // Mise à jour optimiste
     setCours((prev) =>
       prev.map((c) =>
         c.id === coursId ? { ...c, isFavori: !c.isFavori } : c
@@ -485,7 +569,7 @@ export default function MesCours() {
   const coursFiltres = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
 
-    return cours.filter((c) => {
+    const filtered = cours.filter((c) => {
       if (vue === "favoris" && (!c.isFavori || c.estProprietaire)) {
         return false;
       }
@@ -493,14 +577,47 @@ export default function MesCours() {
       const matchSearch =
         !term ||
         (c.titre && c.titre.toLowerCase().includes(term)) ||
-        (c.description && c.description.toLowerCase().includes(term));
+        (c.description && c.description.toLowerCase().includes(term)) ||
+        (Array.isArray(c.specialites) &&
+          c.specialites.some((s) => s.toLowerCase().includes(term)));
+
+      const matchSpecialite =
+        !filtreSpecialite ||
+        (Array.isArray(c.specialites) &&
+          c.specialites.includes(filtreSpecialite));
 
       const matchLangue = !filtreLangue || c.langueCours === filtreLangue;
       const matchNiveau = !filtreNiveau || c.niveauCours === filtreNiveau;
 
-      return matchSearch && matchLangue && matchNiveau;
+      return matchSearch && matchSpecialite && matchLangue && matchNiveau;
     });
-  }, [cours, vue, searchTerm, filtreLangue, filtreNiveau]);
+
+    const sorted = [...filtered];
+    if (tri === "specialite_asc" || tri === "specialite_desc") {
+      sorted.sort((a, b) => {
+        const specA =
+          Array.isArray(a.specialites) && a.specialites.length > 0
+            ? [...a.specialites].sort((x, y) => x.localeCompare(y, "fr"))[0]
+            : "zzzz";
+        const specB =
+          Array.isArray(b.specialites) && b.specialites.length > 0
+            ? [...b.specialites].sort((x, y) => x.localeCompare(y, "fr"))[0]
+            : "zzzz";
+
+        const comparison = specA.localeCompare(specB, "fr", {
+          sensitivity: "base",
+        });
+        if (comparison !== 0) {
+          return tri === "specialite_asc" ? comparison : -comparison;
+        }
+        return (a.titre || "").localeCompare(b.titre || "", "fr");
+      });
+    } else if (tri === "duree_asc") {
+      sorted.sort((a, b) => (a.duree || 0) - (b.duree || 0));
+    }
+
+    return sorted;
+  }, [cours, vue, searchTerm, filtreSpecialite, filtreLangue, filtreNiveau, tri]);
 
   const totalPages = Math.ceil(coursFiltres.length / COURS_PAR_PAGE);
 
@@ -519,6 +636,11 @@ export default function MesCours() {
     setPageActuelle(1);
   };
 
+  const handleSpecialiteChange = (e) => {
+    setFiltreSpecialite(e.target.value);
+    setPageActuelle(1);
+  };
+
   const handleLangueChange = (e) => {
     setFiltreLangue(e.target.value);
     setPageActuelle(1);
@@ -529,9 +651,13 @@ export default function MesCours() {
     setPageActuelle(1);
   };
 
+  const handleTriChange = (e) => {
+    setTri(e.target.value);
+    setPageActuelle(1);
+  };
+
   const handleVueChange = (nouvelleVue) => {
     if (nouvelleVue === vue) return;
-    // On passe loading à true uniquement lors d'un vrai changement de source de données
     if (
       (vue === "mes" && nouvelleVue !== "mes") ||
       (vue !== "mes" && nouvelleVue === "mes")
@@ -575,17 +701,24 @@ export default function MesCours() {
 
   const resetFiltres = () => {
     setSearchTerm("");
+    setFiltreSpecialite("");
     setFiltreLangue("");
     setFiltreNiveau("");
+    setTri("defaut");
     setPageActuelle(1);
   };
 
-  const hasActiveFilters = searchTerm || filtreLangue || filtreNiveau;
+  const hasActiveFilters = Boolean(
+    searchTerm ||
+      filtreSpecialite ||
+      filtreLangue ||
+      filtreNiveau ||
+      tri !== "defaut"
+  );
 
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-6 sm:p-8">
       <div className="mx-auto max-w-5xl">
-        {/* Header */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="font-serif text-3xl font-bold text-[#0F3D3E]">
@@ -618,7 +751,6 @@ export default function MesCours() {
           </div>
         </div>
 
-        {/* Onglets */}
         <div className="mb-6 flex gap-2 rounded-2xl border border-[#E4DFD3] bg-white p-1.5 shadow-sm">
           <button
             type="button"
@@ -665,7 +797,6 @@ export default function MesCours() {
           </button>
         </div>
 
-        {/* Message de succès */}
         {successMessage && (
           <div className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-sm font-medium text-emerald-800 shadow-sm">
             <CheckCircle2 size={18} />
@@ -673,7 +804,6 @@ export default function MesCours() {
           </div>
         )}
 
-        {/* Filtres */}
         {!loading && !error && cours.length > 0 && (
           <div className="mb-8 overflow-hidden rounded-2xl border border-[#E4DFD3] bg-white shadow-md">
             <div className="border-b border-[#E4DFD3] bg-gradient-to-r from-[#0F3D3E]/[0.04] to-transparent px-5 py-3.5">
@@ -685,11 +815,11 @@ export default function MesCours() {
 
                   <div>
                     <p className="text-sm font-semibold text-[#0F3D3E]">
-                      Recherche & Filtres
+                      Recherche, Filtres & Tri
                     </p>
 
                     <p className="text-xs text-[#5C5A54]">
-                      Trouvez rapidement des cours
+                      Filtrez et triez les cours selon les spécialités
                     </p>
                   </div>
                 </div>
@@ -720,7 +850,7 @@ export default function MesCours() {
                   type="text"
                   value={searchTerm}
                   onChange={handleSearchChange}
-                  placeholder="Rechercher par titre ou description..."
+                  placeholder="Rechercher par titre, description ou spécialité..."
                   className="w-full rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] py-3.5 pl-12 pr-12 text-sm text-[#3C3A34] placeholder:text-[#9A9790] shadow-sm outline-none transition focus:border-[#0F3D3E] focus:bg-white focus:ring-2 focus:ring-[#0F3D3E]/15"
                 />
 
@@ -739,9 +869,30 @@ export default function MesCours() {
                 )}
               </div>
 
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div className="flex flex-wrap gap-4">
-                  <div className="min-w-[160px] flex-1 sm:flex-none">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#5C5A54]">
+                      <Stethoscope size={12} />
+                      Spécialité
+                    </label>
+
+                    <select
+                      value={filtreSpecialite}
+                      onChange={handleSpecialiteChange}
+                      className="w-full appearance-none rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3.5 py-2.5 text-sm text-[#3C3A34] shadow-sm outline-none transition focus:border-[#0F3D3E] focus:bg-white focus:ring-2 focus:ring-[#0F3D3E]/15"
+                    >
+                      <option value="">Toutes les spécialités</option>
+
+                      {SPECIALITES_COURS.map((spec) => (
+                        <option key={spec} value={spec}>
+                          {spec}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
                     <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#5C5A54]">
                       <Globe size={12} />
                       Langue
@@ -750,7 +901,7 @@ export default function MesCours() {
                     <select
                       value={filtreLangue}
                       onChange={handleLangueChange}
-                      className="w-full appearance-none rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-4 py-2.5 text-sm text-[#3C3A34] shadow-sm outline-none transition focus:border-[#0F3D3E] focus:bg-white focus:ring-2 focus:ring-[#0F3D3E]/15"
+                      className="w-full appearance-none rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3.5 py-2.5 text-sm text-[#3C3A34] shadow-sm outline-none transition focus:border-[#0F3D3E] focus:bg-white focus:ring-2 focus:ring-[#0F3D3E]/15"
                     >
                       <option value="">Toutes les langues</option>
 
@@ -762,7 +913,7 @@ export default function MesCours() {
                     </select>
                   </div>
 
-                  <div className="min-w-[160px] flex-1 sm:flex-none">
+                  <div>
                     <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#5C5A54]">
                       <BookOpen size={12} />
                       Niveau
@@ -771,7 +922,7 @@ export default function MesCours() {
                     <select
                       value={filtreNiveau}
                       onChange={handleNiveauChange}
-                      className="w-full appearance-none rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-4 py-2.5 text-sm text-[#3C3A34] shadow-sm outline-none transition focus:border-[#0F3D3E] focus:bg-white focus:ring-2 focus:ring-[#0F3D3E]/15"
+                      className="w-full appearance-none rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3.5 py-2.5 text-sm text-[#3C3A34] shadow-sm outline-none transition focus:border-[#0F3D3E] focus:bg-white focus:ring-2 focus:ring-[#0F3D3E]/15"
                     >
                       <option value="">Tous les niveaux</option>
 
@@ -780,6 +931,24 @@ export default function MesCours() {
                           {niveau}
                         </option>
                       ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#5C5A54]">
+                      <ArrowUpDown size={12} />
+                      Trier par
+                    </label>
+
+                    <select
+                      value={tri}
+                      onChange={handleTriChange}
+                      className="w-full appearance-none rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3.5 py-2.5 text-sm text-[#3C3A34] shadow-sm outline-none transition focus:border-[#0F3D3E] focus:bg-white focus:ring-2 focus:ring-[#0F3D3E]/15"
+                    >
+                      <option value="defaut">Plus récents</option>
+                      <option value="specialite_asc">Spécialité (A → Z)</option>
+                      <option value="specialite_desc">Spécialité (Z → A)</option>
+                      <option value="duree_asc">Durée (croissante)</option>
                     </select>
                   </div>
                 </div>
@@ -801,7 +970,6 @@ export default function MesCours() {
           </div>
         )}
 
-        {/* Loading */}
         {loading && (
           <div className="flex flex-col items-center justify-center py-20 text-[#5C5A54]">
             <Loader2 className="mb-3 h-8 w-8 animate-spin text-[#0F3D3E]" />
@@ -809,7 +977,6 @@ export default function MesCours() {
           </div>
         )}
 
-        {/* Erreur */}
         {error && (
           <div className="mb-6 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
             <AlertCircle size={20} />
@@ -817,7 +984,6 @@ export default function MesCours() {
           </div>
         )}
 
-        {/* Aucun cours */}
         {!loading && !error && cours.length === 0 && (
           <div className="rounded-2xl border border-dashed border-[#E4DFD3] bg-white p-12 text-center shadow-sm">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0F3D3E]/5 text-[#0F3D3E]">
@@ -852,7 +1018,6 @@ export default function MesCours() {
           </div>
         )}
 
-        {/* Aucun résultat de filtre ou favoris vide */}
         {!loading &&
           !error &&
           cours.length > 0 &&
@@ -895,7 +1060,6 @@ export default function MesCours() {
             </div>
           )}
 
-        {/* Liste des cours */}
         {!loading && !error && coursFiltres.length > 0 && (
           <>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -910,6 +1074,37 @@ export default function MesCours() {
                     key={c.id}
                     className="flex flex-col rounded-2xl border border-[#E4DFD3] bg-white p-5 shadow-sm transition hover:shadow-md"
                   >
+                    {Array.isArray(c.specialites) && c.specialites.length > 0 && (
+                      <div className="mb-2.5 flex flex-wrap gap-1.5">
+                        {c.specialites.map((spec) => {
+                          const isSelected = filtreSpecialite === spec;
+                          return (
+                            <button
+                              key={spec}
+                              type="button"
+                              onClick={() => {
+                                setFiltreSpecialite(isSelected ? "" : spec);
+                                setPageActuelle(1);
+                              }}
+                              title={
+                                isSelected
+                                  ? "Retirer le filtre"
+                                  : `Filtrer par ${spec}`
+                              }
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                                isSelected
+                                  ? "bg-[#0F3D3E] text-[#F4C95D]"
+                                  : "bg-[#0F3D3E]/5 text-[#0F3D3E] hover:bg-[#0F3D3E]/15"
+                              }`}
+                            >
+                              <Stethoscope size={11} />
+                              {spec}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <div className="mb-3 flex items-start justify-between gap-2">
                       <h3 className="font-serif text-lg font-semibold leading-snug text-[#0F3D3E]">
                         {c.titre}
@@ -1042,7 +1237,6 @@ export default function MesCours() {
               })}
             </div>
 
-            {/* Pagination */}
             {totalPages > 1 && (
               <div className="mt-8 flex flex-col items-center justify-center gap-4">
                 <div className="text-sm text-[#5C5A54]">
@@ -1108,7 +1302,6 @@ export default function MesCours() {
         )}
       </div>
 
-      {/* Modales */}
       {coursAModifier && (
         <ModifierCoursModal
           cours={coursAModifier}

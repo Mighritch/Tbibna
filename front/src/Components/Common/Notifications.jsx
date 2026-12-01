@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -60,11 +60,44 @@ export default function Notifications() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Chargement + rafraîchissement toutes les 5 s
+  const eventSourceRef = useRef(null);
+
   useEffect(() => {
     let isMounted = true;
 
-    const fetchNotifications = async () => {
+    const subscribeMercure = (mercureUrl, topics) => {
+      if (!isMounted || !mercureUrl || !Array.isArray(topics) || topics.length === 0) {
+        return;
+      }
+
+      try {
+        const hubUrl = new URL(mercureUrl);
+        topics.forEach((topic) => hubUrl.searchParams.append("topic", topic));
+
+        const es = new EventSource(hubUrl.toString());
+        eventSourceRef.current = es;
+
+        es.onmessage = (event) => {
+          try {
+            const incoming = JSON.parse(event.data);
+            if (!incoming || !incoming.id) return;
+
+            setNotifications((prev) => {
+              if (prev.some((n) => n.id === incoming.id)) {
+                return prev;
+              }
+              return [incoming, ...prev];
+            });
+          } catch {
+            // Ignorer les trames invalides
+          }
+        };
+      } catch {
+        // Fallback silencieux si URL Mercure invalide
+      }
+    };
+
+    const initNotifications = async () => {
       try {
         const res = await fetch("/api/notifications", {
           credentials: "include",
@@ -72,9 +105,11 @@ export default function Notifications() {
         });
         if (!res.ok) throw new Error("Impossible de charger les notifications.");
         const data = await res.json();
+
         if (isMounted) {
           setNotifications(data.notifications || []);
           setError(null);
+          subscribeMercure(data.mercureUrl, data.topics);
         }
       } catch (err) {
         if (isMounted) {
@@ -87,15 +122,13 @@ export default function Notifications() {
       }
     };
 
-    const initialTimeout = setTimeout(fetchNotifications, 0);
-    const interval = setInterval(() => {
-      if (!document.hidden) fetchNotifications();
-    }, 5000);
+    initNotifications();
 
     return () => {
       isMounted = false;
-      clearTimeout(initialTimeout);
-      clearInterval(interval);
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+      }
     };
   }, []);
 

@@ -7,6 +7,7 @@ use App\Document\Notification;
 use App\Document\User;
 use App\Repository\CoursRepository;
 use App\Repository\MedecinRepository;
+use App\Service\MercureNotificationPublisher;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Smalot\PdfParser\Parser as PdfParser;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
@@ -67,11 +68,9 @@ class CoursController extends AbstractController
         private MedecinRepository $medecinRepository,
         private SluggerInterface $slugger,
         private HttpClientInterface $httpClient,
+        private MercureNotificationPublisher $mercurePublisher,
     ) {}
 
-    /**
-     * Génère une description de cours avec OpenRouter (IA gratuite)
-     */
     #[Route('/generer-description', name: 'cours_generer_description', methods: ['POST'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function genererDescription(Request $request): JsonResponse
@@ -190,9 +189,6 @@ class CoursController extends AbstractController
         }
     }
 
-    /**
-     * Génère les points les plus importants du contenu du cours (IA)
-     */
     #[Route('/{id}/resumer', name: 'cours_resumer', methods: ['POST'])]
     public function resumer(string $id): JsonResponse
     {
@@ -372,9 +368,7 @@ class CoursController extends AbstractController
         }
     }
 
-    /**
-     * Ajouter ou retirer un cours des favoris
-     */
+  
     #[Route('/{id}/favori', name: 'cours_toggle_favori', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function toggleFavori(string $id): JsonResponse
@@ -413,9 +407,6 @@ class CoursController extends AbstractController
         }
     }
 
-    /**
-     * Noter un cours (de 1 à 5 étoiles)
-     */
     #[Route('/{id}/noter', name: 'cours_noter', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function noter(string $id, Request $request): JsonResponse
@@ -487,7 +478,6 @@ class CoursController extends AbstractController
                 return $this->json(['error' => 'Veuillez renseigner au moins un objectif pédagogique.'], 400);
             }
 
-            /** @var UploadedFile|null $fichier */
             $fichier = $request->files->get('contenuFichier');
 
             if (!$fichier) {
@@ -553,10 +543,12 @@ class CoursController extends AbstractController
 
             $this->dm->persist($cours);
 
-            // Notification destinée à tous les administrateurs
-            $this->dm->persist($this->buildNewCoursNotification($cours, $user));
+            $adminNotif = $this->buildNewCoursNotification($cours, $user);
+            $this->dm->persist($adminNotif);
 
             $this->dm->flush();
+
+            $this->mercurePublisher->publish($adminNotif, null, ['ROLE_ADMIN']);
 
             return $this->json([
                 'message' => 'Cours ajouté avec succès. Il sera visible après validation par un administrateur.',
@@ -598,9 +590,6 @@ class CoursController extends AbstractController
         }
     }
 
-    /**
-     * Liste publique des cours approuvés
-     */
     #[Route('/public', name: 'cours_public_list', methods: ['GET'])]
     public function publicList(): JsonResponse
     {
@@ -640,9 +629,6 @@ class CoursController extends AbstractController
         }
     }
 
-    /**
-     * Approuver un cours + envoyer un email au médecin + notifier le médecin auteur, les étudiants et les médecins
-     */
     #[Route('/{id}/approuver', name: 'cours_approve', methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
     public function approve(string $id): JsonResponse
@@ -660,13 +646,22 @@ class CoursController extends AbstractController
             $cours->setStatut('approuve');
             $cours->setMotifRejet(null);
 
-            // 1. Notification personnelle pour le médecin auteur du cours
-            $this->persistDecisionNotification($cours, true);
+            $auteurNotif = $this->buildDecisionNotification($cours, true);
+            if ($auteurNotif) {
+                $this->dm->persist($auteurNotif);
+            }
 
-            // 2. Notifications globales pour tous les étudiants et tous les médecins
-            $this->persistPublishedCoursBroadcastNotifications($cours);
+            [$notifEtudiants, $notifMedecins] = $this->buildPublishedCoursBroadcastNotifications($cours);
+            $this->dm->persist($notifEtudiants);
+            $this->dm->persist($notifMedecins);
 
             $this->dm->flush();
+
+            if ($auteurNotif && $auteurNotif->getDestinataireUserId()) {
+                $this->mercurePublisher->publish($auteurNotif, $auteurNotif->getDestinataireUserId());
+            }
+            $this->mercurePublisher->publish($notifEtudiants, null, ['ROLE_ETUDIANT']);
+            $this->mercurePublisher->publish($notifMedecins, null, ['ROLE_MEDECIN']);
 
             $emailSent = false;
             $emailError = null;
@@ -684,7 +679,7 @@ class CoursController extends AbstractController
             }
 
             $response = [
-                'message' => 'Cours approuvé avec succès. Les étudiants et médecins ont été notifiés.',
+                'message' => 'Cours approuvé avec succès. Les étudiants et médecins ont été notifiés en temps réel.',
             ];
 
             if ($emailSent) {
@@ -699,9 +694,6 @@ class CoursController extends AbstractController
         }
     }
 
-    /**
-     * Rejeter un cours avec un motif de rejet obligatoire (admin)
-     */
     #[Route('/{id}/rejeter', name: 'cours_reject', methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
     public function reject(string $id, Request $request): JsonResponse
@@ -722,10 +714,16 @@ class CoursController extends AbstractController
             $cours->setStatut('rejete');
             $cours->setMotifRejet($motifRejet);
 
-            // Notification pour le médecin auteur du cours
-            $this->persistDecisionNotification($cours, false, $motifRejet);
+            $auteurNotif = $this->buildDecisionNotification($cours, false, $motifRejet);
+            if ($auteurNotif) {
+                $this->dm->persist($auteurNotif);
+            }
 
             $this->dm->flush();
+
+            if ($auteurNotif && $auteurNotif->getDestinataireUserId()) {
+                $this->mercurePublisher->publish($auteurNotif, $auteurNotif->getDestinataireUserId());
+            }
 
             try {
                 $emailMedecin = $this->extractMedecinEmail($cours);
@@ -872,9 +870,6 @@ class CoursController extends AbstractController
         ];
     }
 
-    /**
-     * Construit la notification envoyée aux administrateurs quand un médecin ajoute un cours.
-     */
     private function buildNewCoursNotification(Cours $cours, User $user): Notification
     {
         $nomMedecin = trim(
@@ -897,15 +892,11 @@ class CoursController extends AbstractController
         return $notification;
     }
 
-    /**
-     * Crée (sans flush) la notification destinée au médecin auteur du cours
-     * quand l'administrateur l'approuve ou le rejette.
-     */
-    private function persistDecisionNotification(Cours $cours, bool $approuve, ?string $motifRejet = null): void
+    private function buildDecisionNotification(Cours $cours, bool $approuve, ?string $motifRejet = null): ?Notification
     {
         $medecinUserId = $cours->getMedecin()?->getUtilisateur()?->getId();
         if (!$medecinUserId) {
-            return;
+            return null;
         }
 
         $titreCours = $cours->getTitre() ?? '';
@@ -934,14 +925,10 @@ class CoursController extends AbstractController
                 ));
         }
 
-        $this->dm->persist($notification);
+        return $notification;
     }
 
-    /**
-     * Crée (sans flush) les notifications diffusées à tous les étudiants (ROLE_ETUDIANT)
-     * et à tous les médecins (ROLE_MEDECIN) lorsqu'un cours est publié par l'administrateur.
-     */
-    private function persistPublishedCoursBroadcastNotifications(Cours $cours): void
+    private function buildPublishedCoursBroadcastNotifications(Cours $cours): array
     {
         $utilisateur = $cours->getMedecin()?->getUtilisateur();
         $nomMedecin = trim(
@@ -960,7 +947,6 @@ class CoursController extends AbstractController
             $auteur
         );
 
-        // Notification pour tous les étudiants
         $notifEtudiants = new Notification();
         $notifEtudiants
             ->setType('nouveau_cours_publie')
@@ -969,9 +955,6 @@ class CoursController extends AbstractController
             ->setLien('/dashboard/etudiant/cours')
             ->setDestinataireRole('ROLE_ETUDIANT');
 
-        $this->dm->persist($notifEtudiants);
-
-        // Notification pour tous les médecins
         $notifMedecins = new Notification();
         $notifMedecins
             ->setType('nouveau_cours_publie')
@@ -980,7 +963,7 @@ class CoursController extends AbstractController
             ->setLien('/dashboard/medecin/cours')
             ->setDestinataireRole('ROLE_MEDECIN');
 
-        $this->dm->persist($notifMedecins);
+        return [$notifEtudiants, $notifMedecins];
     }
 
     private function parseArrayField(mixed $raw): array

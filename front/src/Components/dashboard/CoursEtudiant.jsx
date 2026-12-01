@@ -19,6 +19,7 @@ import {
   Target,
   BookCheck,
   Star,
+  ArrowUpDown,
 } from "lucide-react";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
@@ -57,6 +58,7 @@ export default function CoursEtudiant() {
   const [langue, setLangue] = useState("");
   const [niveau, setNiveau] = useState("");
   const [specialiteFilter, setSpecialiteFilter] = useState("");
+  const [tri, setTri] = useState("defaut");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
 
   const [resumes, setResumes] = useState({});
@@ -94,7 +96,7 @@ export default function CoursEtudiant() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, langue, niveau, specialiteFilter, onlyFavoris]);
+  }, [search, langue, niveau, specialiteFilter, tri, onlyFavoris]);
 
   const favorisCount = useMemo(
     () => cours.filter((c) => c.isFavori).length,
@@ -104,7 +106,7 @@ export default function CoursEtudiant() {
   const coursFiltres = useMemo(() => {
     const term = search.trim().toLowerCase();
 
-    return cours.filter((c) => {
+    const filtered = cours.filter((c) => {
       const matchSearch =
         !term ||
         (c.titre && c.titre.toLowerCase().includes(term)) ||
@@ -137,7 +139,35 @@ export default function CoursEtudiant() {
         matchFavori
       );
     });
-  }, [cours, search, langue, niveau, specialiteFilter, onlyFavoris]);
+
+    const sorted = [...filtered];
+    if (tri === "specialite_asc" || tri === "specialite_desc") {
+      sorted.sort((a, b) => {
+        const specA =
+          Array.isArray(a.specialites) && a.specialites.length > 0
+            ? [...a.specialites].sort((x, y) => x.localeCompare(y, "fr"))[0]
+            : "zzzz";
+        const specB =
+          Array.isArray(b.specialites) && b.specialites.length > 0
+            ? [...b.specialites].sort((x, y) => x.localeCompare(y, "fr"))[0]
+            : "zzzz";
+
+        const comparison = specA.localeCompare(specB, "fr", {
+          sensitivity: "base",
+        });
+        if (comparison !== 0) {
+          return tri === "specialite_asc" ? comparison : -comparison;
+        }
+        return (a.titre || "").localeCompare(b.titre || "", "fr");
+      });
+    } else if (tri === "note_desc") {
+      sorted.sort((a, b) => (b.moyenneNotes || 0) - (a.moyenneNotes || 0));
+    } else if (tri === "duree_asc") {
+      sorted.sort((a, b) => (a.duree || 0) - (b.duree || 0));
+    }
+
+    return sorted;
+  }, [cours, search, langue, niveau, specialiteFilter, tri, onlyFavoris]);
 
   const totalPages = Math.ceil(coursFiltres.length / ITEMS_PER_PAGE);
   const coursPagines = coursFiltres.slice(
@@ -156,6 +186,7 @@ export default function CoursEtudiant() {
     setLangue("");
     setNiveau("");
     setSpecialiteFilter("");
+    setTri("defaut");
     setOnlyFavoris(false);
     setCurrentPage(1);
   };
@@ -311,13 +342,12 @@ export default function CoursEtudiant() {
   };
 
   const hasActiveFilters = Boolean(
-    search || langue || niveau || specialiteFilter || onlyFavoris
+    search || langue || niveau || specialiteFilter || tri !== "defaut" || onlyFavoris
   );
 
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-6 md:p-8">
       <div className="mx-auto max-w-6xl">
-        {/* En-tête */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="font-serif text-3xl font-bold text-[#0F3D3E]">
@@ -356,9 +386,8 @@ export default function CoursEtudiant() {
           </button>
         </div>
 
-        {/* Barre de recherche + filtres */}
         <div className="mb-8 rounded-2xl border border-[#E6E1D5] bg-white p-5 shadow-sm">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
                 Rechercher
@@ -449,6 +478,29 @@ export default function CoursEtudiant() {
                 </select>
               </div>
             </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
+                Trier par
+              </label>
+              <div className="relative">
+                <ArrowUpDown
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]"
+                />
+                <select
+                  value={tri}
+                  onChange={(e) => setTri(e.target.value)}
+                  className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
+                >
+                  <option value="defaut">Plus récents</option>
+                  <option value="specialite_asc">Spécialité (A → Z)</option>
+                  <option value="specialite_desc">Spécialité (Z → A)</option>
+                  <option value="note_desc">Mieux notés</option>
+                  <option value="duree_asc">Durée (croissante)</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -456,7 +508,7 @@ export default function CoursEtudiant() {
               <p className="text-sm text-[#737873]">
                 {coursFiltres.length} cours trouvé
                 {coursFiltres.length !== 1 ? "s" : ""}
-                {hasActiveFilters && " (filtrés)"}
+                {hasActiveFilters && " (filtrés/triés)"}
               </p>
             )}
 
@@ -466,13 +518,12 @@ export default function CoursEtudiant() {
                 onClick={resetFiltres}
                 className="rounded-xl border border-[#E6E1D5] bg-white px-4 py-1.5 text-xs font-medium text-[#737873] transition hover:border-[#0F3D3E]/30 hover:text-[#0F3D3E]"
               >
-                Réinitialiser les filtres
+                Réinitialiser
               </button>
             )}
           </div>
         </div>
 
-        {/* États */}
         {loading && (
           <div className="flex justify-center py-20">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#0F3D3E] border-t-transparent" />
@@ -510,7 +561,6 @@ export default function CoursEtudiant() {
           </div>
         )}
 
-        {/* Liste des cours */}
         {!loading && !error && coursFiltres.length > 0 && (
           <>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -566,19 +616,34 @@ export default function CoursEtudiant() {
                     </div>
 
                     <div className="flex flex-1 flex-col p-5">
-                      {/* Spécialités */}
                       {Array.isArray(c.specialites) &&
                         c.specialites.length > 0 && (
                           <div className="mb-2 flex flex-wrap gap-1.5">
-                            {c.specialites.map((spec) => (
-                              <span
-                                key={spec}
-                                className="inline-flex items-center gap-1 rounded-md bg-[#0F3D3E]/5 px-2 py-0.5 text-[11px] font-medium text-[#0F3D3E]"
-                              >
-                                <Stethoscope size={11} />
-                                {spec}
-                              </span>
-                            ))}
+                            {c.specialites.map((spec) => {
+                              const isSelected = specialiteFilter === spec;
+                              return (
+                                <button
+                                  key={spec}
+                                  type="button"
+                                  onClick={() =>
+                                    setSpecialiteFilter(isSelected ? "" : spec)
+                                  }
+                                  title={
+                                    isSelected
+                                      ? "Retirer le filtre de spécialité"
+                                      : `Filtrer par ${spec}`
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                                    isSelected
+                                      ? "bg-[#2A6B59] text-white"
+                                      : "bg-[#0F3D3E]/5 text-[#0F3D3E] hover:bg-[#0F3D3E]/15"
+                                  }`}
+                                >
+                                  <Stethoscope size={11} />
+                                  {spec}
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
 
@@ -590,7 +655,6 @@ export default function CoursEtudiant() {
                         {c.description}
                       </p>
 
-                      {/* Objectifs pédagogiques */}
                       {Array.isArray(c.objectifs) && c.objectifs.length > 0 && (
                         <div className="mt-3 rounded-xl border border-[#E6E1D5]/60 bg-[#FAF8F5] p-3 text-xs">
                           <p className="mb-1 flex items-center gap-1.5 font-semibold text-[#0F3D3E]">
@@ -607,7 +671,6 @@ export default function CoursEtudiant() {
                         </div>
                       )}
 
-                      {/* Prérequis */}
                       {c.prerequis && (
                         <div className="mt-2.5 flex items-start gap-1.5 text-xs text-[#5C5A54]">
                           <BookCheck
@@ -623,7 +686,6 @@ export default function CoursEtudiant() {
                         </div>
                       )}
 
-                      {/* Métadonnées (Durée, Langue, Public cible) */}
                       <div className="mt-4 space-y-1.5 text-xs text-[#737873]">
                         {c.publicCible && (
                           <div className="flex items-center gap-1.5 font-medium text-[#3C3A34]">
@@ -643,7 +705,6 @@ export default function CoursEtudiant() {
                         </div>
                       </div>
 
-                      {/* Système de notation (Étoiles) */}
                       <div className="mt-4 flex items-center justify-between border-t border-[#E6E1D5]/70 pt-3">
                         <div className="flex items-center gap-1">
                           {[1, 2, 3, 4, 5].map((star) => {
@@ -751,7 +812,6 @@ export default function CoursEtudiant() {
               })}
             </div>
 
-            {/* Pagination */}
             {totalPages > 1 && (
               <div className="mt-8 flex items-center justify-center gap-2">
                 <button
