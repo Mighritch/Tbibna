@@ -660,6 +660,10 @@ class CoursController extends AbstractController
 
             $cours->setStatut('approuve');
             $cours->setMotifRejet(null);
+
+            // Notification pour le médecin auteur du cours
+            $this->persistDecisionNotification($cours, true);
+
             $this->dm->flush();
 
             $emailSent = false;
@@ -715,6 +719,10 @@ class CoursController extends AbstractController
 
             $cours->setStatut('rejete');
             $cours->setMotifRejet($motifRejet);
+
+            // Notification pour le médecin auteur du cours
+            $this->persistDecisionNotification($cours, false, $motifRejet);
+
             $this->dm->flush();
 
             try {
@@ -885,6 +893,46 @@ class CoursController extends AbstractController
             ->setDestinataireRole('ROLE_ADMIN');
 
         return $notification;
+    }
+
+    /**
+     * Crée (sans flush) la notification destinée au médecin auteur du cours
+     * quand l'administrateur l'approuve ou le rejette.
+     */
+    private function persistDecisionNotification(Cours $cours, bool $approuve, ?string $motifRejet = null): void
+    {
+        $medecinUserId = $cours->getMedecin()?->getUtilisateur()?->getId();
+        if (!$medecinUserId) {
+            return; // médecin introuvable : on ne bloque pas la décision de l'admin
+        }
+
+        $titreCours = $cours->getTitre() ?? '';
+
+        $notification = new Notification();
+        $notification
+            ->setDestinataireUserId((string) $medecinUserId)
+            ->setLien('/dashboard/medecin/cours');
+
+        if ($approuve) {
+            $notification
+                ->setType('cours_approuve')
+                ->setTitre('Cours approuvé')
+                ->setMessage(sprintf(
+                    'Votre cours « %s » a été approuvé et est maintenant visible sur la plateforme.',
+                    $titreCours
+                ));
+        } else {
+            $notification
+                ->setType('cours_rejete')
+                ->setTitre('Cours rejeté')
+                ->setMessage(sprintf(
+                    'Votre cours « %s » a été rejeté. Motif : %s',
+                    $titreCours,
+                    $motifRejet ?? ''
+                ));
+        }
+
+        $this->dm->persist($notification);
     }
 
     private function parseArrayField(mixed $raw): array
