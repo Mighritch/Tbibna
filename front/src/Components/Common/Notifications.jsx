@@ -139,11 +139,9 @@ export default function Notifications() {
 
   return (
     <div className="notifications-page">
-      {/* Décoration d'arrière-plan subtile */}
       <div className="notifications-bg-glow" aria-hidden="true" />
 
       <div className="notifications-container">
-        {/* En-tête */}
         <header className="notifications-header">
           <div className="notifications-header__left">
             <div className="notifications-header__badge-icon">
@@ -210,7 +208,6 @@ export default function Notifications() {
           </div>
         </header>
 
-        {/* Message d'erreur */}
         {error && (
           <div className="notifications-error" role="alert">
             <AlertCircle size={18} />
@@ -218,7 +215,6 @@ export default function Notifications() {
           </div>
         )}
 
-        {/* Contenu principal */}
         {loading ? (
           <div className="notifications-skeleton-list" aria-label="Chargement">
             {[1, 2, 3, 4].map((item) => (
@@ -279,17 +275,14 @@ export default function Notifications() {
                     }}
                     className={`notification-card ${!n.lu ? "unread" : ""}`}
                   >
-                    {/* Indicateur latéral pour les non-lues */}
                     {!n.lu && <span className="notification-card__accent" />}
 
-                    {/* Icône catégorisée */}
                     <span
                       className={`notification-card__icon notification-card__icon--${variant}`}
                     >
                       <Icon size={19} />
                     </span>
 
-                    {/* Corps du message */}
                     <div className="notification-card__body">
                       <div className="notification-card__top">
                         <span
@@ -307,7 +300,6 @@ export default function Notifications() {
                       <p className="notification-card__message">{n.message}</p>
                     </div>
 
-                    {/* Actions à droite */}
                     <div className="notification-card__right">
                       {!n.lu ? (
                         <>

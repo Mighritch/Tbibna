@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
-  BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video, ExternalLink, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw, Users, ChevronLeft, ChevronRight, RefreshCw, Heart, User
+  BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video, ExternalLink, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw, Users, ChevronLeft, ChevronRight, Heart, User
 } from "lucide-react";
 
 const FILES_BASE_URL = "";
@@ -360,7 +360,6 @@ export default function MesCours() {
   const [cours, setCours] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [refreshing, setRefreshing] = useState(false);
 
   // "mes" | "tous" | "favoris"
   const [vue, setVue] = useState("mes");
@@ -420,38 +419,6 @@ export default function MesCours() {
 
     return () => controller.abort();
   }, [vue]);
-
-  // ========== ACTUALISATION MANUELLE ==========
-  const handleRefresh = async () => {
-    if (refreshing || loading) return;
-    setRefreshing(true);
-
-    try {
-      const url = vue === "mes" ? "/api/cours/mes-cours" : "/api/cours/public";
-      const res = await fetch(url, { credentials: "include" });
-      const text = await res.text();
-      let data;
-
-      try {
-        data = JSON.parse(text);
-      } catch {
-        throw new Error(`Erreur serveur (${res.status}). Réponse non JSON.`);
-      }
-
-      if (!res.ok) {
-        throw new Error(
-          data.error || data.message || "Impossible de charger les cours."
-        );
-      }
-
-      setCours(Array.isArray(data) ? data : []);
-      setError(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setRefreshing(false);
-    }
-  };
 
   useEffect(() => {
     if (!successMessage) return;
@@ -639,20 +606,6 @@ export default function MesCours() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={loading || refreshing}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm transition hover:bg-[#FBF9F4] disabled:opacity-60"
-              title="Actualiser la liste"
-            >
-              <RefreshCw
-                size={16}
-                className={refreshing ? "animate-spin" : ""}
-              />
-              Actualiser
-            </button>
-
             {vue === "mes" && (
               <Link
                 to="/dashboard/medecin/cours/ajouter"

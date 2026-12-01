@@ -475,7 +475,6 @@ class CoursController extends AbstractController
                 }
             }
 
-            // Extraction et validation des spécialités autorisées
             $rawSpecialites = $this->parseArrayField($data['specialites'] ?? []);
             $specialites = array_values(array_intersect($rawSpecialites, self::SPECIALITES_DISPONIBLES));
 
@@ -642,7 +641,7 @@ class CoursController extends AbstractController
     }
 
     /**
-     * Approuver un cours + envoyer un email au médecin via Resend
+     * Approuver un cours + envoyer un email au médecin + notifier le médecin auteur, les étudiants et les médecins
      */
     #[Route('/{id}/approuver', name: 'cours_approve', methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
@@ -661,8 +660,11 @@ class CoursController extends AbstractController
             $cours->setStatut('approuve');
             $cours->setMotifRejet(null);
 
-            // Notification pour le médecin auteur du cours
+            // 1. Notification personnelle pour le médecin auteur du cours
             $this->persistDecisionNotification($cours, true);
+
+            // 2. Notifications globales pour tous les étudiants et tous les médecins
+            $this->persistPublishedCoursBroadcastNotifications($cours);
 
             $this->dm->flush();
 
@@ -682,7 +684,7 @@ class CoursController extends AbstractController
             }
 
             $response = [
-                'message' => 'Cours approuvé avec succès.',
+                'message' => 'Cours approuvé avec succès. Les étudiants et médecins ont été notifiés.',
             ];
 
             if ($emailSent) {
@@ -903,7 +905,7 @@ class CoursController extends AbstractController
     {
         $medecinUserId = $cours->getMedecin()?->getUtilisateur()?->getId();
         if (!$medecinUserId) {
-            return; // médecin introuvable : on ne bloque pas la décision de l'admin
+            return;
         }
 
         $titreCours = $cours->getTitre() ?? '';
@@ -933,6 +935,52 @@ class CoursController extends AbstractController
         }
 
         $this->dm->persist($notification);
+    }
+
+    /**
+     * Crée (sans flush) les notifications diffusées à tous les étudiants (ROLE_ETUDIANT)
+     * et à tous les médecins (ROLE_MEDECIN) lorsqu'un cours est publié par l'administrateur.
+     */
+    private function persistPublishedCoursBroadcastNotifications(Cours $cours): void
+    {
+        $utilisateur = $cours->getMedecin()?->getUtilisateur();
+        $nomMedecin = trim(
+            ($utilisateur?->getPrenom() ?? '') . ' ' . ($utilisateur?->getNom() ?? '')
+        );
+        $auteur = $nomMedecin !== '' ? 'Dr ' . $nomMedecin : 'un médecin';
+        $titreCours = $cours->getTitre() ?? '';
+        $specialites = !empty($cours->getSpecialites())
+            ? ' (' . implode(', ', $cours->getSpecialites()) . ')'
+            : '';
+
+        $message = sprintf(
+            'Un nouveau cours « %s »%s publié par %s est maintenant disponible dans le catalogue.',
+            $titreCours,
+            $specialites,
+            $auteur
+        );
+
+        // Notification pour tous les étudiants
+        $notifEtudiants = new Notification();
+        $notifEtudiants
+            ->setType('nouveau_cours_publie')
+            ->setTitre('Nouveau cours disponible')
+            ->setMessage($message)
+            ->setLien('/dashboard/etudiant/cours')
+            ->setDestinataireRole('ROLE_ETUDIANT');
+
+        $this->dm->persist($notifEtudiants);
+
+        // Notification pour tous les médecins
+        $notifMedecins = new Notification();
+        $notifMedecins
+            ->setType('nouveau_cours_publie')
+            ->setTitre('Nouveau cours disponible')
+            ->setMessage($message)
+            ->setLien('/dashboard/medecin/cours')
+            ->setDestinataireRole('ROLE_MEDECIN');
+
+        $this->dm->persist($notifMedecins);
     }
 
     private function parseArrayField(mixed $raw): array

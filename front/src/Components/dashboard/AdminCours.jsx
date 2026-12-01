@@ -201,7 +201,7 @@ export default function AdminCours() {
 
   useEffect(() => {
     if (!successMessage) return;
-    const timer = setTimeout(() => setSuccessMessage(null), 3500);
+    const timer = setTimeout(() => setSuccessMessage(null), 4000);
     return () => clearTimeout(timer);
   }, [successMessage]);
 
@@ -242,7 +242,10 @@ export default function AdminCours() {
         ]);
       }
 
-      setSuccessMessage("Cours approuvé avec succès.");
+      setSuccessMessage(
+        data.message ||
+          "Cours approuvé avec succès. Les étudiants et médecins ont été notifiés."
+      );
     } catch (err) {
       setError(err.message);
     } finally {

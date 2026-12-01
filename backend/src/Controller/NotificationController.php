@@ -26,7 +26,7 @@ class NotificationController extends AbstractController
 
         return $this->json([
             'notifications' => array_map(
-                fn(Notification $n) => $this->serialize($n, $userId),
+                fn(Notification $n) => $this->serialize($n, $user),
                 $items
             ),
             'unread' => $repo->countUnreadForUser($roles, $userId),
@@ -45,7 +45,7 @@ class NotificationController extends AbstractController
 
         return $this->json([
             'count'  => $repo->countUnreadForUser($roles, $userId),
-            'latest' => $latest ? $this->serialize($latest, $userId) : null,
+            'latest' => $latest ? $this->serialize($latest, $user) : null,
         ]);
     }
 
@@ -105,14 +105,27 @@ class NotificationController extends AbstractController
         return $user;
     }
 
-    private function serialize(Notification $n, string $userId): array
+    private function serialize(Notification $n, User $user): array
     {
+        $userId = (string) $user->getId();
+        $lien = $n->getLien();
+
+        // Assure la cohérence de la route catalogue selon le rôle de l'utilisateur
+        if ($n->getType() === 'nouveau_cours_publie') {
+            $roles = $user->getRoles();
+            if (in_array('ROLE_MEDECIN', $roles, true)) {
+                $lien = '/dashboard/medecin/cours';
+            } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
+                $lien = '/dashboard/etudiant/cours';
+            }
+        }
+
         return [
             'id'        => $n->getId(),
             'type'      => $n->getType(),
             'titre'     => $n->getTitre(),
             'message'   => $n->getMessage(),
-            'lien'      => $n->getLien(),
+            'lien'      => $lien,
             'lu'        => $n->isReadBy($userId),
             'createdAt' => $n->getCreatedAt()?->format('c'),
         ];
