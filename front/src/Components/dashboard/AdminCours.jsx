@@ -17,6 +17,11 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  Users,
+  Stethoscope,
+  Target,
+  BookCheck,
+  Star,
 } from "lucide-react";
 
 const FILES_BASE_URL = "";
@@ -116,6 +121,11 @@ export default function AdminCours() {
   const [actionLoading, setActionLoading] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
   const [activeTab, setActiveTab] = useState("pending");
+
+  // Modale de rejet avec motif
+  const [rejectModalCours, setRejectModalCours] = useState(null);
+  const [motifRejet, setMotifRejet] = useState("");
+  const [rejectError, setRejectError] = useState(null);
 
   // Pagination
   const [pendingPage, setPendingPage] = useState(1);
@@ -227,7 +237,7 @@ export default function AdminCours() {
       if (approved) {
         setPendingCours((prev) => prev.filter((c) => c.id !== id));
         setApprovedCours((prev) => [
-          { ...approved, statut: "approuve" },
+          { ...approved, statut: "approuve", motifRejet: null },
           ...prev,
         ]);
       }
@@ -240,14 +250,40 @@ export default function AdminCours() {
     }
   };
 
-  const handleReject = async (id) => {
+  const openRejectModal = (cours) => {
+    setRejectModalCours(cours);
+    setMotifRejet("");
+    setRejectError(null);
+  };
+
+  const closeRejectModal = () => {
+    if (actionLoading) return;
+    setRejectModalCours(null);
+    setMotifRejet("");
+    setRejectError(null);
+  };
+
+  const confirmReject = async (e) => {
+    e.preventDefault();
+    if (!rejectModalCours) return;
+
+    if (!motifRejet.trim()) {
+      setRejectError("Veuillez indiquer le motif du rejet.");
+      return;
+    }
+
+    const id = rejectModalCours.id;
     setActionLoading(id);
-    setError(null);
+    setRejectError(null);
 
     try {
       const res = await fetch(`/api/cours/${id}/rejeter`, {
         method: "POST",
         credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ motifRejet: motifRejet.trim() }),
       });
 
       const text = await res.text();
@@ -263,9 +299,11 @@ export default function AdminCours() {
       }
 
       setPendingCours((prev) => prev.filter((c) => c.id !== id));
-      setSuccessMessage("Cours rejeté.");
+      setSuccessMessage("Cours rejeté et médecin notifié.");
+      setRejectModalCours(null);
+      setMotifRejet("");
     } catch (err) {
-      setError(err.message);
+      setRejectError(err.message);
     } finally {
       setActionLoading(null);
     }
@@ -293,30 +331,93 @@ export default function AdminCours() {
           </div>
         </div>
 
-        <p className="mb-4 line-clamp-2 flex-1 text-sm text-[#5C5A54]">
+        {/* Spécialités */}
+        {Array.isArray(c.specialites) && c.specialites.length > 0 && (
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {c.specialites.map((spec) => (
+              <span
+                key={spec}
+                className="inline-flex items-center gap-1 rounded-md bg-[#EBF3F0] px-2 py-0.5 text-[11px] font-medium text-[#2A6B59]"
+              >
+                <Stethoscope size={11} />
+                {spec}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <p className="mb-3 line-clamp-2 text-sm text-[#5C5A54]">
           {c.description}
         </p>
 
-        <div className="space-y-2 border-t border-[#E4DFD3] pt-4 text-xs text-[#737873]">
-          <div className="flex items-center gap-2">
-            <Clock size={14} />
-            <span>{c.duree} min</span>
+        {/* Objectifs pédagogiques */}
+        {Array.isArray(c.objectifs) && c.objectifs.length > 0 && (
+          <div className="mb-3 rounded-xl bg-[#FBF9F4] p-3 text-xs">
+            <p className="mb-1 flex items-center gap-1.5 font-semibold text-[#0F3D3E]">
+              <Target size={13} />
+              Objectifs ({c.objectifs.length}) :
+            </p>
+            <ul className="list-inside list-disc space-y-0.5 text-[#5C5A54]">
+              {c.objectifs.slice(0, 3).map((obj, idx) => (
+                <li key={idx} className="truncate">
+                  {obj}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="flex items-center gap-2">
-            <Globe size={14} />
-            <span>{c.langueCours}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Calendar size={14} />
-            <span>
-              {c.dateCreation
-                ? new Date(c.dateCreation).toLocaleDateString("fr-FR", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })
-                : "—"}
+        )}
+
+        {/* Prérequis */}
+        {c.prerequis && (
+          <div className="mb-3 flex items-start gap-1.5 text-xs text-[#5C5A54]">
+            <BookCheck size={14} className="mt-0.5 shrink-0 text-[#0F3D3E]" />
+            <span className="line-clamp-2">
+              <strong className="text-[#0F3D3E]">Prérequis :</strong>{" "}
+              {c.prerequis}
             </span>
+          </div>
+        )}
+
+        <div className="mt-auto space-y-2 border-t border-[#E4DFD3] pt-3 text-xs text-[#737873]">
+          {c.publicCible && (
+            <div className="flex items-center gap-2">
+              <Users size={14} className="text-[#0F3D3E]" />
+              <span className="font-medium text-[#3C3A34]">
+                {c.publicCible}
+              </span>
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Clock size={14} />
+              <span>{c.duree} min</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Globe size={14} />
+              <span>{c.langueCours}</span>
+            </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Calendar size={14} />
+              <span>
+                {c.dateCreation
+                  ? new Date(c.dateCreation).toLocaleDateString("fr-FR", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "—"}
+              </span>
+            </div>
+            {c.moyenneNotes !== null && c.moyenneNotes !== undefined && (
+              <div className="flex items-center gap-1 font-semibold text-amber-600">
+                <Star size={13} className="fill-amber-400 text-amber-400" />
+                <span>
+                  {c.moyenneNotes}/5 ({c.nombreNotes})
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -355,15 +456,11 @@ export default function AdminCours() {
             </button>
             <button
               type="button"
-              onClick={() => handleReject(c.id)}
+              onClick={() => openRejectModal(c)}
               disabled={actionLoading === c.id}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
             >
-              {actionLoading === c.id ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <X size={14} />
-              )}
+              <X size={14} />
               Rejeter
             </button>
           </div>
@@ -372,7 +469,6 @@ export default function AdminCours() {
     );
   };
 
-  // Pagination helpers
   const pendingTotalPages = Math.ceil(pendingCours.length / ITEMS_PER_PAGE);
   const approvedTotalPages = Math.ceil(approvedCours.length / ITEMS_PER_PAGE);
 
@@ -507,7 +603,7 @@ export default function AdminCours() {
                   </div>
                 ) : (
                   <>
-                    <div className="grid gap-[#0F3D3E] grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
                       {approvedPaginated.map((c) => renderCoursCard(c, false))}
                     </div>
                     <Pagination
@@ -522,6 +618,79 @@ export default function AdminCours() {
           </>
         )}
       </div>
+
+      {/* Modale de rejet avec motif */}
+      {rejectModalCours && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#E4DFD3] bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-serif text-xl font-bold text-[#0F3D3E]">
+                Rejeter le cours
+              </h2>
+              <button
+                type="button"
+                onClick={closeRejectModal}
+                className="text-[#5C5A54] hover:text-[#0F3D3E]"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <p className="mb-4 text-sm text-[#5C5A54]">
+              Vous êtes sur le point de rejeter le cours{" "}
+              <strong className="text-[#0F3D3E]">
+                « {rejectModalCours.titre} »
+              </strong>
+              . Veuillez préciser le motif au médecin :
+            </p>
+
+            <form onSubmit={confirmReject} className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#3C3A34]">
+                  Motif du rejet *
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={motifRejet}
+                  onChange={(e) => setMotifRejet(e.target.value)}
+                  placeholder="Ex : Le document PDF est illisible, merci d'importer une version plus claire ou de compléter les objectifs..."
+                  className="w-full rounded-xl border border-[#E4DFD3] p-3 text-sm outline-none focus:border-red-500"
+                />
+              </div>
+
+              {rejectError && (
+                <p className="text-xs font-medium text-red-600">
+                  {rejectError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={Boolean(actionLoading)}
+                  className="rounded-xl border border-[#E4DFD3] px-4 py-2 text-sm font-medium text-[#5C5A54] hover:bg-gray-50"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={Boolean(actionLoading)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+                >
+                  {actionLoading === rejectModalCours.id ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Ban size={15} />
+                  )}
+                  Confirmer le rejet
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

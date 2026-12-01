@@ -14,10 +14,38 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
+  Stethoscope,
+  Users,
+  Target,
+  BookCheck,
+  Star,
 } from "lucide-react";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
+const SPECIALITES_COURS = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
+
 const ITEMS_PER_PAGE = 4;
 
 export default function CoursEtudiant() {
@@ -28,10 +56,12 @@ export default function CoursEtudiant() {
   const [search, setSearch] = useState("");
   const [langue, setLangue] = useState("");
   const [niveau, setNiveau] = useState("");
+  const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
 
   const [resumes, setResumes] = useState({});
   const [favoriLoading, setFavoriLoading] = useState({});
+  const [noteLoading, setNoteLoading] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
@@ -62,10 +92,9 @@ export default function CoursEtudiant() {
     fetchCours();
   }, []);
 
-  // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, langue, niveau, onlyFavoris]);
+  }, [search, langue, niveau, specialiteFilter, onlyFavoris]);
 
   const favorisCount = useMemo(
     () => cours.filter((c) => c.isFavori).length,
@@ -79,7 +108,9 @@ export default function CoursEtudiant() {
       const matchSearch =
         !term ||
         (c.titre && c.titre.toLowerCase().includes(term)) ||
-        (c.description && c.description.toLowerCase().includes(term));
+        (c.description && c.description.toLowerCase().includes(term)) ||
+        (Array.isArray(c.specialites) &&
+          c.specialites.some((s) => s.toLowerCase().includes(term)));
 
       const matchLangue =
         !langue ||
@@ -91,11 +122,22 @@ export default function CoursEtudiant() {
         (c.niveauCours &&
           c.niveauCours.toLowerCase() === niveau.toLowerCase());
 
+      const matchSpecialite =
+        !specialiteFilter ||
+        (Array.isArray(c.specialites) &&
+          c.specialites.includes(specialiteFilter));
+
       const matchFavori = !onlyFavoris || Boolean(c.isFavori);
 
-      return matchSearch && matchLangue && matchNiveau && matchFavori;
+      return (
+        matchSearch &&
+        matchLangue &&
+        matchNiveau &&
+        matchSpecialite &&
+        matchFavori
+      );
     });
-  }, [cours, search, langue, niveau, onlyFavoris]);
+  }, [cours, search, langue, niveau, specialiteFilter, onlyFavoris]);
 
   const totalPages = Math.ceil(coursFiltres.length / ITEMS_PER_PAGE);
   const coursPagines = coursFiltres.slice(
@@ -103,7 +145,6 @@ export default function CoursEtudiant() {
     currentPage * ITEMS_PER_PAGE
   );
 
-  // Ajuster la page courante si on retire le dernier favori d'une page
   useEffect(() => {
     if (totalPages > 0 && currentPage > totalPages) {
       setCurrentPage(totalPages);
@@ -114,6 +155,7 @@ export default function CoursEtudiant() {
     setSearch("");
     setLangue("");
     setNiveau("");
+    setSpecialiteFilter("");
     setOnlyFavoris(false);
     setCurrentPage(1);
   };
@@ -124,7 +166,6 @@ export default function CoursEtudiant() {
     const currentItem = cours.find((c) => c.id === coursId);
     const previousState = Boolean(currentItem?.isFavori);
 
-    // Mise à jour optimiste de l'UI
     setCours((prev) =>
       prev.map((c) =>
         c.id === coursId ? { ...c, isFavori: !previousState } : c
@@ -154,7 +195,6 @@ export default function CoursEtudiant() {
       );
     } catch (err) {
       console.error(err);
-      // Annulation en cas d'erreur
       setCours((prev) =>
         prev.map((c) =>
           c.id === coursId ? { ...c, isFavori: previousState } : c
@@ -163,6 +203,47 @@ export default function CoursEtudiant() {
       alert(err.message || "Erreur lors de la mise à jour des favoris.");
     } finally {
       setFavoriLoading((prev) => ({ ...prev, [coursId]: false }));
+    }
+  };
+
+  const handleNoter = async (coursId, note) => {
+    if (noteLoading[coursId]) return;
+
+    setNoteLoading((prev) => ({ ...prev, [coursId]: true }));
+
+    try {
+      const res = await fetch(`/api/cours/${coursId}/noter`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ note }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Impossible d'enregistrer votre note.");
+      }
+
+      setCours((prev) =>
+        prev.map((c) =>
+          c.id === coursId
+            ? {
+                ...c,
+                maNote: data.maNote,
+                moyenneNotes: data.moyenneNotes,
+                nombreNotes: data.nombreNotes,
+              }
+            : c
+        )
+      );
+    } catch (err) {
+      console.error(err);
+      alert(err.message || "Erreur lors de la notation du cours.");
+    } finally {
+      setNoteLoading((prev) => ({ ...prev, [coursId]: false }));
     }
   };
 
@@ -229,7 +310,9 @@ export default function CoursEtudiant() {
     }
   };
 
-  const hasActiveFilters = Boolean(search || langue || niveau || onlyFavoris);
+  const hasActiveFilters = Boolean(
+    search || langue || niveau || specialiteFilter || onlyFavoris
+  );
 
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-6 md:p-8">
@@ -275,8 +358,8 @@ export default function CoursEtudiant() {
 
         {/* Barre de recherche + filtres */}
         <div className="mb-8 rounded-2xl border border-[#E6E1D5] bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-            <div className="flex-1">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
                 Rechercher
               </label>
@@ -289,13 +372,37 @@ export default function CoursEtudiant() {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Titre ou description..."
+                  placeholder="Titre, spécialité..."
                   className="w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-11 pr-4 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
                 />
               </div>
             </div>
 
-            <div className="w-full lg:w-48">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
+                Spécialité
+              </label>
+              <div className="relative">
+                <Stethoscope
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]"
+                />
+                <select
+                  value={specialiteFilter}
+                  onChange={(e) => setSpecialiteFilter(e.target.value)}
+                  className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
+                >
+                  <option value="">Toutes les spécialités</option>
+                  {SPECIALITES_COURS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
                 Langue
               </label>
@@ -319,7 +426,7 @@ export default function CoursEtudiant() {
               </div>
             </div>
 
-            <div className="w-full lg:w-48">
+            <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
                 Niveau
               </label>
@@ -342,25 +449,27 @@ export default function CoursEtudiant() {
                 </select>
               </div>
             </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            {!loading && !error && (
+              <p className="text-sm text-[#737873]">
+                {coursFiltres.length} cours trouvé
+                {coursFiltres.length !== 1 ? "s" : ""}
+                {hasActiveFilters && " (filtrés)"}
+              </p>
+            )}
 
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFiltres}
-                className="rounded-xl border border-[#E6E1D5] bg-white px-4 py-2.5 text-sm font-medium text-[#737873] transition hover:border-[#0F3D3E]/30 hover:text-[#0F3D3E]"
+                className="rounded-xl border border-[#E6E1D5] bg-white px-4 py-1.5 text-xs font-medium text-[#737873] transition hover:border-[#0F3D3E]/30 hover:text-[#0F3D3E]"
               >
-                Réinitialiser
+                Réinitialiser les filtres
               </button>
             )}
           </div>
-
-          {!loading && !error && (
-            <p className="mt-4 text-sm text-[#737873]">
-              {coursFiltres.length} cours trouvé
-              {coursFiltres.length !== 1 ? "s" : ""}
-              {hasActiveFilters && " (filtrés)"}
-            </p>
-          )}
         </div>
 
         {/* États */}
@@ -409,6 +518,7 @@ export default function CoursEtudiant() {
                 const resumeState = resumes[c.id] || {};
                 const isFav = Boolean(c.isFavori);
                 const isTogglingFav = Boolean(favoriLoading[c.id]);
+                const isRating = Boolean(noteLoading[c.id]);
 
                 return (
                   <article
@@ -430,51 +540,141 @@ export default function CoursEtudiant() {
                           {c.niveauCours || "—"}
                         </span>
 
-                        <button
-                          type="button"
-                          onClick={() => toggleFavori(c.id)}
-                          disabled={isTogglingFav}
-                          title={
-                            isFav
-                              ? "Retirer des favoris"
-                              : "Ajouter aux favoris"
-                          }
-                          aria-label={
-                            isFav
-                              ? "Retirer des favoris"
-                              : "Ajouter aux favoris"
-                          }
-                          className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
-                            isFav
-                              ? "border-rose-200 bg-rose-50 text-rose-500 hover:bg-rose-100"
-                              : "border-[#E6E1D5] bg-white text-[#737873] hover:border-rose-200 hover:text-rose-500"
-                          } disabled:opacity-60`}
-                        >
-                          <Heart
-                            size={15}
-                            className={isFav ? "fill-rose-500" : ""}
-                          />
-                        </button>
+                        {!c.estProprietaire && (
+                          <button
+                            type="button"
+                            onClick={() => toggleFavori(c.id)}
+                            disabled={isTogglingFav}
+                            title={
+                              isFav
+                                ? "Retirer des favoris"
+                                : "Ajouter aux favoris"
+                            }
+                            className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+                              isFav
+                                ? "border-rose-200 bg-rose-50 text-rose-500 hover:bg-rose-100"
+                                : "border-[#E6E1D5] bg-white text-[#737873] hover:border-rose-200 hover:text-rose-500"
+                            } disabled:opacity-60`}
+                          >
+                            <Heart
+                              size={15}
+                              className={isFav ? "fill-rose-500" : ""}
+                            />
+                          </button>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex flex-1 flex-col p-5">
+                      {/* Spécialités */}
+                      {Array.isArray(c.specialites) &&
+                        c.specialites.length > 0 && (
+                          <div className="mb-2 flex flex-wrap gap-1.5">
+                            {c.specialites.map((spec) => (
+                              <span
+                                key={spec}
+                                className="inline-flex items-center gap-1 rounded-md bg-[#0F3D3E]/5 px-2 py-0.5 text-[11px] font-medium text-[#0F3D3E]"
+                              >
+                                <Stethoscope size={11} />
+                                {spec}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
                       <h2 className="font-serif text-lg font-semibold leading-snug text-[#0F3D3E] line-clamp-2">
                         {c.titre}
                       </h2>
 
-                      <p className="mt-2 flex-1 text-sm leading-relaxed text-[#737873] line-clamp-3">
+                      <p className="mt-2 text-sm leading-relaxed text-[#737873] line-clamp-3">
                         {c.description}
                       </p>
 
-                      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#737873]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock size={14} />
-                          {c.duree ? `${c.duree} min` : "—"}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Globe size={14} />
-                          {c.langueCours || "—"}
+                      {/* Objectifs pédagogiques */}
+                      {Array.isArray(c.objectifs) && c.objectifs.length > 0 && (
+                        <div className="mt-3 rounded-xl border border-[#E6E1D5]/60 bg-[#FAF8F5] p-3 text-xs">
+                          <p className="mb-1 flex items-center gap-1.5 font-semibold text-[#0F3D3E]">
+                            <Target size={13} className="text-[#2A6B59]" />
+                            Objectifs du cours :
+                          </p>
+                          <ul className="list-inside list-disc space-y-0.5 text-[#5C5A54]">
+                            {c.objectifs.slice(0, 3).map((obj, idx) => (
+                              <li key={idx} className="line-clamp-1">
+                                {obj}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Prérequis */}
+                      {c.prerequis && (
+                        <div className="mt-2.5 flex items-start gap-1.5 text-xs text-[#5C5A54]">
+                          <BookCheck
+                            size={14}
+                            className="mt-0.5 shrink-0 text-[#2A6B59]"
+                          />
+                          <span className="line-clamp-2">
+                            <strong className="text-[#0F3D3E]">
+                              Prérequis :
+                            </strong>{" "}
+                            {c.prerequis}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Métadonnées (Durée, Langue, Public cible) */}
+                      <div className="mt-4 space-y-1.5 text-xs text-[#737873]">
+                        {c.publicCible && (
+                          <div className="flex items-center gap-1.5 font-medium text-[#3C3A34]">
+                            <Users size={14} className="text-[#2A6B59]" />
+                            <span>{c.publicCible}</span>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock size={14} />
+                            {c.duree ? `${c.duree} min` : "—"}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Globe size={14} />
+                            {c.langueCours || "—"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Système de notation (Étoiles) */}
+                      <div className="mt-4 flex items-center justify-between border-t border-[#E6E1D5]/70 pt-3">
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => {
+                            const active =
+                              (c.maNote || Math.round(c.moyenneNotes || 0)) >=
+                              star;
+                            return (
+                              <button
+                                key={star}
+                                type="button"
+                                disabled={isRating || c.estProprietaire}
+                                onClick={() => handleNoter(c.id, star)}
+                                title={`Noter ${star}/5`}
+                                className="transition hover:scale-110 disabled:cursor-default disabled:hover:scale-100"
+                              >
+                                <Star
+                                  size={16}
+                                  className={
+                                    active
+                                      ? "fill-amber-400 text-amber-400"
+                                      : "text-gray-300 hover:text-amber-300"
+                                  }
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <span className="text-xs font-medium text-[#737873]">
+                          {c.moyenneNotes
+                            ? `${c.moyenneNotes}/5 (${c.nombreNotes})`
+                            : "Aucune note"}
                         </span>
                       </div>
 
@@ -484,7 +684,7 @@ export default function CoursEtudiant() {
                             <Sparkles size={13} />
                             Résumé IA
                           </p>
-                          <p className="text-sm leading-relaxed text-[#0F3D3E]">
+                          <p className="whitespace-pre-line text-sm leading-relaxed text-[#0F3D3E]">
                             {resumeState.text}
                           </p>
                         </div>
@@ -497,7 +697,7 @@ export default function CoursEtudiant() {
                       )}
                     </div>
 
-                    <div className="border-t border-[#E6E1D5]/70 px-5 py-3.5 space-y-2.5">
+                    <div className="space-y-2.5 border-t border-[#E6E1D5]/70 px-5 py-3.5">
                       <button
                         type="button"
                         onClick={() => genererResume(c.id)}

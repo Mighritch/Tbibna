@@ -38,6 +38,34 @@ class Cours
     #[ODM\Field(type: "string")]
     private ?string $niveauCours = null;
 
+    // --- NOUVEAUX ATTRIBUTS ---
+
+    // Liste des spécialités médicales concernées (ex: ["Cardiologie", "Médecine générale"])
+    #[ODM\Field(type: "collection")]
+    private array $specialites = [];
+
+    // Notes attribuées par les utilisateurs : [['userId' => '...', 'note' => 5], ...]
+    #[ODM\Field(type: "collection")]
+    private array $notes = [];
+
+    // Objectifs pédagogiques du cours
+    #[ODM\Field(type: "collection")]
+    private array $objectifs = [];
+
+    // Motif de rejet saisi par l'administrateur
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $motifRejet = null;
+
+    // Prérequis nécessaires pour suivre le cours
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $prerequis = null;
+
+    // Public cible (ex: "Étudiants en médecine", "Patients", "Médecins généralistes", "Tout public")
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $publicCible = null;
+
+    // ---------------------------
+
     // Statut de validation : "en_attente" | "approuve" | "rejete"
     #[ODM\Field(type: "string")]
     private string $statut = 'en_attente';
@@ -59,6 +87,9 @@ class Cours
         $this->dateCreation = new \DateTime();
         $this->statut = 'en_attente';
         $this->favorisUserIds = [];
+        $this->specialites = [];
+        $this->notes = [];
+        $this->objectifs = [];
     }
 
     public function getId(): ?string
@@ -153,6 +184,128 @@ class Cours
         $this->niveauCours = $niveauCours;
         return $this;
     }
+
+    // --- GETTERS & SETTERS DES NOUVEAUX ATTRIBUTS ---
+
+    public function getSpecialites(): array
+    {
+        return $this->specialites;
+    }
+
+    public function setSpecialites(array $specialites): static
+    {
+        $this->specialites = array_values(array_unique(array_filter(array_map('trim', $specialites))));
+        return $this;
+    }
+
+    public function getNotes(): array
+    {
+        return $this->notes;
+    }
+
+    public function setNotes(array $notes): static
+    {
+        $this->notes = $notes;
+        return $this;
+    }
+
+    /**
+     * Ajoute ou met à jour la note (1 à 5) d'un utilisateur
+     */
+    public function noterParUser(string $userId, int $note): void
+    {
+        $note = max(1, min(5, $note));
+        $updated = false;
+
+        foreach ($this->notes as &$entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                $entry['note'] = $note;
+                $updated = true;
+                break;
+            }
+        }
+        unset($entry);
+
+        if (!$updated) {
+            $this->notes[] = [
+                'userId' => $userId,
+                'note' => $note,
+            ];
+        }
+    }
+
+    public function getMoyenneNotes(): ?float
+    {
+        if (empty($this->notes)) {
+            return null;
+        }
+        $sum = array_sum(array_column($this->notes, 'note'));
+        return round($sum / count($this->notes), 1);
+    }
+
+    public function getNombreNotes(): int
+    {
+        return count($this->notes);
+    }
+
+    public function getNoteByUser(?string $userId): ?int
+    {
+        if (!$userId) {
+            return null;
+        }
+        foreach ($this->notes as $entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                return (int) $entry['note'];
+            }
+        }
+        return null;
+    }
+
+    public function getObjectifs(): array
+    {
+        return $this->objectifs;
+    }
+
+    public function setObjectifs(array $objectifs): static
+    {
+        $this->objectifs = array_values(array_filter(array_map('trim', $objectifs)));
+        return $this;
+    }
+
+    public function getMotifRejet(): ?string
+    {
+        return $this->motifRejet;
+    }
+
+    public function setMotifRejet(?string $motifRejet): static
+    {
+        $this->motifRejet = $motifRejet;
+        return $this;
+    }
+
+    public function getPrerequis(): ?string
+    {
+        return $this->prerequis;
+    }
+
+    public function setPrerequis(?string $prerequis): static
+    {
+        $this->prerequis = $prerequis;
+        return $this;
+    }
+
+    public function getPublicCible(): ?string
+    {
+        return $this->publicCible;
+    }
+
+    public function setPublicCible(?string $publicCible): static
+    {
+        $this->publicCible = $publicCible;
+        return $this;
+    }
+
+    // ------------------------------------------------
 
     public function getStatut(): string
     {

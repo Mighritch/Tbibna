@@ -10,10 +10,46 @@ import {
   X,
   Sparkles,
   Loader2,
+  Plus,
+  Target,
+  Stethoscope,
+  Users,
+  BookCheck,
+  Check,
 } from "lucide-react";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
+const PUBLICS_CIBLES = [
+  "Étudiants en médecine",
+  "Médecins généralistes",
+  "Médecins spécialistes",
+  "Infirmiers & Personnel paramédical",
+  "Patients & Grand public",
+];
+
+const SPECIALITES_COURS = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
 
 const ACCEPTED_EXTENSIONS = [
   ".pdf",
@@ -66,7 +102,15 @@ export default function AjouterCours() {
     duree: "",
     langueCours: "",
     niveauCours: "",
+    publicCible: "",
+    prerequis: "",
   });
+
+  // Spécialités sélectionnées parmi les 20 catégories
+  const [specialites, setSpecialites] = useState([]);
+
+  // Objectifs pédagogiques
+  const [objectifs, setObjectifs] = useState([""]);
 
   const [contenuFichier, setContenuFichier] = useState(null);
   const [fileError, setFileError] = useState(null);
@@ -79,6 +123,27 @@ export default function AjouterCours() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // --- Gestion des spécialités ---
+  const toggleSpecialite = (spec) => {
+    setSpecialites((prev) =>
+      prev.includes(spec) ? prev.filter((s) => s !== spec) : [...prev, spec]
+    );
+  };
+
+  // --- Gestion des objectifs ---
+  const handleObjectifChange = (index, value) => {
+    setObjectifs((prev) => prev.map((obj, i) => (i === index ? value : obj)));
+  };
+
+  const addObjectif = () => {
+    setObjectifs((prev) => [...prev, ""]);
+  };
+
+  const removeObjectif = (index) => {
+    if (objectifs.length <= 1) return;
+    setObjectifs((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleFileChange = (e) => {
@@ -106,7 +171,9 @@ export default function AjouterCours() {
     }
 
     if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
-      setFileError(`Le fichier dépasse la taille maximale de ${MAX_FILE_SIZE_MB} Mo.`);
+      setFileError(
+        `Le fichier dépasse la taille maximale de ${MAX_FILE_SIZE_MB} Mo.`
+      );
       setContenuFichier(null);
       e.target.value = "";
       return;
@@ -127,7 +194,9 @@ export default function AjouterCours() {
     }
 
     if (!form.langueCours) {
-      setError("Veuillez sélectionner la langue du cours avant de générer la description.");
+      setError(
+        "Veuillez sélectionner la langue du cours avant de générer la description."
+      );
       return;
     }
 
@@ -146,6 +215,8 @@ export default function AjouterCours() {
           langueCours: form.langueCours,
           niveauCours: form.niveauCours || undefined,
           duree: form.duree || undefined,
+          publicCible: form.publicCible || undefined,
+          specialites,
         }),
       });
 
@@ -154,7 +225,6 @@ export default function AjouterCours() {
       try {
         data = JSON.parse(text);
       } catch {
-        console.error("Réponse non-JSON reçue :", text.slice(0, 500));
         throw new Error(
           `Erreur serveur (${res.status}). Réponse non JSON. Voir la console.`
         );
@@ -179,6 +249,19 @@ export default function AjouterCours() {
     e.preventDefault();
     setError(null);
 
+    if (specialites.length === 0) {
+      setError("Veuillez sélectionner au moins une spécialité.");
+      return;
+    }
+
+    const objectifsNettoyes = objectifs
+      .map((o) => o.trim())
+      .filter((o) => o !== "");
+    if (objectifsNettoyes.length === 0) {
+      setError("Veuillez renseigner au moins un objectif pédagogique.");
+      return;
+    }
+
     if (!contenuFichier) {
       setError("Veuillez joindre le contenu du cours (PDF, Word ou vidéo).");
       return;
@@ -193,6 +276,10 @@ export default function AjouterCours() {
       formData.append("duree", form.duree);
       formData.append("langueCours", form.langueCours);
       formData.append("niveauCours", form.niveauCours);
+      formData.append("publicCible", form.publicCible);
+      formData.append("prerequis", form.prerequis);
+      formData.append("specialites", JSON.stringify(specialites));
+      formData.append("objectifs", JSON.stringify(objectifsNettoyes));
       formData.append("contenuFichier", contenuFichier);
 
       const res = await fetch("/api/cours", {
@@ -206,7 +293,6 @@ export default function AjouterCours() {
       try {
         data = JSON.parse(text);
       } catch {
-        console.error("Réponse non-JSON reçue :", text.slice(0, 500));
         throw new Error(
           `Erreur serveur (${res.status}). Réponse non JSON. Voir la console.`
         );
@@ -223,7 +309,11 @@ export default function AjouterCours() {
         duree: "",
         langueCours: "",
         niveauCours: "",
+        publicCible: "",
+        prerequis: "",
       });
+      setSpecialites([]);
+      setObjectifs([""]);
       setContenuFichier(null);
 
       setTimeout(() => navigate("/dashboard/medecin/cours"), 1500);
@@ -239,7 +329,7 @@ export default function AjouterCours() {
 
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-8">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto max-w-3xl">
         <button
           onClick={() => navigate(-1)}
           className="mb-6 flex items-center gap-2 text-sm font-medium text-[#3C3A34] hover:text-[#0F3D3E]"
@@ -266,7 +356,8 @@ export default function AjouterCours() {
           {success && (
             <div className="mb-6 flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
               <CheckCircle2 size={18} />
-              Cours ajouté avec succès. Il sera visible après validation par un administrateur. Redirection...
+              Cours ajouté avec succès. Il sera visible après validation par un
+              administrateur. Redirection...
             </div>
           )}
 
@@ -276,11 +367,11 @@ export default function AjouterCours() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-6">
             {/* Titre */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
-                Titre du cours
+                Titre du cours *
               </label>
               <input
                 type="text"
@@ -293,32 +384,92 @@ export default function AjouterCours() {
               />
             </div>
 
-            {/* Langue (placée avant la description pour forcer le choix) */}
+            {/* Langue & Public cible */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
+                  Langue du cours *
+                </label>
+                <select
+                  name="langueCours"
+                  value={form.langueCours}
+                  onChange={handleChange}
+                  required
+                  className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
+                >
+                  <option value="">Choisir la langue...</option>
+                  {LANGUES.map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
+                  <Users size={15} className="text-[#0F3D3E]" />
+                  Public cible *
+                </label>
+                <select
+                  name="publicCible"
+                  value={form.publicCible}
+                  onChange={handleChange}
+                  required
+                  className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
+                >
+                  <option value="">Choisir le public cible...</option>
+                  {PUBLICS_CIBLES.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Spécialités / Catégories (les 20 catégories) */}
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
-                Langue du cours
-              </label>
-              <select
-                name="langueCours"
-                value={form.langueCours}
-                onChange={handleChange}
-                required
-                className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
-              >
-                <option value="">Choisir la langue...</option>
-                {LANGUES.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
+              <div className="mb-2 flex items-center justify-between">
+                <label className="flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
+                  <Stethoscope size={15} className="text-[#0F3D3E]" />
+                  Spécialités / Catégories *
+                </label>
+                {specialites.length > 0 && (
+                  <span className="text-xs font-medium text-[#2A6B59]">
+                    {specialites.length} sélectionnée
+                    {specialites.length > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] p-3.5">
+                {SPECIALITES_COURS.map((spec) => {
+                  const selected = specialites.includes(spec);
+                  return (
+                    <button
+                      key={spec}
+                      type="button"
+                      onClick={() => toggleSpecialite(spec)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                        selected
+                          ? "border-[#0F3D3E] bg-[#0F3D3E] text-[#F4C95D] shadow-sm"
+                          : "border-[#E4DFD3] bg-white text-[#3C3A34] hover:border-[#0F3D3E]/40"
+                      }`}
+                    >
+                      {selected && <Check size={12} />}
+                      {spec}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Description + bouton IA */}
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-3">
                 <label className="block text-sm font-medium text-[#3C3A34]">
-                  Description
+                  Description *
                 </label>
 
                 <button
@@ -326,13 +477,6 @@ export default function AjouterCours() {
                   onClick={handleGenerateDescription}
                   disabled={generating || !canGenerate}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3D3E]/20 bg-[#0F3D3E]/5 px-3 py-1.5 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E]/10 disabled:cursor-not-allowed disabled:opacity-50"
-                  title={
-                    !form.titre.trim()
-                      ? "Saisissez d’abord un titre"
-                      : !form.langueCours
-                      ? "Sélectionnez d’abord la langue"
-                      : "Générer une description avec l’IA"
-                  }
                 >
                   {generating ? (
                     <>
@@ -357,15 +501,72 @@ export default function AjouterCours() {
                 placeholder="Résumé du cours... ou cliquez sur « Générer avec l’IA »"
                 className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
               />
-              <p className="mt-1.5 text-xs text-[#5C5A54]">
-                Astuce : renseignez le <strong>titre</strong> et la <strong>langue</strong>, puis cliquez sur le bouton IA.
-              </p>
             </div>
 
+            {/* Objectifs pédagogiques */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
+                  <Target size={15} className="text-[#0F3D3E]" />
+                  Objectifs pédagogiques *
+                </label>
+                <button
+                  type="button"
+                  onClick={addObjectif}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2A6B59] hover:underline"
+                >
+                  <Plus size={14} />
+                  Ajouter un objectif
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {objectifs.map((obj, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={obj}
+                      onChange={(e) =>
+                        handleObjectifChange(idx, e.target.value)
+                      }
+                      placeholder={`Objectif ${idx + 1} (ex : Maîtriser les gestes de premiers secours)`}
+                      className="flex-1 rounded-xl border border-[#E4DFD3] px-4 py-2 text-sm outline-none focus:border-[#0F3D3E]"
+                    />
+                    {objectifs.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeObjectif(idx)}
+                        className="rounded-lg p-2 text-[#5C5A54] hover:bg-red-50 hover:text-red-600"
+                      >
+                        <X size={16} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Prérequis */}
+            <div>
+              <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
+                <BookCheck size={15} className="text-[#0F3D3E]" />
+                Prérequis (optionnel)
+              </label>
+              <textarea
+                name="prerequis"
+                value={form.prerequis}
+                onChange={handleChange}
+                rows={2}
+                placeholder="Ex : Notions de base en anatomie cardiaque et physiologie..."
+                className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
+              />
+            </div>
+
+            {/* Durée & Niveau */}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
-                  Durée (minutes)
+                  Durée (minutes) *
                 </label>
                 <input
                   type="number"
@@ -381,7 +582,7 @@ export default function AjouterCours() {
 
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
-                  Niveau
+                  Niveau *
                 </label>
                 <select
                   name="niveauCours"
@@ -403,7 +604,7 @@ export default function AjouterCours() {
             {/* Upload */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
-                Contenu du cours (PDF, Word ou vidéo)
+                Contenu du cours (PDF, Word ou vidéo) *
               </label>
 
               {!contenuFichier ? (
@@ -416,7 +617,8 @@ export default function AjouterCours() {
                     Cliquez pour importer un fichier
                   </p>
                   <p className="text-xs text-[#5C5A54]">
-                    PDF, DOC, DOCX, MP4, MOV, AVI, MKV, WEBM — max {MAX_FILE_SIZE_MB} Mo
+                    PDF, DOC, DOCX, MP4, MOV, AVI, MKV, WEBM — max{" "}
+                    {MAX_FILE_SIZE_MB} Mo
                   </p>
                   <input
                     id="contenuFichier"
