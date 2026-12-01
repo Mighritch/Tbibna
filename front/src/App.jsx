@@ -1,6 +1,5 @@
 import { Routes, Route } from "react-router-dom";
 import Navbar from "./Components/Common/Navbar";
-import Notifications from "./Components/Common/Notifications";
 import Login from "./Components/auth/Login";
 import Register from "./Components/auth/Register";
 import ProtectedRoute from "./Components/auth/ProtectedRoute";
@@ -46,7 +45,7 @@ import {
   ShieldCheck,
   Smartphone,
   Award,
-  Sparkles
+  Sparkles,
 } from "lucide-react";
 
 const SPECIALTIES = [
@@ -246,7 +245,7 @@ function HomePage() {
                 Explorer par spécialité
               </h2>
             </div>
-            
+
             <a
               href="#cours"
               className="group inline-flex items-center gap-2 text-sm font-semibold text-[#0F3D3E] transition-colors hover:text-[#2A6B59]"
@@ -312,7 +311,7 @@ function HomePage() {
               Créer mon compte gratuit
               <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
             </a>
-            
+
             <a
               href="/login"
               className="rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-8 py-4 text-sm font-semibold text-[#0F3D3E] transition-all hover:bg-white hover:border-[#0F3D3E]/40"
@@ -352,15 +351,6 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-
-          <Route
-            path="/notifications"
-            element={
-              <ProtectedRoute allowedRoles={["ROLE_ADMIN", "ROLE_MEDECIN", "ROLE_ETUDIANT"]}>
-                <Notifications />
-              </ProtectedRoute>
-            }
-          />
 
           <Route path="/dashboard" element={<RoleRedirect />} />
 

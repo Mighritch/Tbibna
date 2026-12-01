@@ -1,10 +1,30 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CheckCheck, AlertCircle } from "lucide-react";
+import {
+  Bell,
+  CheckCheck,
+  Check,
+  AlertCircle,
+  BookOpen,
+  Calendar,
+  Award,
+  FileText,
+  Sparkles,
+  ChevronRight,
+  Clock,
+} from "lucide-react";
+import "./Notifications.css";
 
-function formatDate(iso) {
+function formatRelativeDate(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleString("fr-FR", {
+  const date = new Date(iso);
+  const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
+
+  if (diffSec < 60) return "À l'instant";
+  if (diffSec < 3600) return `Il y a ${Math.floor(diffSec / 60)} min`;
+  if (diffSec < 86400) return `Il y a ${Math.floor(diffSec / 3600)} h`;
+
+  return date.toLocaleString("fr-FR", {
     day: "2-digit",
     month: "short",
     hour: "2-digit",
@@ -12,9 +32,31 @@ function formatDate(iso) {
   });
 }
 
+function getNotifVisuals(notif) {
+  const text = `${notif.titre || ""} ${notif.message || ""} ${notif.lien || ""}`.toLowerCase();
+
+  if (text.includes("examen")) {
+    return { Icon: FileText, variant: "exam", tag: "Examen" };
+  }
+  if (text.includes("cours")) {
+    return { Icon: BookOpen, variant: "course", tag: "Cours" };
+  }
+  if (text.includes("formation")) {
+    return { Icon: Award, variant: "training", tag: "Formation" };
+  }
+  if (text.includes("évènement") || text.includes("evenement")) {
+    return { Icon: Calendar, variant: "event", tag: "Évènement" };
+  }
+  if (text.includes("activité") || text.includes("activite")) {
+    return { Icon: Sparkles, variant: "activity", tag: "Activité" };
+  }
+  return { Icon: Bell, variant: "default", tag: "Notification" };
+}
+
 export default function Notifications() {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
+  const [filter, setFilter] = useState("ALL"); // "ALL" | "UNREAD"
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -57,7 +99,8 @@ export default function Notifications() {
     };
   }, []);
 
-  const markRead = async (id) => {
+  const markRead = async (id, e) => {
+    if (e) e.stopPropagation();
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, lu: true } : n))
     );
@@ -89,83 +132,212 @@ export default function Notifications() {
   };
 
   const unread = notifications.filter((n) => !n.lu).length;
+  const visibleNotifications =
+    filter === "UNREAD"
+      ? notifications.filter((n) => !n.lu)
+      : notifications;
 
   return (
-    <div className="min-h-screen bg-[#FBF9F4] p-6 sm:p-8">
-      <div className="mx-auto max-w-2xl">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <div>
-            <h1 className="font-serif text-3xl font-bold text-[#0F3D3E]">
-              Notifications
-            </h1>
-            <p className="mt-1 text-sm text-[#5C5A54]">
-              {unread > 0
-                ? `${unread} non lue${unread > 1 ? "s" : ""}`
-                : "Vous êtes à jour"}
-            </p>
+    <div className="notifications-page">
+      {/* Décoration d'arrière-plan subtile */}
+      <div className="notifications-bg-glow" aria-hidden="true" />
+
+      <div className="notifications-container">
+        {/* En-tête */}
+        <header className="notifications-header">
+          <div className="notifications-header__left">
+            <div className="notifications-header__badge-icon">
+              <Bell size={22} />
+              {unread > 0 && <span className="notifications-header__pulse" />}
+            </div>
+            <div>
+              <div className="notifications-title-row">
+                <h1 className="notifications-title">Notifications</h1>
+                {unread > 0 && (
+                  <span className="notifications-unread-pill">
+                    {unread} nouvelle{unread > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+              <p className="notifications-subtitle">
+                {unread > 0
+                  ? "Restez informé de vos dernières activités sur Tbibna"
+                  : "Tout est à jour, aucune notification en attente"}
+              </p>
+            </div>
           </div>
 
-          {unread > 0 && (
-            <button
-              type="button"
-              onClick={markAllRead}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-sm font-medium text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
-            >
-              <CheckCheck size={16} />
-              Tout marquer comme lu
-            </button>
-          )}
-        </div>
+          <div className="notifications-actions">
+            <div className="notifications-filters" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === "ALL"}
+                onClick={() => setFilter("ALL")}
+                className={`notifications-filter-btn ${
+                  filter === "ALL" ? "active" : ""
+                }`}
+              >
+                Toutes
+                <span className="notifications-filter-count">
+                  {notifications.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === "UNREAD"}
+                onClick={() => setFilter("UNREAD")}
+                className={`notifications-filter-btn ${
+                  filter === "UNREAD" ? "active" : ""
+                }`}
+              >
+                Non lues
+                <span className="notifications-filter-count">{unread}</span>
+              </button>
+            </div>
 
+            {unread > 0 && (
+              <button
+                type="button"
+                onClick={markAllRead}
+                className="notifications-mark-all-btn"
+              >
+                <CheckCheck size={16} />
+                <span>Tout marquer comme lu</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Message d'erreur */}
         {error && (
-          <div className="mb-4 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          <div className="notifications-error" role="alert">
             <AlertCircle size={18} />
-            {error}
+            <span>{error}</span>
           </div>
         )}
 
+        {/* Contenu principal */}
         {loading ? (
-          <p className="text-sm text-[#5C5A54]">Chargement...</p>
-        ) : notifications.length === 0 ? (
-          <div className="rounded-2xl border border-[#E4DFD3] bg-white p-10 text-center shadow-sm">
-            <Bell size={32} className="mx-auto mb-3 text-[#5C5A54]" />
-            <p className="text-sm text-[#5C5A54]">Aucune notification pour le moment.</p>
+          <div className="notifications-skeleton-list" aria-label="Chargement">
+            {[1, 2, 3, 4].map((item) => (
+              <div key={item} className="notification-skeleton-card">
+                <div className="skeleton-avatar" />
+                <div className="skeleton-lines">
+                  <div className="skeleton-line skeleton-line--short" />
+                  <div className="skeleton-line skeleton-line--long" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : visibleNotifications.length === 0 ? (
+          <div className="notifications-empty">
+            <div className="notifications-empty-ring">
+              <Bell size={30} />
+            </div>
+            <h2 className="notifications-empty-title">
+              {filter === "UNREAD"
+                ? "Aucune notification non lue"
+                : "Votre boîte est vide"}
+            </h2>
+            <p className="notifications-empty-text">
+              {filter === "UNREAD"
+                ? "Vous avez consulté toutes vos notifications récentes."
+                : "Les alertes concernant vos cours, examens et évènements apparaîtront ici."}
+            </p>
+            {filter === "UNREAD" && notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilter("ALL")}
+                className="notifications-empty-btn"
+              >
+                Voir l'historique complet
+              </button>
+            )}
           </div>
         ) : (
-          <ul className="space-y-3">
-            {notifications.map((n) => (
-              <li key={n.id}>
-                <button
-                  type="button"
-                  onClick={() => handleClick(n)}
-                  className={`flex w-full items-start gap-4 rounded-2xl border p-4 text-left shadow-sm transition hover:shadow-md ${
-                    n.lu
-                      ? "border-[#E4DFD3] bg-white"
-                      : "border-[#0F3D3E]/30 bg-[#F4F0E6]"
-                  }`}
+          <ul className="notifications-list">
+            {visibleNotifications.map((n, index) => {
+              const { Icon, variant, tag } = getNotifVisuals(n);
+
+              return (
+                <li
+                  key={n.id}
+                  style={{ animationDelay: `${Math.min(index * 45, 300)}ms` }}
+                  className="notification-list-item"
                 >
-                  <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F3D3E] text-[#E8C77E]">
-                    <Bell size={18} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-semibold text-[#0F3D3E]">
-                        {n.titre}
-                      </span>
-                      <span className="shrink-0 text-xs text-[#5C5A54]">
-                        {formatDate(n.createdAt)}
-                      </span>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleClick(n)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleClick(n);
+                      }
+                    }}
+                    className={`notification-card ${!n.lu ? "unread" : ""}`}
+                  >
+                    {/* Indicateur latéral pour les non-lues */}
+                    {!n.lu && <span className="notification-card__accent" />}
+
+                    {/* Icône catégorisée */}
+                    <span
+                      className={`notification-card__icon notification-card__icon--${variant}`}
+                    >
+                      <Icon size={19} />
                     </span>
-                    <span className="mt-1 block text-sm text-[#3C3A34]">
-                      {n.message}
-                    </span>
-                  </span>
-                  {!n.lu && (
-                    <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[#dc2626]" />
-                  )}
-                </button>
-              </li>
-            ))}
+
+                    {/* Corps du message */}
+                    <div className="notification-card__body">
+                      <div className="notification-card__top">
+                        <span
+                          className={`notification-card__tag notification-card__tag--${variant}`}
+                        >
+                          {tag}
+                        </span>
+                        <span className="notification-card__date">
+                          <Clock size={12} />
+                          {formatRelativeDate(n.createdAt)}
+                        </span>
+                      </div>
+
+                      <h3 className="notification-card__title">{n.titre}</h3>
+                      <p className="notification-card__message">{n.message}</p>
+                    </div>
+
+                    {/* Actions à droite */}
+                    <div className="notification-card__right">
+                      {!n.lu ? (
+                        <>
+                          <span
+                            className="notification-card__dot"
+                            title="Non lue"
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => markRead(n.id, e)}
+                            className="notification-card__read-btn"
+                            title="Marquer comme lu"
+                            aria-label="Marquer comme lu"
+                          >
+                            <Check size={14} />
+                          </button>
+                        </>
+                      ) : (
+                        n.lien && (
+                          <ChevronRight
+                            size={18}
+                            className="notification-card__chevron"
+                          />
+                        )
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
