@@ -206,14 +206,25 @@ function ModifierCoursModal({ cours, onClose, onSaved }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+    if (form.specialites.length === 0) {
+      setError("Veuillez sélectionner au moins une spécialité.");
+      return;
+    }
     setLoading(true);
     try {
-      await fetchJson(`/api/cours/${cours.id}`, {
+      const res = await fetchJson(`/api/cours/${cours.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, duree: Number(form.duree) }),
       });
-      onSaved({ ...cours, ...form, duree: Number(form.duree), statut: cours.statut === "rejete" ? "en_attente" : cours.statut });
+      onSaved(
+        res.cours || {
+          ...cours,
+          ...form,
+          duree: Number(form.duree),
+          statut: cours.statut === "rejete" ? "en_attente" : cours.statut,
+        }
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -228,6 +239,15 @@ function ModifierCoursModal({ cours, onClose, onSaved }) {
           <h2 className="font-serif text-xl font-bold text-[#0F3D3E]">Modifier le cours</h2>
           <button onClick={onClose} aria-label="Fermer" className="text-[#5C5A54] hover:text-[#0F3D3E]"><X size={20} /></button>
         </div>
+
+        {cours.statut === "approuve" && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+            <span>
+              Ce cours est déjà <strong>publié et approuvé</strong>. Vos modifications seront immédiatement visibles par tous les utilisateurs et inscrits.
+            </span>
+          </div>
+        )}
 
         {error && <div className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</div>}
 
@@ -316,9 +336,17 @@ function SupprimerCoursModal({ cours, onClose, onDeleted }) {
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600"><Trash2 size={20} /></span>
           <h2 className="font-serif text-lg font-bold text-[#0F3D3E]">Supprimer ce cours ?</h2>
         </div>
-        <p className="mb-5 text-sm text-[#5C5A54]">
+        <p className="mb-4 text-sm text-[#5C5A54]">
           Cette action est irréversible. Le cours <span className="font-semibold text-[#3C3A34]">« {cours.titre} »</span> et son fichier associé seront définitivement supprimés.
         </p>
+        {cours.statut === "approuve" && (
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-600" />
+            <span>
+              Ce cours est actuellement publié{cours.nombreInscrits > 0 ? ` (${cours.nombreInscrits} inscrit${cours.nombreInscrits > 1 ? "s" : ""})` : ""}. Les inscrits perdront l'accès au contenu et seront notifiés.
+            </span>
+          </div>
+        )}
         {error && <div className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</div>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} disabled={loading} className="flex-1 rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm font-semibold text-[#3C3A34] transition hover:bg-[#FBF9F4] disabled:opacity-60">Annuler</button>
@@ -846,7 +874,7 @@ export default function MesCours() {
                       </div>
                     )}
 
-                    {vue === "mes" && c.statut !== "approuve" && (
+                    {vue === "mes" && (
                       <div className="mt-3 flex gap-2">
                         <button type="button" onClick={() => setCoursAModifier(c)} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E4DFD3] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E]/5">
                           <Pencil size={14} /> Modifier

@@ -541,21 +541,34 @@ class CoursController extends AbstractController
             [$user, $cours] = $this->requireAuthAndCours($id);
             if ($user instanceof JsonResponse) return $user;
 
-            if (!$this->estProprietaire($cours, $user->getId())) return $this->json(['error' => 'Accès refusé.'], 403);
-            if ($cours->getStatut() === 'approuve') return $this->json(['error' => 'Un cours déjà approuvé ne peut plus être modifié.'], 400);
+            if (!$this->estProprietaire($cours, $user->getId())) {
+                return $this->json(['error' => 'Accès refusé.'], 403);
+            }
 
             $data = json_decode($request->getContent(), true);
             if (!is_array($data)) return $this->json(['error' => 'JSON invalide'], 400);
 
-            if (isset($data['titre'])) $cours->setTitre(trim($data['titre']));
-            if (isset($data['description'])) $cours->setDescription(trim($data['description']));
-            if (isset($data['duree'])) $cours->setDuree((int) $data['duree']);
+            if (isset($data['titre'])) {
+                $titre = trim((string) $data['titre']);
+                if ($titre === '') return $this->json(['error' => 'Le titre ne peut pas être vide.'], 400);
+                $cours->setTitre($titre);
+            }
+            if (isset($data['description'])) {
+                $description = trim((string) $data['description']);
+                if ($description === '') return $this->json(['error' => 'La description ne peut pas être vide.'], 400);
+                $cours->setDescription($description);
+            }
+            if (isset($data['duree'])) {
+                $duree = (int) $data['duree'];
+                if ($duree < 1) return $this->json(['error' => 'La durée doit être supérieure à 0.'], 400);
+                $cours->setDuree($duree);
+            }
             if (isset($data['langueCours'])) $cours->setLangueCours($data['langueCours']);
             if (isset($data['niveauCours'])) $cours->setNiveauCours($data['niveauCours']);
             if (isset($data['specialites']) && is_array($data['specialites'])) {
-                if ($valid = array_values(array_intersect($data['specialites'], self::SPECIALITES_DISPONIBLES))) {
-                    $cours->setSpecialites($valid);
-                }
+                $valid = array_values(array_intersect($data['specialites'], self::SPECIALITES_DISPONIBLES));
+                if (!$valid) return $this->json(['error' => 'Veuillez sélectionner au moins une spécialité valide.'], 400);
+                $cours->setSpecialites($valid);
             }
             if (isset($data['objectifs']) && is_array($data['objectifs'])) $cours->setObjectifs($data['objectifs']);
             if (array_key_exists('prerequis', $data)) $cours->setPrerequis($data['prerequis'] ? trim($data['prerequis']) : null);
@@ -565,10 +578,18 @@ class CoursController extends AbstractController
                 $cours->setPublicsCibles($publicsCibles);
             }
 
-            if ($cours->getStatut() === 'rejete') $cours->setStatut('en_attente')->setMotifRejet(null);
+            // Si le cours était rejeté, on le repasse en attente de validation ;
+            // s'il était déjà approuvé, il reste approuvé et immédiatement à jour.
+            if ($cours->getStatut() === 'rejete') {
+                $cours->setStatut('en_attente')->setMotifRejet(null);
+            }
+
             $this->dm->flush();
 
-            return $this->json(['message' => 'Cours mis à jour avec succès.', 'cours' => $this->serializeCours($cours, $user->getId())]);
+            return $this->json([
+                'message' => 'Cours mis à jour avec succès.',
+                'cours' => $this->serializeCours($cours, $user->getId()),
+            ]);
         });
     }
 
@@ -580,13 +601,49 @@ class CoursController extends AbstractController
             [$user, $cours] = $this->requireAuthAndCours($id);
             if ($user instanceof JsonResponse) return $user;
 
-            if (!$this->estProprietaire($cours, $user->getId())) return $this->json(['error' => 'Accès refusé.'], 403);
+            if (!$this->estProprietaire($cours, $user->getId())) {
+                return $this->json(['error' => 'Accès refusé.'], 403);
+            }
+
+            $titreCours = $cours->getTitre() ?? 'Sans titre';
+            $estApprouve = $cours->getStatut() === 'approuve';
+            $inscritsIds = $cours->getInscritsUserIds();
 
             $filePath = $this->getParameter('kernel.project_dir') . '/public' . $cours->getContenuCours();
-            if ($cours->getContenuCours() && file_exists($filePath)) @unlink($filePath);
+            if ($cours->getContenuCours() && file_exists($filePath)) {
+                @unlink($filePath);
+            }
 
             $this->dm->remove($cours);
+
+            // Notifier les utilisateurs inscrits si le cours supprimé était déjà approuvé
+            $notifsToPublish = [];
+            if ($estApprouve && !empty($inscritsIds)) {
+                $auteur = ($nom = trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? ''))) !== '' ? 'Dr ' . $nom : 'le médecin auteur';
+                foreach ($inscritsIds as $inscritId) {
+                    $u = $this->userRepository->find($inscritId);
+                    if (!$u) continue;
+                    $lien = in_array('ROLE_MEDECIN', $u->getRoles(), true) ? '/dashboard/medecin/cours' : '/dashboard/etudiant/cours';
+                    $notif = $this->makeNotification(
+                        'cours_supprime',
+                        'Cours retiré de la plateforme',
+                        sprintf('Le cours « %s » auquel vous étiez inscrit a été supprimé par %s.', $titreCours, $auteur),
+                        $lien,
+                        null,
+                        (string) $inscritId
+                    );
+                    $this->dm->persist($notif);
+                    $notifsToPublish[] = $notif;
+                }
+            }
+
             $this->dm->flush();
+
+            foreach ($notifsToPublish as $notif) {
+                if ($notif->getDestinataireUserId()) {
+                    $this->mercurePublisher->publish($notif, $notif->getDestinataireUserId());
+                }
+            }
 
             return $this->json(['message' => 'Cours supprimé avec succès.']);
         });
