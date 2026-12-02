@@ -49,6 +49,14 @@ class CoursController extends AbstractController
         'Biologie médicale',
     ];
 
+    public const PUBLICS_CIBLES_DISPONIBLES = [
+        'Étudiants en médecine',
+        'Médecins généralistes',
+        'Médecins spécialistes',
+        'Infirmiers & Personnel paramédical',
+        'Patients & Grand public',
+    ];
+
     private const ALLOWED_MIME_TYPES = [
         'application/pdf' => 'pdf',
         'application/msword' => 'word',
@@ -95,7 +103,8 @@ class CoursController extends AbstractController
 
             $niveau = $data['niveauCours'] ?? null;
             $duree  = $data['duree'] ?? null;
-            $publicCible = $data['publicCible'] ?? null;
+            $publicsCiblesRaw = $data['publicsCibles'] ?? ($data['publicCible'] ?? []);
+            $publicCible = implode(', ', $this->parseArrayField($publicsCiblesRaw));
             $specialites = $data['specialites'] ?? [];
 
             $apiKey = $_ENV['OPENROUTER_API_KEY'] ?? null;
@@ -114,8 +123,8 @@ class CoursController extends AbstractController
             if ($duree) {
                 $prompt .= "Durée approximative : {$duree} minutes\n";
             }
-            if ($publicCible) {
-                $prompt .= "Public cible : {$publicCible}\n";
+            if ($publicCible !== '') {
+                $prompt .= "Publics cibles : {$publicCible}\n";
             }
             if (!empty($specialites) && is_array($specialites)) {
                 $prompt .= "Spécialités : " . implode(', ', $specialites) . "\n";
@@ -459,11 +468,19 @@ class CoursController extends AbstractController
         try {
             $data = $request->request->all();
 
-            $required = ['titre', 'description', 'duree', 'langueCours', 'niveauCours', 'publicCible'];
+            $required = ['titre', 'description', 'duree', 'langueCours', 'niveauCours'];
             foreach ($required as $field) {
                 if (!isset($data[$field]) || trim((string) $data[$field]) === '') {
                     return $this->json(['error' => "Le champ '$field' est requis."], 400);
                 }
+            }
+
+            $publicsCibles = array_values(array_intersect(
+                $this->parseArrayField($data['publicsCibles'] ?? []),
+                self::PUBLICS_CIBLES_DISPONIBLES
+            ));
+            if (empty($publicsCibles)) {
+                return $this->json(['error' => 'Veuillez sélectionner au moins un public cible valide.'], 400);
             }
 
             $rawSpecialites = $this->parseArrayField($data['specialites'] ?? []);
@@ -536,7 +553,7 @@ class CoursController extends AbstractController
             $cours->setSpecialites($specialites);
             $cours->setObjectifs($objectifs);
             $cours->setPrerequis(isset($data['prerequis']) && trim($data['prerequis']) !== '' ? trim($data['prerequis']) : null);
-            $cours->setPublicCible(trim($data['publicCible']));
+            $cours->setPublicsCibles($publicsCibles);
             $cours->setMotifRejet(null);
             $cours->setMedecin($medecin);
             $cours->setStatut('en_attente');
@@ -784,8 +801,15 @@ class CoursController extends AbstractController
             if (array_key_exists('prerequis', $data)) {
                 $cours->setPrerequis($data['prerequis'] ? trim($data['prerequis']) : null);
             }
-            if (isset($data['publicCible'])) {
-                $cours->setPublicCible(trim($data['publicCible']));
+            if (isset($data['publicsCibles'])) {
+                $publicsCibles = array_values(array_intersect(
+                    $this->parseArrayField($data['publicsCibles']),
+                    self::PUBLICS_CIBLES_DISPONIBLES
+                ));
+                if (empty($publicsCibles)) {
+                    return $this->json(['error' => 'Veuillez sélectionner au moins un public cible valide.'], 400);
+                }
+                $cours->setPublicsCibles($publicsCibles);
             }
 
             if ($cours->getStatut() === 'rejete') {
@@ -850,7 +874,8 @@ class CoursController extends AbstractController
             'specialites' => $c->getSpecialites(),
             'objectifs' => $c->getObjectifs(),
             'prerequis' => $c->getPrerequis(),
-            'publicCible' => $c->getPublicCible(),
+            'publicsCibles' => $c->getPublicsCibles(),
+            'publicCible' => $c->getPublicCible(), // compat : texte "A, B"
             'motifRejet' => $c->getMotifRejet(),
             'moyenneNotes' => $c->getMoyenneNotes(),
             'nombreNotes' => $c->getNombreNotes(),

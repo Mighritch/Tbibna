@@ -102,9 +102,11 @@ export default function AjouterCours() {
     duree: "",
     langueCours: "",
     niveauCours: "",
-    publicCible: "",
     prerequis: "",
   });
+
+  // Publics cibles (choix multiple)
+  const [publicsCibles, setPublicsCibles] = useState([]);
 
   // Spécialités sélectionnées parmi les 20 catégories
   const [specialites, setSpecialites] = useState([]);
@@ -123,6 +125,13 @@ export default function AjouterCours() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // --- Gestion des publics cibles ---
+  const togglePublicCible = (pub) => {
+    setPublicsCibles((prev) =>
+      prev.includes(pub) ? prev.filter((p) => p !== pub) : [...prev, pub]
+    );
   };
 
   // --- Gestion des spécialités ---
@@ -215,7 +224,7 @@ export default function AjouterCours() {
           langueCours: form.langueCours,
           niveauCours: form.niveauCours || undefined,
           duree: form.duree || undefined,
-          publicCible: form.publicCible || undefined,
+          publicsCibles,
           specialites,
         }),
       });
@@ -249,6 +258,11 @@ export default function AjouterCours() {
     e.preventDefault();
     setError(null);
 
+    if (publicsCibles.length === 0) {
+      setError("Veuillez sélectionner au moins un public cible.");
+      return;
+    }
+
     if (specialites.length === 0) {
       setError("Veuillez sélectionner au moins une spécialité.");
       return;
@@ -276,7 +290,7 @@ export default function AjouterCours() {
       formData.append("duree", form.duree);
       formData.append("langueCours", form.langueCours);
       formData.append("niveauCours", form.niveauCours);
-      formData.append("publicCible", form.publicCible);
+      formData.append("publicsCibles", JSON.stringify(publicsCibles));
       formData.append("prerequis", form.prerequis);
       formData.append("specialites", JSON.stringify(specialites));
       formData.append("objectifs", JSON.stringify(objectifsNettoyes));
@@ -309,9 +323,9 @@ export default function AjouterCours() {
         duree: "",
         langueCours: "",
         niveauCours: "",
-        publicCible: "",
         prerequis: "",
       });
+      setPublicsCibles([]);
       setSpecialites([]);
       setObjectifs([""]);
       setContenuFichier(null);
@@ -384,8 +398,8 @@ export default function AjouterCours() {
               />
             </div>
 
-            {/* Langue & Public cible */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Langue */}
+            <div className="grid grid-cols-1 gap-4">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-[#3C3A34]">
                   Langue du cours *
@@ -405,26 +419,42 @@ export default function AjouterCours() {
                   ))}
                 </select>
               </div>
+            </div>
 
-              <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
+            {/* Publics cibles (choix multiple) */}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <label className="flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
                   <Users size={15} className="text-[#0F3D3E]" />
-                  Public cible *
+                  Publics cibles * (plusieurs choix possibles)
                 </label>
-                <select
-                  name="publicCible"
-                  value={form.publicCible}
-                  onChange={handleChange}
-                  required
-                  className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
-                >
-                  <option value="">Choisir le public cible...</option>
-                  {PUBLICS_CIBLES.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                {publicsCibles.length > 0 && (
+                  <span className="text-xs font-medium text-[#2A6B59]">
+                    {publicsCibles.length} sélectionné
+                    {publicsCibles.length > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] p-3.5">
+                {PUBLICS_CIBLES.map((pub) => {
+                  const selected = publicsCibles.includes(pub);
+                  return (
+                    <button
+                      key={pub}
+                      type="button"
+                      onClick={() => togglePublicCible(pub)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                        selected
+                          ? "border-[#0F3D3E] bg-[#0F3D3E] text-[#F4C95D] shadow-sm"
+                          : "border-[#E4DFD3] bg-white text-[#3C3A34] hover:border-[#0F3D3E]/40"
+                      }`}
+                    >
+                      {selected && <Check size={12} />}
+                      {pub}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

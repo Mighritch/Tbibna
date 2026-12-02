@@ -66,9 +66,15 @@ class Cours
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $prerequis = null;
 
-    // Public cible (ex: "Étudiants en médecine", "Patients", "Médecins généralistes", "Tout public")
+    // [LEGACY] Ancien public cible (une seule valeur). Conservé pour compatibilité
+    // avec les cours déjà enregistrés ; ne plus l'utiliser pour les nouveaux cours.
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $publicCible = null;
+
+    // Publics cibles (plusieurs choix possibles)
+    // ex: ["Étudiants en médecine", "Médecins généralistes"]
+    #[ODM\Field(type: "collection")]
+    private array $publicsCibles = [];
 
     // ---------------------------
 
@@ -97,6 +103,7 @@ class Cours
         $this->notes = [];
         $this->avis = [];
         $this->objectifs = [];
+        $this->publicsCibles = [];
     }
 
     public function getId(): ?string
@@ -404,15 +411,37 @@ class Cours
         return $this;
     }
 
-    public function getPublicCible(): ?string
+    /**
+     * Retourne la liste des publics cibles.
+     * Si le cours est ancien (une seule valeur en base), on la renvoie dans un tableau.
+     */
+    public function getPublicsCibles(): array
     {
-        return $this->publicCible;
+        if (!empty($this->publicsCibles)) {
+            return array_values($this->publicsCibles);
+        }
+        if ($this->publicCible !== null && trim($this->publicCible) !== '') {
+            return [$this->publicCible];
+        }
+        return [];
     }
 
-    public function setPublicCible(?string $publicCible): static
+    public function setPublicsCibles(array $publicsCibles): static
     {
-        $this->publicCible = $publicCible;
+        $this->publicsCibles = array_values(array_unique(array_filter(array_map('trim', $publicsCibles))));
+        // On vide l'ancien champ pour éviter toute incohérence
+        $this->publicCible = null;
         return $this;
+    }
+
+    /**
+     * Représentation texte (ex: "Étudiants en médecine, Médecins généralistes").
+     * Gardé pour compatibilité avec le code existant qui lisait getPublicCible().
+     */
+    public function getPublicCible(): ?string
+    {
+        $publics = $this->getPublicsCibles();
+        return empty($publics) ? null : implode(', ', $publics);
     }
 
     // ------------------------------------------------
