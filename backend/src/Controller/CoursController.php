@@ -320,6 +320,50 @@ class CoursController extends AbstractController
         return $this->servirFichier($id, true);
     }
 
+    #[Route('/{id}/details', name: 'cours_details', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function details(string $id): JsonResponse
+    {
+        return $this->run(function () use ($id) {
+            $user = $this->currentUser();
+            if (!$user || !$user->getId()) return $this->json(['error' => 'Utilisateur non authentifié.'], 401);
+
+            if (!$this->isGranted('ROLE_ADMIN') && !$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+                return $this->json(['error' => 'Accès refusé.'], 403);
+            }
+
+            $cours = $this->coursRepository->find($id);
+            if (!$cours) return $this->json(['error' => 'Cours introuvable.'], 404);
+
+            $userId = $user->getId();
+
+            // Admin et auteur : accès à tous les statuts. Les autres : cours approuvés uniquement.
+            if (
+                $cours->getStatut() !== 'approuve'
+                && !$this->isGranted('ROLE_ADMIN')
+                && !$this->estProprietaire($cours, $userId)
+            ) {
+                return $this->json(['error' => 'Ce cours n\'est pas encore disponible.'], 403);
+            }
+
+            $avis = $cours->getAvis();
+            usort($avis, static fn(array $a, array $b): int => strcmp(
+                $b['dateModification'] ?? $b['dateCreation'] ?? '',
+                $a['dateModification'] ?? $a['dateCreation'] ?? ''
+            ));
+            $avis = array_map(static function (array $a) use ($userId): array {
+                $a['estMoi'] = ($a['userId'] ?? null) === $userId;
+                unset($a['userId']);
+                return $a;
+            }, $avis);
+
+            return $this->json([
+                'cours' => $this->serializeCours($cours, $userId),
+                'avis' => $avis,
+            ]);
+        });
+    }
+
     #[Route('/{id}/avis', name: 'cours_avis_liste', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function listeAvis(string $id): JsonResponse

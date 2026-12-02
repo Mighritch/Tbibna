@@ -25,7 +25,9 @@ import {
   Lock,
   MessageCircle,
   NotebookPen,
+  Info,
 } from "lucide-react";
+import DetailsCoursModal from "../shared/DetailsCoursModal";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
 import SecurePreviewModal from "../shared/SecurePreviewModal";
@@ -79,6 +81,7 @@ export default function CoursEtudiant() {
   const [chatCoursId, setChatCoursId] = useState(null);
   const [notesCoursId, setNotesCoursId] = useState(null);
   const [previewCours, setPreviewCours] = useState(null);
+  const [detailsCoursId, setDetailsCoursId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
@@ -888,6 +891,15 @@ export default function CoursEtudiant() {
                     </div>
 
                     <div className="space-y-2.5 border-t border-[#E6E1D5]/70 px-5 py-3.5">
+                      <button
+                        type="button"
+                        onClick={() => setDetailsCoursId(c.id)}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] transition-colors hover:bg-[#EBF3F0]"
+                      >
+                        <Info size={16} />
+                        Voir les détails
+                      </button>
+
                       {peutAcceder ? (
                         <>
                           <div className="grid grid-cols-2 gap-2.5">
@@ -1054,6 +1066,14 @@ export default function CoursEtudiant() {
           cours={coursNotesSelectionne}
           onClose={() => setNotesCoursId(null)}
           onSaved={handleAvisChange}
+        />
+      )}
+
+      {detailsCoursId && (
+        <DetailsCoursModal
+          coursId={detailsCoursId}
+          coursInitial={cours.find((c) => c.id === detailsCoursId) || null}
+          onClose={() => setDetailsCoursId(null)}
         />
       )}
 

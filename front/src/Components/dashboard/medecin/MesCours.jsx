@@ -4,8 +4,9 @@ import {
   BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video,
   Eye, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw,
   Users, ChevronLeft, ChevronRight, Heart, User, Stethoscope, ArrowUpDown, Star, MessageSquare,
-  UserPlus, UserCheck, Lock, Download, MessageCircle, Mail, GraduationCap, NotebookPen,
+  UserPlus, UserCheck, Lock, Download, MessageCircle, Mail, GraduationCap, NotebookPen, Info,
 } from "lucide-react";
+import DetailsCoursModal from "../shared/DetailsCoursModal";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
 import SecurePreviewModal from "../shared/SecurePreviewModal";
@@ -370,6 +371,7 @@ export default function MesCours() {
   const [chatCoursId, setChatCoursId] = useState(null);
   const [notesCoursId, setNotesCoursId] = useState(null);
   const [previewCours, setPreviewCours] = useState(null);
+  const [detailsCoursId, setDetailsCoursId] = useState(null);
   const [inscritsCours, setInscritsCours] = useState(null);
   const [inscriptionLoadingId, setInscriptionLoadingId] = useState(null);
   const [coursAModifier, setCoursAModifier] = useState(null);
@@ -788,8 +790,16 @@ export default function MesCours() {
                       </div>
                     </div>
 
+                    <button
+                      type="button"
+                      onClick={() => setDetailsCoursId(c.id)}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/30 bg-white px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E]/5"
+                    >
+                      <Info size={14} /> Voir les détails
+                    </button>
+
                     {canPreview && (
-                      <div className="mt-4 flex gap-2">
+                      <div className="mt-2.5 flex gap-2">
                         <button
                           type="button"
                           onClick={() => setPreviewCours(c)}
@@ -994,6 +1004,13 @@ export default function MesCours() {
         />
       )}
       {inscritsCours && <ListeInscritsModal cours={inscritsCours} onClose={() => setInscritsCours(null)} />}
+      {detailsCoursId && (
+        <DetailsCoursModal
+          coursId={detailsCoursId}
+          coursInitial={cours.find((c) => c.id === detailsCoursId) || null}
+          onClose={() => setDetailsCoursId(null)}
+        />
+      )}
       {previewCours && <SecurePreviewModal cours={previewCours} onClose={() => setPreviewCours(null)} />}
     </div>
   );

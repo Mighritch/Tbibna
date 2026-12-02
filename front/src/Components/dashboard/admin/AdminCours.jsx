@@ -22,7 +22,9 @@ import {
   Target,
   BookCheck,
   Star,
+  Info,
 } from "lucide-react";
+import DetailsCoursModal from "../shared/DetailsCoursModal";
 
 const FILES_BASE_URL = "";
 const ITEMS_PER_PAGE = 3;
@@ -121,6 +123,9 @@ export default function AdminCours() {
   const [actionLoading, setActionLoading] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
   const [activeTab, setActiveTab] = useState("pending");
+
+  // Détails d'un cours
+  const [detailsCoursId, setDetailsCoursId] = useState(null);
 
   // Modale de rejet avec motif
   const [rejectModalCours, setRejectModalCours] = useState(null);
@@ -424,12 +429,21 @@ export default function AdminCours() {
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={() => setDetailsCoursId(c.id)}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/30 bg-white px-3 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E]/5"
+        >
+          <Info size={14} />
+          Voir les détails
+        </button>
+
         {contenuUrl && (
           <a
             href={contenuUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5"
+            className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5"
           >
             <span className="flex min-w-0 items-center gap-2">
               <ContenuIcon type={c.typeContenu} />
@@ -621,6 +635,17 @@ export default function AdminCours() {
           </>
         )}
       </div>
+
+      {/* Modale de détails */}
+      {detailsCoursId && (
+        <DetailsCoursModal
+          coursId={detailsCoursId}
+          coursInitial={
+            [...pendingCours, ...approvedCours].find((c) => c.id === detailsCoursId) || null
+          }
+          onClose={() => setDetailsCoursId(null)}
+        />
+      )}
 
       {/* Modale de rejet avec motif */}
       {rejectModalCours && (
