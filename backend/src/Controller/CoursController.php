@@ -694,7 +694,12 @@ class CoursController extends AbstractController
                 $fallback
             );
             $response->headers->set('X-Content-Type-Options', 'nosniff');
-            $response->headers->set('Cache-Control', 'private, max-age=0, must-revalidate');
+            $response->headers->set('Cache-Control', 'private, no-store, must-revalidate');
+            $response->headers->set('Accept-Ranges', 'bytes');
+            if (!$telecharger) {
+                $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+                $response->headers->set('Content-Security-Policy', "frame-ancestors 'self'");
+            }
             return $response;
         });
     }

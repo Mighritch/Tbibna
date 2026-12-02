@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from "react";
 import { BookOpen, Clock, Globe, FileText, Video, Download, Search, Filter, Loader2, Eye, ChevronLeft, ChevronRight, Heart, Stethoscope, Users, Target, BookCheck, Star, ArrowUpDown, MessageSquare, UserPlus, UserCheck, Lock, MessageCircle } from "lucide-react";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
+import SecurePreviewModal from "../shared/SecurePreviewModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -49,6 +50,7 @@ export default function CoursEtudiant() {
   const [successMessage, setSuccessMessage] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
   const [chatCoursId, setChatCoursId] = useState(null);
+  const [previewCours, setPreviewCours] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
@@ -860,15 +862,14 @@ export default function CoursEtudiant() {
                       {peutAcceder ? (
                         <>
                           <div className="grid grid-cols-2 gap-2.5">
-                            <a
-                              href={`/api/cours/${c.id}/fichier`}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => setPreviewCours(c)}
                               className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#2A6B59] bg-white px-3 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0]"
                             >
                               <Eye size={16} />
                               Voir
-                            </a>
+                            </button>
 
                             <a
                               href={`/api/cours/${c.id}/telecharger`}
@@ -991,6 +992,13 @@ export default function CoursEtudiant() {
         <ChatCours
           cours={coursChatSelectionne}
           onClose={() => setChatCoursId(null)}
+        />
+      )}
+
+      {previewCours && (
+        <SecurePreviewModal
+          cours={previewCours}
+          onClose={() => setPreviewCours(null)}
         />
       )}
     </div>

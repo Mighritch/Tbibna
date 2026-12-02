@@ -2,12 +2,13 @@ import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video,
-  ExternalLink, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw,
+  Eye, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw,
   Users, ChevronLeft, ChevronRight, Heart, User, Stethoscope, ArrowUpDown, Star, MessageSquare,
   UserPlus, UserCheck, Lock, Download, MessageCircle, Mail, GraduationCap,
 } from "lucide-react";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
+import SecurePreviewModal from "../shared/SecurePreviewModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -338,6 +339,7 @@ export default function MesCours() {
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
   const [chatCoursId, setChatCoursId] = useState(null);
+  const [previewCours, setPreviewCours] = useState(null);
   const [inscritsCours, setInscritsCours] = useState(null);
   const [inscriptionLoadingId, setInscriptionLoadingId] = useState(null);
   const [coursAModifier, setCoursAModifier] = useState(null);
@@ -675,7 +677,7 @@ export default function MesCours() {
           <>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {coursAffiches.map((c) => {
-                const contenuUrl = c.peutAcceder && c.contenuCours ? `/api/cours/${c.id}/fichier` : null;
+                const canPreview = Boolean(c.peutAcceder && c.contenuCours);
                 const { Icon: TypeIcon, label: typeLabel } = CONTENU_CONFIG[c.typeContenu] || { Icon: FileText, label: "Voir le contenu" };
                 const peutNoter = Boolean(c.estInscrit) && !c.estProprietaire;
                 const inscriptionEnCours = inscriptionLoadingId === c.id;
@@ -754,20 +756,19 @@ export default function MesCours() {
                       </div>
                     </div>
 
-                    {contenuUrl && (
+                    {canPreview && (
                       <div className="mt-4 flex gap-2">
-                        <a
-                          href={contenuUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCours(c)}
                           className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5"
                         >
                           <span className="flex min-w-0 items-center gap-2">
                             <TypeIcon size={16} />
                             <span className="truncate">{typeLabel}{c.nomOriginalFichier ? ` — ${c.nomOriginalFichier}` : ""}</span>
                           </span>
-                          <ExternalLink size={14} className="shrink-0" />
-                        </a>
+                          <Eye size={14} className="shrink-0" />
+                        </button>
                         <a
                           href={`/api/cours/${c.id}/telecharger`}
                           title="Télécharger le cours"
@@ -935,6 +936,7 @@ export default function MesCours() {
       )}
       {chatCoursId && <ChatCours cours={cours.find((c) => c.id === chatCoursId)} onClose={() => setChatCoursId(null)} />}
       {inscritsCours && <ListeInscritsModal cours={inscritsCours} onClose={() => setInscritsCours(null)} />}
+      {previewCours && <SecurePreviewModal cours={previewCours} onClose={() => setPreviewCours(null)} />}
     </div>
   );
 }
