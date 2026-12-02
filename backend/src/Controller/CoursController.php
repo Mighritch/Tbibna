@@ -446,6 +446,27 @@ class CoursController extends AbstractController
         });
     }
 
+    #[Route('/confreres', name: 'cours_confreres_list', methods: ['GET'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function coursConfreres(): JsonResponse
+    {
+        return $this->run(function () {
+            $user = $this->currentUser();
+            if (!$user || !$user->getId()) return $this->json(['error' => 'Utilisateur non authentifié.'], 401);
+
+            $userId = $user->getId();
+            $list = $this->coursRepository->findBy(['statut' => 'approuve'], ['dateCreation' => 'DESC']);
+
+            // Exclure uniquement les cours créés par le médecin connecté
+            $confreresList = array_values(array_filter(
+                $list,
+                fn(Cours $c) => !$this->estProprietaire($c, $userId)
+            ));
+
+            return $this->json(array_map(fn(Cours $c) => $this->serializeCours($c, $userId), $confreresList));
+        });
+    }
+
     #[Route('/public', name: 'cours_public_list', methods: ['GET'])]
     public function publicList(): JsonResponse
     {

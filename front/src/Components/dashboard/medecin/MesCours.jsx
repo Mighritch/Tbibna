@@ -378,7 +378,7 @@ export default function MesCours() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchJson(vue === "mes" ? "/api/cours/mes-cours" : "/api/cours/public", { signal: controller.signal })
+    fetchJson(vue === "mes" ? "/api/cours/mes-cours" : "/api/cours/confreres", { signal: controller.signal })
       .then((data) => {
         setCours(Array.isArray(data) ? data : []);
         setError(null);
@@ -448,6 +448,8 @@ export default function MesCours() {
     const term = search.trim().toLowerCase();
 
     const filtered = cours.filter((c) => {
+      // Dans les onglets confrères, favoris et inscrits, exclure strictement les cours du médecin connecté
+      if (vue !== "mes" && c.estProprietaire) return false;
       if (vue === "favoris" && (!c.isFavori || c.estProprietaire)) return false;
       if (vue === "inscrits" && (!c.estInscrit || c.estProprietaire)) return false;
       const matchSearch =
@@ -504,9 +506,9 @@ export default function MesCours() {
       emptyDesc: "Commencez par publier votre premier cours. Il sera visible sur la plateforme après validation par un administrateur.",
     },
     tous: {
-      titre: "Tous les cours",
+      titre: "Cours des confrères",
       sousTitre: "Parcourez les cours approuvés publiés par les autres médecins",
-      emptyTitle: "Aucun cours public disponible",
+      emptyTitle: "Aucun cours de confrères disponible",
       emptyDesc: "Il n'y a pas encore de cours approuvés publiés par d'autres médecins.",
     },
     favoris: {
@@ -695,7 +697,7 @@ export default function MesCours() {
               </button>
             ) : (vue === "favoris" || vue === "inscrits") && (
               <button type="button" onClick={() => handleVueChange("tous")} className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F3D3E] underline-offset-2 hover:underline">
-                Parcourir tous les cours
+                Parcourir les cours des confrères
               </button>
             )}
           </div>
