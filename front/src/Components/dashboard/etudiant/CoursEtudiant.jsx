@@ -1,8 +1,35 @@
 import { useEffect, useState, useMemo } from "react";
-import { BookOpen, Clock, Globe, FileText, Video, Download, Search, Filter, Loader2, Eye, ChevronLeft, ChevronRight, Heart, Stethoscope, Users, Target, BookCheck, Star, ArrowUpDown, MessageSquare, UserPlus, UserCheck, Lock, MessageCircle } from "lucide-react";
+import {
+  BookOpen,
+  Clock,
+  Globe,
+  FileText,
+  Video,
+  Download,
+  Search,
+  Filter,
+  Loader2,
+  Eye,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Stethoscope,
+  Users,
+  Target,
+  BookCheck,
+  Star,
+  ArrowUpDown,
+  MessageSquare,
+  UserPlus,
+  UserCheck,
+  Lock,
+  MessageCircle,
+  NotebookPen,
+} from "lucide-react";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
 import SecurePreviewModal from "../shared/SecurePreviewModal";
+import NotesCoursModal from "../shared/NotesCoursModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -50,6 +77,7 @@ export default function CoursEtudiant() {
   const [successMessage, setSuccessMessage] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
   const [chatCoursId, setChatCoursId] = useState(null);
+  const [notesCoursId, setNotesCoursId] = useState(null);
   const [previewCours, setPreviewCours] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -336,6 +364,7 @@ export default function CoursEtudiant() {
 
   const coursAvisSelectionne = cours.find((c) => c.id === avisCoursId) || null;
   const coursChatSelectionne = cours.find((c) => c.id === chatCoursId) || null;
+  const coursNotesSelectionne = cours.find((c) => c.id === notesCoursId) || null;
 
   const getTypeIcon = (type) => {
     switch (type) {
@@ -871,14 +900,39 @@ export default function CoursEtudiant() {
                               Voir
                             </button>
 
+                            {/* === BOUTON TÉLÉCHARGER EN BLANC === */}
                             <a
                               href={`/api/cours/${c.id}/telecharger`}
-                              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2A6B59] px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1e5244]"
+                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#2A6B59] bg-white px-3 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0]"
                             >
                               <Download size={16} />
                               Télécharger
                             </a>
                           </div>
+
+                          {/* Bouton Notes personnelles de l'étudiant */}
+                          {c.estInscrit && (
+                            <button
+                              type="button"
+                              onClick={() => setNotesCoursId(c.id)}
+                              className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors ${
+                                c.aNotePersonnelle
+                                  ? "border-[#2A6B59]/40 bg-[#EBF3F0] text-[#2A6B59] hover:bg-[#dcebe6]"
+                                  : "border-[#E6E1D5] bg-[#FAF8F5] text-[#0F3D3E] hover:border-[#2A6B59]/40 hover:bg-[#EBF3F0]/60"
+                              }`}
+                            >
+                              <NotebookPen size={16} />
+                              {c.aNotePersonnelle
+                                ? "Mes notes personnelles"
+                                : "Prendre des notes"}
+                              {c.aNotePersonnelle && (
+                                <span
+                                  className="h-2 w-2 rounded-full bg-[#2A6B59]"
+                                  title="Note enregistrée"
+                                />
+                              )}
+                            </button>
+                          )}
 
                           {c.estInscrit && (
                             <button
@@ -908,7 +962,7 @@ export default function CoursEtudiant() {
                         <>
                           <p className="flex items-center justify-center gap-1.5 text-center text-xs text-[#737873]">
                             <Lock size={13} />
-                            Inscrivez-vous pour voir, télécharger et noter ce cours.
+                            Inscrivez-vous pour voir, télécharger, prendre des notes et noter ce cours.
                           </p>
                           <button
                             type="button"
@@ -992,6 +1046,14 @@ export default function CoursEtudiant() {
         <ChatCours
           cours={coursChatSelectionne}
           onClose={() => setChatCoursId(null)}
+        />
+      )}
+
+      {coursNotesSelectionne && (
+        <NotesCoursModal
+          cours={coursNotesSelectionne}
+          onClose={() => setNotesCoursId(null)}
+          onSaved={handleAvisChange}
         />
       )}
 

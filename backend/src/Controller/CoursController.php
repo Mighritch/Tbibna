@@ -19,6 +19,7 @@ class CoursController extends AbstractController
 {
     private const DEBUG_MODE = true;
     private const MAX_FILE_SIZE = 200 * 1024 * 1024;
+    private const MAX_NOTE_PERSONNELLE_LENGTH = 10000;
 
     public const SPECIALITES_DISPONIBLES = [
         'Premiers secours', 'Simulation médicale', 'Anatomie', 'Cardiologie', 'Chirurgie',
@@ -119,6 +120,108 @@ class CoursController extends AbstractController
             return $description === ''
                 ? $this->json(['error' => 'Aucune description générée par l\'IA.'], 502)
                 : $this->json(['description' => $description]);
+        });
+    }
+
+    #[Route('/{id}/note-personnelle', name: 'cours_note_personnelle_get', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function getNotePersonnelle(string $id): JsonResponse
+    {
+        return $this->run(function () use ($id) {
+            [$user, $cours] = $this->requireAuthAndCours($id);
+            if ($user instanceof JsonResponse) return $user;
+
+            if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+                return $this->json(['error' => 'Accès réservé aux étudiants et aux médecins.'], 403);
+            }
+
+            if (!$this->peutPrendreNotes($cours, $user->getId())) {
+                return $this->refusNotesPersonnelles($cours, $user->getId(), 'accéder à');
+            }
+
+            $note = $cours->getNotePersonnelleByUser($user->getId());
+
+            return $this->json([
+                'coursId' => $cours->getId(),
+                'titreCours' => $cours->getTitre(),
+                'notePersonnelle' => $note,
+                'aNotePersonnelle' => $cours->hasNotePersonnelleByUser($user->getId()),
+            ]);
+        });
+    }
+
+    #[Route('/{id}/note-personnelle', name: 'cours_note_personnelle_save', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function saveNotePersonnelle(string $id, Request $request): JsonResponse
+    {
+        return $this->run(function () use ($id, $request) {
+            [$user, $cours] = $this->requireAuthAndCours($id);
+            if ($user instanceof JsonResponse) return $user;
+
+            if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+                return $this->json(['error' => 'Accès réservé aux étudiants et aux médecins.'], 403);
+            }
+
+            if (!$this->peutPrendreNotes($cours, $user->getId())) {
+                return $this->refusNotesPersonnelles($cours, $user->getId(), 'prendre');
+            }
+
+            $data = $this->getJsonBody($request);
+            if ($data instanceof JsonResponse) return $data;
+
+            $contenu = trim((string) ($data['contenu'] ?? ''));
+            if (mb_strlen($contenu) > self::MAX_NOTE_PERSONNELLE_LENGTH) {
+                return $this->json([
+                    'error' => sprintf('La note personnelle ne doit pas dépasser %d caractères.', self::MAX_NOTE_PERSONNELLE_LENGTH),
+                ], 400);
+            }
+
+            if ($contenu === '') {
+                $cours->supprimerNotePersonnelleParUser($user->getId());
+                $this->dm->flush();
+
+                return $this->json([
+                    'message' => 'Note personnelle supprimée.',
+                    'notePersonnelle' => null,
+                    'aNotePersonnelle' => false,
+                ]);
+            }
+
+            $saved = $cours->sauvegarderNotePersonnelle($user->getId(), $contenu);
+            $this->dm->flush();
+
+            return $this->json([
+                'message' => 'Note personnelle enregistrée.',
+                'notePersonnelle' => $saved,
+                'aNotePersonnelle' => true,
+            ]);
+        });
+    }
+
+    #[Route('/{id}/note-personnelle', name: 'cours_note_personnelle_delete', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function deleteNotePersonnelle(string $id): JsonResponse
+    {
+        return $this->run(function () use ($id) {
+            [$user, $cours] = $this->requireAuthAndCours($id);
+            if ($user instanceof JsonResponse) return $user;
+
+            if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+                return $this->json(['error' => 'Accès réservé aux étudiants et aux médecins.'], 403);
+            }
+
+            if (!$this->peutPrendreNotes($cours, $user->getId())) {
+                return $this->refusNotesPersonnelles($cours, $user->getId(), 'supprimer');
+            }
+
+            $cours->supprimerNotePersonnelleParUser($user->getId());
+            $this->dm->flush();
+
+            return $this->json([
+                'message' => 'Note personnelle supprimée.',
+                'notePersonnelle' => null,
+                'aNotePersonnelle' => false,
+            ]);
         });
     }
 
@@ -457,7 +560,6 @@ class CoursController extends AbstractController
             $userId = $user->getId();
             $list = $this->coursRepository->findBy(['statut' => 'approuve'], ['dateCreation' => 'DESC']);
 
-            // Exclure uniquement les cours créés par le médecin connecté
             $confreresList = array_values(array_filter(
                 $list,
                 fn(Cours $c) => !$this->estProprietaire($c, $userId)
@@ -599,8 +701,6 @@ class CoursController extends AbstractController
                 $cours->setPublicsCibles($publicsCibles);
             }
 
-            // Si le cours était rejeté, on le repasse en attente de validation ;
-            // s'il était déjà approuvé, il reste approuvé et immédiatement à jour.
             if ($cours->getStatut() === 'rejete') {
                 $cours->setStatut('en_attente')->setMotifRejet(null);
             }
@@ -637,7 +737,6 @@ class CoursController extends AbstractController
 
             $this->dm->remove($cours);
 
-            // Notifier les utilisateurs inscrits si le cours supprimé était déjà approuvé
             $notifsToPublish = [];
             if ($estApprouve && !empty($inscritsIds)) {
                 $auteur = ($nom = trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? ''))) !== '' ? 'Dr ' . $nom : 'le médecin auteur';
@@ -672,7 +771,6 @@ class CoursController extends AbstractController
 
     private function currentUser(): ?User
     {
-        /** @var User|null $user */
         $user = $this->getUser();
         return $user instanceof User ? $user : null;
     }
@@ -733,6 +831,32 @@ class CoursController extends AbstractController
     {
         return $this->isGranted('ROLE_ADMIN')
             || ($userId !== null && ($this->estProprietaire($cours, $userId) || ($cours->getStatut() === 'approuve' && $cours->isInscritParUser($userId))));
+    }
+
+    private function peutPrendreNotes(Cours $cours, ?string $userId): bool
+    {
+        if ($userId === null) {
+            return false;
+        }
+
+        if ($this->estProprietaire($cours, $userId)) {
+            return false;
+        }
+
+        return $cours->getStatut() === 'approuve' && $cours->isInscritParUser($userId);
+    }
+
+    private function refusNotesPersonnelles(Cours $cours, string $userId, string $action): JsonResponse
+    {
+        if ($this->estProprietaire($cours, $userId)) {
+            return $this->json([
+                'error' => 'Vous ne pouvez prendre des notes personnelles que sur les cours de vos confrères.',
+            ], 403);
+        }
+
+        return $this->json([
+            'error' => "Inscrivez-vous à ce cours pour {$action} des notes personnelles.",
+        ], 403);
     }
 
     private function avisPayload(Cours $cours, ?string $userId): array
@@ -796,6 +920,7 @@ class CoursController extends AbstractController
             'publicsCibles' => $c->getPublicsCibles(), 'publicCible' => $c->getPublicCible(), 'motifRejet' => $c->getMotifRejet(),
             'moyenneNotes' => $c->getMoyenneNotes(), 'nombreNotes' => $c->getNombreNotes(), 'maNote' => $c->getNoteByUser($currentUserId),
             'nombreAvis' => $c->getNombreAvis(), 'monAvis' => $c->getAvisByUser($currentUserId),
+            'aNotePersonnelle' => $c->hasNotePersonnelleByUser($currentUserId),
             'estInscrit' => $c->isInscritParUser($currentUserId), 'nombreInscrits' => $c->getNombreInscrits(),
             'peutAcceder' => $peutAcceder,
             'contenuCours' => $peutAcceder ? $c->getContenuCours() : null,

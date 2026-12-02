@@ -4,11 +4,12 @@ import {
   BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video,
   Eye, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw,
   Users, ChevronLeft, ChevronRight, Heart, User, Stethoscope, ArrowUpDown, Star, MessageSquare,
-  UserPlus, UserCheck, Lock, Download, MessageCircle, Mail, GraduationCap,
+  UserPlus, UserCheck, Lock, Download, MessageCircle, Mail, GraduationCap, NotebookPen,
 } from "lucide-react";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
 import SecurePreviewModal from "../shared/SecurePreviewModal";
+import NotesCoursModal from "../shared/NotesCoursModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -367,6 +368,7 @@ export default function MesCours() {
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
   const [chatCoursId, setChatCoursId] = useState(null);
+  const [notesCoursId, setNotesCoursId] = useState(null);
   const [previewCours, setPreviewCours] = useState(null);
   const [inscritsCours, setInscritsCours] = useState(null);
   const [inscriptionLoadingId, setInscriptionLoadingId] = useState(null);
@@ -448,7 +450,6 @@ export default function MesCours() {
     const term = search.trim().toLowerCase();
 
     const filtered = cours.filter((c) => {
-      // Dans les onglets confrères, favoris et inscrits, exclure strictement les cours du médecin connecté
       if (vue !== "mes" && c.estProprietaire) return false;
       if (vue === "favoris" && (!c.isFavori || c.estProprietaire)) return false;
       if (vue === "inscrits" && (!c.estInscrit || c.estProprietaire)) return false;
@@ -519,7 +520,7 @@ export default function MesCours() {
     },
     inscrits: {
       titre: "Mes inscriptions",
-      sousTitre: "Les cours auxquels vous êtes inscrit : consultez, téléchargez, notez et donnez votre avis",
+      sousTitre: "Les cours auxquels vous êtes inscrit : consultez, téléchargez, prenez des notes et donnez votre avis",
       emptyTitle: "Aucune inscription",
       emptyDesc: "Inscrivez-vous à un cours dans l'onglet « Cours Confrères » pour y accéder.",
     },
@@ -710,6 +711,7 @@ export default function MesCours() {
                 const canPreview = Boolean(c.peutAcceder && c.contenuCours);
                 const { Icon: TypeIcon, label: typeLabel } = CONTENU_CONFIG[c.typeContenu] || { Icon: FileText, label: "Voir le contenu" };
                 const peutNoter = Boolean(c.estInscrit) && !c.estProprietaire;
+                const peutPrendreNotes = Boolean(!c.estProprietaire && c.statut === "approuve" && c.estInscrit);
                 const inscriptionEnCours = inscriptionLoadingId === c.id;
                 const auteurNom = c.medecin ? `${c.medecin.prenom || ""} ${c.medecin.nom || ""}`.trim() : "";
 
@@ -803,11 +805,30 @@ export default function MesCours() {
                           href={`/api/cours/${c.id}/telecharger`}
                           title="Télécharger le cours"
                           aria-label="Télécharger le cours"
-                          className="flex shrink-0 items-center justify-center rounded-xl bg-[#0F3D3E] px-3 text-[#F4C95D] transition hover:bg-[#0c3132]"
+                          className="flex shrink-0 items-center justify-center rounded-xl border border-[#0F3D3E] bg-white px-3 text-[#0F3D3E] transition hover:bg-[#FBF9F4]"
                         >
                           <Download size={16} />
                         </a>
                       </div>
+                    )}
+
+                    {/* Notes personnelles : uniquement sur un cours de confrère approuvé, après inscription */}
+                    {peutPrendreNotes && (
+                      <button
+                        type="button"
+                        onClick={() => setNotesCoursId(c.id)}
+                        className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          c.aNotePersonnelle
+                            ? "border-[#0F3D3E]/30 bg-[#0F3D3E]/10 text-[#0F3D3E] hover:bg-[#0F3D3E]/15"
+                            : "border-[#E4DFD3] bg-[#FBF9F4] text-[#0F3D3E] hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5"
+                        }`}
+                      >
+                        <NotebookPen size={14} />
+                        {c.aNotePersonnelle ? "Mes notes personnelles" : "Prendre des notes"}
+                        {c.aNotePersonnelle && (
+                          <span className="h-2 w-2 rounded-full bg-emerald-500" title="Note enregistrée" />
+                        )}
+                      </button>
                     )}
 
                     {vue !== "mes" && c.statut === "approuve" && !c.estProprietaire && (
@@ -965,6 +986,13 @@ export default function MesCours() {
         />
       )}
       {chatCoursId && <ChatCours cours={cours.find((c) => c.id === chatCoursId)} onClose={() => setChatCoursId(null)} />}
+      {notesCoursId && (
+        <NotesCoursModal
+          cours={cours.find((c) => c.id === notesCoursId)}
+          onClose={() => setNotesCoursId(null)}
+          onSaved={updateCoursItem}
+        />
+      )}
       {inscritsCours && <ListeInscritsModal cours={inscritsCours} onClose={() => setInscritsCours(null)} />}
       {previewCours && <SecurePreviewModal cours={previewCours} onClose={() => setPreviewCours(null)} />}
     </div>

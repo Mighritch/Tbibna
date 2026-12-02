@@ -23,80 +23,57 @@ class Cours
     #[ODM\Field(type: "string")]
     private ?string $langueCours = null;
 
-    // Chemin/URL relatif du fichier uploadé (ex: /uploads/cours/abc123.pdf)
     #[ODM\Field(type: "string")]
     private ?string $contenuCours = null;
 
-    // Nom original du fichier envoyé par le médecin (pour affichage)
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $nomOriginalFichier = null;
 
-    // Type du contenu : "pdf", "word" ou "video"
     #[ODM\Field(type: "string")]
     private ?string $typeContenu = null;
 
     #[ODM\Field(type: "string")]
     private ?string $niveauCours = null;
 
-    // --- NOUVEAUX ATTRIBUTS ---
-
-    // Liste des spécialités médicales concernées (ex: ["Cardiologie", "Médecine générale"])
     #[ODM\Field(type: "collection")]
     private array $specialites = [];
 
-    // Notes attribuées par les utilisateurs : [['userId' => '...', 'note' => 5], ...]
     #[ODM\Field(type: "collection")]
     private array $notes = [];
 
-    // Avis (commentaire + note) laissés par les étudiants et les médecins.
-    // Un seul avis par utilisateur. Structure d'une entrée :
-    // ['userId','auteurNom','role' ('etudiant'|'medecin'),'note','commentaire','dateCreation','dateModification']
     #[ODM\Field(type: "collection")]
     private array $avis = [];
 
-    // Objectifs pédagogiques du cours
+    #[ODM\Field(type: "collection")]
+    private array $notesPersonnelles = [];
+
     #[ODM\Field(type: "collection")]
     private array $objectifs = [];
 
-    // Motif de rejet saisi par l'administrateur
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $motifRejet = null;
 
-    // Prérequis nécessaires pour suivre le cours
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $prerequis = null;
 
-    // [LEGACY] Ancien public cible (une seule valeur). Conservé pour compatibilité
-    // avec les cours déjà enregistrés ; ne plus l'utiliser pour les nouveaux cours.
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $publicCible = null;
 
-    // Publics cibles (plusieurs choix possibles)
-    // ex: ["Étudiants en médecine", "Médecins généralistes"]
     #[ODM\Field(type: "collection")]
     private array $publicsCibles = [];
 
-    // ---------------------------
-
-    // Statut de validation : "en_attente" | "approuve" | "rejete"
     #[ODM\Field(type: "string")]
     private string $statut = 'en_attente';
 
-    // Référence vers le médecin qui a créé le cours
     #[ODM\ReferenceOne(targetDocument: Medecin::class, storeAs: "id")]
     private ?Medecin $medecin = null;
 
-    // Date de création (utile pour trier / afficher)
     #[ODM\Field(type: "date")]
     private ?\DateTime $dateCreation = null;
 
-    // Liste des IDs des utilisateurs ayant mis ce cours en favori
     #[ODM\Field(type: "collection")]
     private array $favorisUserIds = [];
 
-    // Liste des IDs des utilisateurs (étudiants ou médecins) inscrits à ce cours.
-    // Seuls les inscrits (et le médecin auteur) peuvent voir/télécharger le contenu,
-    // noter le cours et laisser un avis.
     #[ODM\Field(type: "collection")]
     private array $inscritsUserIds = [];
 
@@ -109,6 +86,7 @@ class Cours
         $this->specialites = [];
         $this->notes = [];
         $this->avis = [];
+        $this->notesPersonnelles = [];
         $this->objectifs = [];
         $this->publicsCibles = [];
     }
@@ -206,8 +184,6 @@ class Cours
         return $this;
     }
 
-    // --- GETTERS & SETTERS DES NOUVEAUX ATTRIBUTS ---
-
     public function getSpecialites(): array
     {
         return $this->specialites;
@@ -230,9 +206,6 @@ class Cours
         return $this;
     }
 
-    /**
-     * Ajoute ou met à jour la note (1 à 5) d'un utilisateur
-     */
     public function noterParUser(string $userId, int $note): void
     {
         $note = max(1, min(5, $note));
@@ -254,7 +227,6 @@ class Cours
             ];
         }
 
-        // Garde la note de l'avis (s'il existe) synchronisée
         foreach ($this->avis as &$avisEntry) {
             if (($avisEntry['userId'] ?? null) === $userId) {
                 $avisEntry['note'] = $note;
@@ -291,8 +263,6 @@ class Cours
         return null;
     }
 
-    // ----------------------- AVIS -----------------------
-
     public function getAvis(): array
     {
         return array_values($this->avis);
@@ -316,12 +286,6 @@ class Cours
         return null;
     }
 
-    /**
-     * Crée ou met à jour l'avis d'un utilisateur (1 avis max par utilisateur)
-     * et met à jour sa note (utilisée pour la moyenne du cours).
-     *
-     * @return array l'avis enregistré
-     */
     public function ajouterOuModifierAvis(
         string $userId,
         string $auteurNom,
@@ -332,7 +296,6 @@ class Cours
         $note = max(1, min(5, $note));
         $now = (new \DateTime())->format('Y-m-d H:i:s');
 
-        // Met à jour la liste des notes (moyenne)
         $this->noterParUser($userId, $note);
 
         foreach ($this->avis as &$entry) {
@@ -363,9 +326,6 @@ class Cours
         return $nouveau;
     }
 
-    /**
-     * Supprime l'avis ET la note d'un utilisateur.
-     */
     public function supprimerAvisParUser(string $userId): bool
     {
         $before = count($this->avis);
@@ -383,7 +343,79 @@ class Cours
         return count($this->avis) < $before;
     }
 
-    // ----------------------------------------------------
+    public function getNotesPersonnelles(): array
+    {
+        return array_values($this->notesPersonnelles);
+    }
+
+    public function getNotePersonnelleByUser(?string $userId): ?array
+    {
+        if (!$userId) {
+            return null;
+        }
+        foreach ($this->notesPersonnelles as $entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                return [
+                    'contenu' => $entry['contenu'] ?? '',
+                    'dateCreation' => $entry['dateCreation'] ?? null,
+                    'dateModification' => $entry['dateModification'] ?? null,
+                ];
+            }
+        }
+        return null;
+    }
+
+    public function hasNotePersonnelleByUser(?string $userId): bool
+    {
+        $note = $this->getNotePersonnelleByUser($userId);
+        return $note !== null && trim((string) ($note['contenu'] ?? '')) !== '';
+    }
+
+    public function sauvegarderNotePersonnelle(string $userId, string $contenu): array
+    {
+        $now = (new \DateTime())->format('Y-m-d H:i:s');
+
+        foreach ($this->notesPersonnelles as &$entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                $entry['contenu'] = $contenu;
+                $entry['dateModification'] = $now;
+                $saved = [
+                    'contenu' => $entry['contenu'],
+                    'dateCreation' => $entry['dateCreation'] ?? $now,
+                    'dateModification' => $entry['dateModification'],
+                ];
+                unset($entry);
+                return $saved;
+            }
+        }
+        unset($entry);
+
+        $nouvelle = [
+            'userId' => $userId,
+            'contenu' => $contenu,
+            'dateCreation' => $now,
+            'dateModification' => $now,
+        ];
+        $this->notesPersonnelles[] = $nouvelle;
+
+        return [
+            'contenu' => $contenu,
+            'dateCreation' => $now,
+            'dateModification' => $now,
+        ];
+    }
+
+    public function supprimerNotePersonnelleParUser(string $userId): bool
+    {
+        $before = count($this->notesPersonnelles);
+
+        $this->notesPersonnelles = array_values(array_filter(
+            $this->notesPersonnelles,
+            static fn(array $e) => ($e['userId'] ?? null) !== $userId
+        ));
+
+        return count($this->notesPersonnelles) < $before;
+    }
 
     public function getObjectifs(): array
     {
@@ -418,10 +450,6 @@ class Cours
         return $this;
     }
 
-    /**
-     * Retourne la liste des publics cibles.
-     * Si le cours est ancien (une seule valeur en base), on la renvoie dans un tableau.
-     */
     public function getPublicsCibles(): array
     {
         if (!empty($this->publicsCibles)) {
@@ -436,22 +464,15 @@ class Cours
     public function setPublicsCibles(array $publicsCibles): static
     {
         $this->publicsCibles = array_values(array_unique(array_filter(array_map('trim', $publicsCibles))));
-        // On vide l'ancien champ pour éviter toute incohérence
         $this->publicCible = null;
         return $this;
     }
 
-    /**
-     * Représentation texte (ex: "Étudiants en médecine, Médecins généralistes").
-     * Gardé pour compatibilité avec le code existant qui lisait getPublicCible().
-     */
     public function getPublicCible(): ?string
     {
         $publics = $this->getPublicsCibles();
         return empty($publics) ? null : implode(', ', $publics);
     }
-
-    // ------------------------------------------------
 
     public function getStatut(): string
     {
@@ -519,8 +540,6 @@ class Cours
         return true;
     }
 
-    // ------------------- INSCRIPTIONS -------------------
-
     public function getInscritsUserIds(): array
     {
         return array_values($this->inscritsUserIds);
@@ -545,10 +564,6 @@ class Cours
         return in_array($userId, $this->inscritsUserIds, true);
     }
 
-    /**
-     * Inscrit l'utilisateur au cours.
-     * @return bool true si l'inscription vient d'être créée, false s'il était déjà inscrit
-     */
     public function inscrire(string $userId): bool
     {
         if ($this->isInscritParUser($userId)) {
@@ -558,10 +573,6 @@ class Cours
         return true;
     }
 
-    /**
-     * Désinscrit l'utilisateur (son avis et sa note sont conservés).
-     * @return bool true si l'utilisateur était inscrit
-     */
     public function desinscrire(string $userId): bool
     {
         if (!$this->isInscritParUser($userId)) {
