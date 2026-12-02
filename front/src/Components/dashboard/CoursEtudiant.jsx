@@ -1,31 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import {
-  BookOpen,
-  Clock,
-  Globe,
-  FileText,
-  Video,
-  Download,
-  Search,
-  Filter,
-  Sparkles,
-  Loader2,
-  Eye,
-  ChevronLeft,
-  ChevronRight,
-  Heart,
-  Stethoscope,
-  Users,
-  Target,
-  BookCheck,
-  Star,
-  ArrowUpDown,
-  MessageSquare,
-  UserPlus,
-  UserCheck,
-  Lock,
-  MessageCircle,
-} from "lucide-react";
+import { BookOpen, Clock, Globe, FileText, Video, Download, Search, Filter, Loader2, Eye, ChevronLeft, ChevronRight, Heart, Stethoscope, Users, Target, BookCheck, Star, ArrowUpDown, MessageSquare, UserPlus, UserCheck, Lock, MessageCircle } from "lucide-react";
 import AvisCoursModal from "./AvisCoursModal";
 import ChatCours from "./ChatCours";
 
@@ -69,7 +43,6 @@ export default function CoursEtudiant() {
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [onlyInscrits, setOnlyInscrits] = useState(false);
 
-  const [resumes, setResumes] = useState({});
   const [favoriLoading, setFavoriLoading] = useState({});
   const [noteLoading, setNoteLoading] = useState({});
   const [inscriptionLoading, setInscriptionLoading] = useState({});
@@ -105,10 +78,6 @@ export default function CoursEtudiant() {
 
     fetchCours();
   }, []);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, langue, niveau, specialiteFilter, tri, onlyFavoris, onlyInscrits]);
 
   useEffect(() => {
     if (!successMessage) return;
@@ -195,16 +164,13 @@ export default function CoursEtudiant() {
   }, [cours, search, langue, niveau, specialiteFilter, tri, onlyFavoris, onlyInscrits]);
 
   const totalPages = Math.ceil(coursFiltres.length / ITEMS_PER_PAGE);
-  const coursPagines = coursFiltres.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
+  const safePage =
+    totalPages > 0 ? Math.min(currentPage, totalPages) : 1;
 
-  useEffect(() => {
-    if (totalPages > 0 && currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [totalPages, currentPage]);
+  const coursPagines = coursFiltres.slice(
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
+  );
 
   const resetFiltres = () => {
     setSearch("");
@@ -394,44 +360,6 @@ export default function CoursEtudiant() {
     }
   };
 
-  const genererResume = async (coursId) => {
-    setResumes((prev) => ({
-      ...prev,
-      [coursId]: { text: null, loading: true, error: null },
-    }));
-
-    try {
-      const res = await fetch(`/api/cours/${coursId}/resumer`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Impossible de générer le résumé.");
-      }
-
-      setResumes((prev) => ({
-        ...prev,
-        [coursId]: { text: data.resume, loading: false, error: null },
-      }));
-    } catch (err) {
-      console.error(err);
-      setResumes((prev) => ({
-        ...prev,
-        [coursId]: {
-          text: null,
-          loading: false,
-          error: err.message || "Erreur lors de la génération du résumé.",
-        },
-      }));
-    }
-  };
-
   const hasActiveFilters = Boolean(
     search ||
       langue ||
@@ -456,54 +384,60 @@ export default function CoursEtudiant() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setOnlyInscrits((prev) => !prev)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
-              onlyInscrits
-                ? "border-[#2A6B59]/40 bg-[#EBF3F0] text-[#2A6B59] shadow-sm"
-                : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#2A6B59]/40 hover:bg-[#EBF3F0]/60"
-            }`}
-          >
-            <UserCheck size={16} className="text-[#2A6B59]" />
-            Mes inscriptions
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyInscrits((prev) => !prev);
+                setCurrentPage(1);
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
                 onlyInscrits
-                  ? "bg-[#2A6B59]/15 text-[#2A6B59]"
-                  : "bg-[#FAF8F5] text-[#737873]"
+                  ? "border-[#2A6B59]/40 bg-[#EBF3F0] text-[#2A6B59] shadow-sm"
+                  : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#2A6B59]/40 hover:bg-[#EBF3F0]/60"
               }`}
             >
-              {inscritsCount}
-            </span>
-          </button>
+              <UserCheck size={16} className="text-[#2A6B59]" />
+              Mes inscriptions
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs ${
+                  onlyInscrits
+                    ? "bg-[#2A6B59]/15 text-[#2A6B59]"
+                    : "bg-[#FAF8F5] text-[#737873]"
+                }`}
+              >
+                {inscritsCount}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setOnlyFavoris((prev) => !prev)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
-              onlyFavoris
-                ? "border-rose-200 bg-rose-50 text-rose-700 shadow-sm"
-                : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-rose-200 hover:bg-rose-50/50"
-            }`}
-          >
-            <Heart
-              size={16}
-              className={
-                onlyFavoris ? "fill-rose-500 text-rose-500" : "text-rose-500"
-              }
-            />
-            Mes favoris
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyFavoris((prev) => !prev);
+                setCurrentPage(1);
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
                 onlyFavoris
-                  ? "bg-rose-200/70 text-rose-800"
-                  : "bg-[#FAF8F5] text-[#737873]"
+                  ? "border-rose-200 bg-rose-50 text-rose-700 shadow-sm"
+                  : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-rose-200 hover:bg-rose-50/50"
               }`}
             >
-              {favorisCount}
-            </span>
-          </button>
+              <Heart
+                size={16}
+                className={
+                  onlyFavoris ? "fill-rose-500 text-rose-500" : "text-rose-500"
+                }
+              />
+              Mes favoris
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs ${
+                  onlyFavoris
+                    ? "bg-rose-200/70 text-rose-800"
+                    : "bg-[#FAF8F5] text-[#737873]"
+                }`}
+              >
+                {favorisCount}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -527,7 +461,10 @@ export default function CoursEtudiant() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   placeholder="Titre, spécialité..."
                   className="w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-11 pr-4 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
                 />
@@ -545,7 +482,10 @@ export default function CoursEtudiant() {
                 />
                 <select
                   value={specialiteFilter}
-                  onChange={(e) => setSpecialiteFilter(e.target.value)}
+                  onChange={(e) => {
+                    setSpecialiteFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
                 >
                   <option value="">Toutes les spécialités</option>
@@ -569,7 +509,10 @@ export default function CoursEtudiant() {
                 />
                 <select
                   value={langue}
-                  onChange={(e) => setLangue(e.target.value)}
+                  onChange={(e) => {
+                    setLangue(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
                 >
                   <option value="">Toutes les langues</option>
@@ -593,7 +536,10 @@ export default function CoursEtudiant() {
                 />
                 <select
                   value={niveau}
-                  onChange={(e) => setNiveau(e.target.value)}
+                  onChange={(e) => {
+                    setNiveau(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
                 >
                   <option value="">Tous les niveaux</option>
@@ -617,7 +563,10 @@ export default function CoursEtudiant() {
                 />
                 <select
                   value={tri}
-                  onChange={(e) => setTri(e.target.value)}
+                  onChange={(e) => {
+                    setTri(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
                 >
                   <option value="defaut">Plus récents</option>
@@ -696,7 +645,6 @@ export default function CoursEtudiant() {
           <>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {coursPagines.map((c) => {
-                const resumeState = resumes[c.id] || {};
                 const isFav = Boolean(c.isFavori);
                 const isTogglingFav = Boolean(favoriLoading[c.id]);
                 const isRating = Boolean(noteLoading[c.id]);
@@ -765,9 +713,10 @@ export default function CoursEtudiant() {
                                 <button
                                   key={spec}
                                   type="button"
-                                  onClick={() =>
-                                    setSpecialiteFilter(isSelected ? "" : spec)
-                                  }
+                                  onClick={() => {
+                                    setSpecialiteFilter(isSelected ? "" : spec);
+                                    setCurrentPage(1);
+                                  }}
                                   title={
                                     isSelected
                                       ? "Retirer le filtre de spécialité"
@@ -905,50 +854,11 @@ export default function CoursEtudiant() {
                           {c.nombreAvis || 0}
                         </span>
                       </button>
-
-                      {resumeState.text && (
-                        <div className="mt-4 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-3.5">
-                          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#2A6B59]">
-                            <Sparkles size={13} />
-                            Résumé IA
-                          </p>
-                          <p className="whitespace-pre-line text-sm leading-relaxed text-[#0F3D3E]">
-                            {resumeState.text}
-                          </p>
-                        </div>
-                      )}
-
-                      {resumeState.error && (
-                        <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-                          {resumeState.error}
-                        </div>
-                      )}
                     </div>
 
                     <div className="space-y-2.5 border-t border-[#E6E1D5]/70 px-5 py-3.5">
                       {peutAcceder ? (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => genererResume(c.id)}
-                            disabled={resumeState.loading}
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#2A6B59]/30 bg-white px-4 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0] disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            {resumeState.loading ? (
-                              <>
-                                <Loader2 size={16} className="animate-spin" />
-                                Génération en cours...
-                              </>
-                            ) : (
-                              <>
-                                <Sparkles size={16} />
-                                {resumeState.text
-                                  ? "Régénérer le résumé"
-                                  : "Résumer avec l’IA"}
-                              </>
-                            )}
-                          </button>
-
                           <div className="grid grid-cols-2 gap-2.5">
                             <a
                               href={`/api/cours/${c.id}/fichier`}
@@ -1030,7 +940,7 @@ export default function CoursEtudiant() {
                 <button
                   type="button"
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
+                  disabled={safePage === 1}
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E1D5] bg-white text-[#0F3D3E] transition hover:bg-[#EBF3F0] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronLeft size={18} />
@@ -1043,7 +953,7 @@ export default function CoursEtudiant() {
                       type="button"
                       onClick={() => setCurrentPage(page)}
                       className={`flex h-9 min-w-9 items-center justify-center rounded-xl px-3 text-sm font-semibold transition ${
-                        currentPage === page
+                        safePage === page
                           ? "bg-[#2A6B59] text-white"
                           : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#EBF3F0]"
                       }`}
@@ -1058,7 +968,7 @@ export default function CoursEtudiant() {
                   onClick={() =>
                     setCurrentPage((p) => Math.min(totalPages, p + 1))
                   }
-                  disabled={currentPage === totalPages}
+                  disabled={safePage === totalPages}
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E1D5] bg-white text-[#0F3D3E] transition hover:bg-[#EBF3F0] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronRight size={18} />
