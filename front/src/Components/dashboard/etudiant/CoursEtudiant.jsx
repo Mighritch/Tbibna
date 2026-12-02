@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { BookOpen, Clock, Globe, FileText, Video, Download, Search, Filter, Loader2, Eye, ChevronLeft, ChevronRight, Heart, Stethoscope, Users, Target, BookCheck, Star, ArrowUpDown, MessageSquare, UserPlus, UserCheck, Lock, MessageCircle } from "lucide-react";
-import AvisCoursModal from "./AvisCoursModal";
-import ChatCours from "./ChatCours";
+import AvisCoursModal from "../shared/AvisCoursModal";
+import ChatCours from "../shared/ChatCours";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];

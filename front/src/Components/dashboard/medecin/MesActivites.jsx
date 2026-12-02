@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
-import AvisActivite from "./AvisActivite";
+import AvisActivite from "../shared/AvisActivite";
 import {
   Plus, BookOpen, Clock, BarChart3, AlertCircle, Pencil, Trash2, X, Save, Eye,
   ChevronLeft, ChevronRight, CheckCircle2, XCircle, Hourglass, ArrowUpDown, Users,

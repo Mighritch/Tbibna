@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { Clock, Award, FileText, CheckCircle, XCircle, Shield } from "lucide-react";
-import { useAuth } from "../auth/AuthContext";
-
+import { useAuth } from "../../auth/AuthContext";
 export default function AdminExamens() {
   const [examens, setExamens] = useState([]);
   const [loading, setLoading] = useState(true);

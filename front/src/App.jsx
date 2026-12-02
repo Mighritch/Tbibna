@@ -4,35 +4,44 @@ import Login from "./Components/auth/Login";
 import Register from "./Components/auth/Register";
 import ProtectedRoute from "./Components/auth/ProtectedRoute";
 import RoleRedirect from "./Components/auth/RoleRedirect";
-import DashboardEtudiant from "./Components/dashboard/DashboardEtudiant";
-import DashboardMedecin from "./Components/dashboard/DashboardMedecin";
+
+// Imports Étudiant (déplacés dans dashboard/etudiant/)
+import DashboardEtudiant from "./Components/dashboard/etudiant/DashboardEtudiant";
+import CoursEtudiant from "./Components/dashboard/etudiant/CoursEtudiant";
+import ActivitesEtudiant from "./Components/dashboard/etudiant/ActiviteEtudiant";
+import ExamensEtudiant from "./Components/dashboard/etudiant/ExamensEtudiant";
+import PasserExamen from "./Components/dashboard/etudiant/PasserExamen";
+import FormationsEtudiant from "./Components/dashboard/etudiant/FormationsEtudiant";
+import EvenementsEtudiant from "./Components/dashboard/etudiant/EvenementEtudiant";
+
+// Imports Médecin (déplacés dans dashboard/medecin/)
+import DashboardMedecin from "./Components/dashboard/medecin/DashboardMedecin";
+import MesCours from "./Components/dashboard/medecin/MesCours";
+import MesActivites from "./Components/dashboard/medecin/MesActivites";
+import MesExamens from "./Components/dashboard/medecin/MesExamens";
+import MesFormations from "./Components/dashboard/medecin/MesFormations";
+import MesEvenements from "./Components/dashboard/medecin/MesEvenements";
+
+// Imports Formulaires & Détails Médecin (restés dans Components/medecin/)
 import AjouterCours from "./Components/medecin/AjouterCours";
-import MesCours from "./Components/dashboard/MesCours";
-import AdminCours from "./Components/dashboard/AdminCours";
-import AdminActivites from "./Components/dashboard/AdminActivites";
-import Profile from "./Components/profile/Profile";
-import CoursEtudiant from "./Components/dashboard/CoursEtudiant";
-import ActivitesEtudiant from "./Components/dashboard/ActiviteEtudiant";
-import ExamensEtudiant from "./Components/dashboard/ExamensEtudiant";
-import PasserExamen from "./Components/dashboard/PasserExamen";
-import FormationsEtudiant from "./Components/dashboard/FormationsEtudiant";
-import EvenementsEtudiant from "./Components/dashboard/EvenementEtudiant";
-import MesActivites from "./Components/dashboard/MesActivites";
 import AjouterActivite from "./Components/medecin/AjouterActivite";
-import MesExamens from "./Components/dashboard/MesExamens";
 import AjouterExamen from "./Components/medecin/AjouterExamen";
-import AdminExamens from "./Components/dashboard/AdminExamens";
 import AjouterFormation from "./Components/medecin/AjouterFormation";
 import DetailFormation from "./Components/medecin/DetailFormation";
 import ModifierFormation from "./Components/medecin/ModifierFormation";
-import MesFormations from "./Components/dashboard/MesFormations";
-import AdminFormations from "./Components/dashboard/AdminFormations";
-import AdminDetailFormation from "./Components/dashboard/AdminDetailFormation";
-import MesEvenements from "./Components/dashboard/MesEvenements";
 import AjouterEvenement from "./Components/medecin/AjouterEvenement";
 import ModifierEvenement from "./Components/medecin/ModifierEvenement";
 import DetailEvenement from "./Components/medecin/DetailEvenement";
-import AdminEvenements from "./Components/dashboard/AdminEvenements";
+
+// Imports Admin (déplacés dans dashboard/admin/ + restés dans dashboard/)
+import AdminExamens from "./Components/dashboard/admin/AdminExamens";
+import AdminFormations from "./Components/dashboard/admin/AdminFormations";
+import AdminEvenements from "./Components/dashboard/admin/AdminEvenements";
+import AdminCours from "./Components/dashboard/AdminCours";
+import AdminActivites from "./Components/dashboard/AdminActivites";
+import AdminDetailFormation from "./Components/dashboard/AdminDetailFormation";
+
+import Profile from "./Components/profile/Profile";
 
 import {
   BookOpen,
@@ -354,6 +363,7 @@ function App() {
 
           <Route path="/dashboard" element={<RoleRedirect />} />
 
+          {/* Routes Étudiant */}
           <Route
             path="/dashboard/etudiant"
             element={
@@ -417,6 +427,7 @@ function App() {
             }
           />
 
+          {/* Routes Médecin */}
           <Route
             path="/dashboard/medecin"
             element={
@@ -552,6 +563,7 @@ function App() {
             }
           />
 
+          {/* Routes Admin */}
           <Route
             path="/dashboard/admin"
             element={

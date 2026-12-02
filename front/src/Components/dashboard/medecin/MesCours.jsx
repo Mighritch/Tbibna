@@ -36,8 +36,8 @@ import {
   Download,
   MessageCircle,
 } from "lucide-react";
-import AvisCoursModal from "./AvisCoursModal";
-import ChatCours from "./ChatCours";
+import AvisCoursModal from "../shared/AvisCoursModal";
+import ChatCours from "../shared/ChatCours";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];

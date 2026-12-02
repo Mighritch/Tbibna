@@ -1,26 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
-import AvisActivite from "./AvisActivite";
-import {
-  BookOpen,
-  Clock,
-  BarChart3,
-  AlertCircle,
-  Eye,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  User,
-  Users,
-  ArrowUpDown,
-  Send,
-  CheckCircle2,
-  FileText,
-  Heart,
-  UserPlus,
-  UserMinus,
-  Award,
-  Download,
-} from "lucide-react";
+import AvisActivite from "../shared/AvisActivite";
+import { BookOpen, Clock, BarChart3, AlertCircle, Eye, ChevronLeft, ChevronRight, X, User, Users, ArrowUpDown, Send, CheckCircle2, FileText, Heart, UserPlus, UserMinus, Award, Download } from "lucide-react";
 
 const ITEMS_PER_PAGE = 4;
 
