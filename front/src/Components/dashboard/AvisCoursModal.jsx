@@ -1,50 +1,67 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   X,
   Star,
   Loader2,
-  MessageSquare,
   Trash2,
-  Send,
+  Lock,
   Stethoscope,
   GraduationCap,
+  MessageSquare,
 } from "lucide-react";
 
-const MAX_LENGTH = 1000;
+const MAX_COMMENTAIRE = 1000;
 
-function StarPicker({ value, onChange, size = 26, readOnly = false }) {
-  const [hover, setHover] = useState(0);
-  const shown = hover || value || 0;
+function Etoiles({ valeur, onChange, taille = 20, disabled = false }) {
+  const [survol, setSurvol] = useState(0);
+  const actif = survol || valeur || 0;
 
   return (
-    <div className="flex items-center gap-1" onMouseLeave={() => setHover(0)}>
-      {[1, 2, 3, 4, 5].map((star) => (
-        <button
-          key={star}
-          type="button"
-          disabled={readOnly}
-          onMouseEnter={() => !readOnly && setHover(star)}
-          onClick={() => onChange?.(star)}
-          title={`${star}/5`}
-          className="transition hover:scale-110 disabled:cursor-default disabled:hover:scale-100"
-        >
+    <div
+      className="flex items-center gap-1"
+      role={onChange ? "radiogroup" : "img"}
+      aria-label={`Note : ${valeur || 0} sur 5`}
+    >
+      {[1, 2, 3, 4, 5].map((n) => {
+        const icone = (
           <Star
-            size={size}
+            size={taille}
             className={
-              shown >= star
+              actif >= n
                 ? "fill-amber-400 text-amber-400"
                 : "text-gray-300"
             }
           />
-        </button>
-      ))}
+        );
+
+        if (!onChange) {
+          return <span key={n}>{icone}</span>;
+        }
+
+        return (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={valeur === n}
+            aria-label={`${n} sur 5`}
+            disabled={disabled}
+            onMouseEnter={() => setSurvol(n)}
+            onMouseLeave={() => setSurvol(0)}
+            onClick={() => onChange(n)}
+            className="rounded transition hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2A6B59] disabled:cursor-not-allowed"
+          >
+            {icone}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function formatDate(str) {
-  if (!str) return "";
-  const d = new Date(str.replace(" ", "T"));
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  const d = new Date(dateStr.replace(" ", "T"));
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("fr-FR", {
     day: "2-digit",
@@ -53,79 +70,91 @@ function formatDate(str) {
   });
 }
 
+async function lireJson(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Erreur serveur (${res.status}).`);
+  }
+}
+
 /**
- * Fenêtre d'avis et de notation d'un cours.
+ * Requête pure : récupère les avis d'un cours (aucun setState ici).
+ */
+async function fetchAvis(coursId) {
+  const res = await fetch(`/api/cours/${coursId}/avis`, {
+    credentials: "include",
+  });
+  const data = await lireJson(res);
+  if (!res.ok) throw new Error(data.error || "Impossible de charger les avis.");
+  return data;
+}
+
+/**
+ * Modal des avis d'un cours.
+ *
  * Props :
- *  - cours     : le cours concerné (id, titre, estProprietaire, ...)
- *  - onClose   : fermeture de la fenêtre
- *  - onChange  : (coursId, patch) => void — met à jour la carte du cours
- *                (moyenneNotes, nombreNotes, nombreAvis, maNote, monAvis)
+ *  - cours    : objet cours (id, titre, estInscrit, estProprietaire, monAvis…)
+ *  - onClose  : fermeture
+ *  - onChange : (coursId, patch) => void — répercute note / avis dans la liste parente
  */
 export default function AvisCoursModal({ cours, onClose, onChange }) {
   const [avis, setAvis] = useState([]);
   const [stats, setStats] = useState({
     moyenneNotes: cours.moyenneNotes ?? null,
-    nombreNotes: cours.nombreNotes ?? 0,
+    nombreAvis: cours.nombreAvis ?? 0,
   });
-  const [monAvis, setMonAvis] = useState(null);
-
-  const [note, setNote] = useState(0);
-  const [commentaire, setCommentaire] = useState("");
-
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(null);
+  const [info, setInfo] = useState(null);
 
-  const peutDonnerAvis = !cours.estProprietaire;
+  const [note, setNote] = useState(cours.monAvis?.note || cours.maNote || 0);
+  const [commentaire, setCommentaire] = useState(
+    cours.monAvis?.commentaire || ""
+  );
+  const [aDejaUnAvis, setADejaUnAvis] = useState(Boolean(cours.monAvis));
 
-  const appliquerPayload = (data, { prefill = false } = {}) => {
+  const peutDonnerAvis = Boolean(cours.estInscrit) && !cours.estProprietaire;
+
+  // Applique la réponse du serveur au state (appelé uniquement depuis des callbacks).
+  const appliquer = useCallback((data) => {
     setAvis(Array.isArray(data.avis) ? data.avis : []);
     setStats({
       moyenneNotes: data.moyenneNotes ?? null,
-      nombreNotes: data.nombreNotes ?? 0,
-    });
-    setMonAvis(data.monAvis || null);
-
-    if (prefill || !data.monAvis) {
-      setNote(data.monAvis?.note ?? data.maNote ?? 0);
-      setCommentaire(data.monAvis?.commentaire ?? "");
-    }
-
-    onChange?.(cours.id, {
-      moyenneNotes: data.moyenneNotes ?? null,
-      nombreNotes: data.nombreNotes ?? 0,
       nombreAvis: data.nombreAvis ?? 0,
-      maNote: data.maNote ?? null,
-      monAvis: data.monAvis || null,
     });
-  };
+    if (data.monAvis) {
+      setNote(data.monAvis.note || 0);
+      setCommentaire(data.monAvis.commentaire || "");
+      setADejaUnAvis(true);
+    } else {
+      setADejaUnAvis(false);
+    }
+  }, []);
 
+  // Chargement initial : aucun setState synchrone dans le corps de l'effet.
   useEffect(() => {
-    const controller = new AbortController();
+    let annule = false;
 
-    (async () => {
-      try {
-        setLoading(true);
+    fetchAvis(cours.id)
+      .then((data) => {
+        if (annule) return;
+        appliquer(data);
         setError(null);
-        const res = await fetch(`/api/cours/${cours.id}/avis`, {
-          credentials: "include",
-          signal: controller.signal,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Impossible de charger les avis.");
-        appliquerPayload(data, { prefill: true });
-      } catch (err) {
-        if (err.name !== "AbortError") setError(err.message);
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    })();
+      })
+      .catch((err) => {
+        if (!annule) setError(err.message);
+      })
+      .finally(() => {
+        if (!annule) setLoading(false);
+      });
 
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cours.id]);
+    return () => {
+      annule = true;
+    };
+  }, [cours.id, appliquer]);
 
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -133,60 +162,71 @@ export default function AvisCoursModal({ cours, onClose, onChange }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const handleSubmit = async (e) => {
+  const repercuter = (data) => {
+    onChange?.(cours.id, {
+      maNote: data.maNote ?? null,
+      monAvis: data.monAvis ?? null,
+      moyenneNotes: data.moyenneNotes ?? null,
+      nombreNotes: data.nombreNotes ?? 0,
+      nombreAvis: data.nombreAvis ?? 0,
+    });
+  };
+
+  const enregistrer = async (e) => {
     e.preventDefault();
-    if (submitting) return;
-
-    setError(null);
-    setSuccess(null);
-
-    if (note < 1) {
-      setError("Veuillez choisir une note entre 1 et 5 étoiles.");
+    if (!note) {
+      setError("Choisissez une note de 1 à 5 étoiles.");
       return;
     }
 
-    setSubmitting(true);
+    setSaving(true);
+    setError(null);
+    setInfo(null);
+
     try {
       const res = await fetch(`/api/cours/${cours.id}/avis`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note, commentaire: commentaire.trim() }),
+        body: JSON.stringify({ note, commentaire }),
       });
-      const data = await res.json();
+      const data = await lireJson(res);
       if (!res.ok) throw new Error(data.error || "Impossible d'enregistrer votre avis.");
 
-      appliquerPayload(data, { prefill: true });
-      setSuccess(data.message);
+      repercuter(data);
+      setInfo(data.message);
+      appliquer(await fetchAvis(cours.id));
     } catch (err) {
       setError(err.message);
     } finally {
-      setSubmitting(false);
+      setSaving(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (deleting || !window.confirm("Supprimer votre avis et votre note ?")) return;
+  const supprimer = async () => {
+    if (!window.confirm("Supprimer votre avis et votre note ?")) return;
 
+    setSaving(true);
     setError(null);
-    setSuccess(null);
-    setDeleting(true);
+    setInfo(null);
+
     try {
       const res = await fetch(`/api/cours/${cours.id}/avis`, {
         method: "DELETE",
         credentials: "include",
       });
-      const data = await res.json();
+      const data = await lireJson(res);
       if (!res.ok) throw new Error(data.error || "Impossible de supprimer votre avis.");
 
-      appliquerPayload(data);
+      repercuter(data);
       setNote(0);
       setCommentaire("");
-      setSuccess(data.message);
+      setInfo(data.message);
+      appliquer(await fetchAvis(cours.id));
     } catch (err) {
       setError(err.message);
     } finally {
-      setDeleting(false);
+      setSaving(false);
     }
   };
 
@@ -195,185 +235,171 @@ export default function AvisCoursModal({ cours, onClose, onChange }) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E4DFD3] bg-[#FBF9F4] shadow-xl">
-        {/* En-tête */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#E4DFD3] bg-white px-6 py-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="avis-modal-titre"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[#E4DFD3] px-6 py-4">
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#737873]">
-              <MessageSquare size={14} />
-              Avis et notes
-            </p>
-            <h2 className="mt-1 truncate font-serif text-xl font-semibold text-[#0F3D3E]">
-              {cours.titre}
+            <h2
+              id="avis-modal-titre"
+              className="font-serif text-xl font-bold text-[#0F3D3E]"
+            >
+              Avis sur le cours
             </h2>
+            <p className="mt-0.5 truncate text-sm text-[#5C5A54]">
+              {cours.titre}
+            </p>
             <div className="mt-2 flex items-center gap-2">
-              <StarPicker
-                value={Math.round(stats.moyenneNotes || 0)}
-                readOnly
-                size={16}
-              />
-              <span className="text-sm font-medium text-[#5C5A54]">
+              <Etoiles valeur={Math.round(stats.moyenneNotes || 0)} taille={16} />
+              <span className="text-xs font-medium text-[#737873]">
                 {stats.moyenneNotes
-                  ? `${stats.moyenneNotes}/5 · ${stats.nombreNotes} note${
-                      stats.nombreNotes > 1 ? "s" : ""
-                    }`
-                  : "Aucune note"}
+                  ? `${stats.moyenneNotes}/5 · ${stats.nombreAvis} avis`
+                  : "Aucune note pour le moment"}
               </span>
             </div>
           </div>
+
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-1.5 text-[#737873] transition hover:bg-[#0F3D3E]/5 hover:text-[#0F3D3E]"
             aria-label="Fermer"
+            className="shrink-0 text-[#5C5A54] hover:text-[#0F3D3E]"
           >
             <X size={20} />
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
-          {/* Formulaire */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {error && (
+            <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+              {error}
+            </div>
+          )}
+          {info && (
+            <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+              {info}
+            </div>
+          )}
+
           {peutDonnerAvis ? (
             <form
-              onSubmit={handleSubmit}
-              className="rounded-2xl border border-[#E4DFD3] bg-white p-4"
+              onSubmit={enregistrer}
+              className="space-y-3 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] p-4"
             >
-              <p className="mb-3 text-sm font-semibold text-[#0F3D3E]">
-                {monAvis ? "Modifier mon avis" : "Donner mon avis"}
+              <p className="text-sm font-semibold text-[#0F3D3E]">
+                {aDejaUnAvis ? "Modifier mon avis" : "Donner mon avis"}
               </p>
 
-              <StarPicker value={note} onChange={setNote} />
+              <Etoiles valeur={note} onChange={setNote} disabled={saving} />
 
-              <textarea
-                value={commentaire}
-                onChange={(e) => setCommentaire(e.target.value)}
-                maxLength={MAX_LENGTH}
-                rows={4}
-                placeholder="Partagez votre expérience sur ce cours (facultatif)…"
-                className="mt-3 w-full resize-none rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3.5 py-2.5 text-sm text-[#0F3D3E] outline-none transition focus:border-[#0F3D3E]/50 focus:ring-2 focus:ring-[#0F3D3E]/10"
-              />
-              <div className="mt-1 text-right text-[11px] text-[#737873]">
-                {commentaire.length}/{MAX_LENGTH}
+              <div>
+                <textarea
+                  value={commentaire}
+                  onChange={(e) =>
+                    setCommentaire(e.target.value.slice(0, MAX_COMMENTAIRE))
+                  }
+                  rows={4}
+                  placeholder="Partagez votre retour sur ce cours (facultatif)"
+                  className="w-full resize-none rounded-xl border border-[#E4DFD3] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
+                />
+                <p className="mt-1 text-right text-[11px] text-[#737873]">
+                  {commentaire.length}/{MAX_COMMENTAIRE}
+                </p>
               </div>
 
-              {error && (
-                <div className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {error}
-                </div>
-              )}
-              {success && (
-                <div className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-                  {success}
-                </div>
-              )}
-
-              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-                {monAvis && (
+              <div className="flex items-center justify-between gap-2">
+                {aDejaUnAvis ? (
                   <button
                     type="button"
-                    onClick={handleDelete}
-                    disabled={deleting || submitting}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+                    onClick={supprimer}
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60"
                   >
-                    {deleting ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Trash2 size={14} />
-                    )}
+                    <Trash2 size={14} />
                     Supprimer
                   </button>
+                ) : (
+                  <span />
                 )}
+
                 <button
                   type="submit"
-                  disabled={submitting || deleting}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3D3E] px-4 py-2 text-xs font-semibold text-[#F4C95D] transition hover:bg-[#0c3132] disabled:opacity-60"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#2A6B59] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1e5244] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {submitting ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Send size={14} />
-                  )}
-                  {monAvis ? "Mettre à jour" : "Publier mon avis"}
+                  {saving && <Loader2 size={15} className="animate-spin" />}
+                  {aDejaUnAvis ? "Mettre à jour" : "Publier mon avis"}
                 </button>
               </div>
             </form>
           ) : (
-            <div className="rounded-2xl border border-[#E4DFD3] bg-white px-4 py-3 text-sm text-[#5C5A54]">
-              C’est votre cours : vous ne pouvez pas le noter, mais vous pouvez
-              consulter les avis ci-dessous.
-              {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-4 py-3 text-sm text-[#5C5A54]">
+              <Lock size={16} className="mt-0.5 shrink-0 text-[#737873]" />
+              {cours.estProprietaire
+                ? "Vous êtes l'auteur de ce cours : vous pouvez consulter les avis, mais pas le noter."
+                : "Inscrivez-vous à ce cours pour pouvoir le noter et donner votre avis."}
             </div>
           )}
 
-          {/* Liste des avis */}
           <div>
-            <h3 className="mb-3 text-sm font-semibold text-[#0F3D3E]">
-              Avis des utilisateurs ({avis.length})
-            </h3>
+            <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#0F3D3E]">
+              <MessageSquare size={15} />
+              Tous les avis ({avis.length})
+            </p>
 
             {loading ? (
               <div className="flex justify-center py-8">
-                <Loader2 size={24} className="animate-spin text-[#0F3D3E]" />
+                <Loader2 size={22} className="animate-spin text-[#0F3D3E]" />
               </div>
             ) : avis.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#E4DFD3] bg-white px-4 py-6 text-center text-sm text-[#737873]">
-                Aucun avis pour le moment. Soyez le premier à donner le vôtre !
+              <p className="rounded-xl border border-dashed border-[#E4DFD3] px-4 py-6 text-center text-sm text-[#737873]">
+                Aucun avis pour le moment.
               </p>
             ) : (
               <ul className="space-y-3">
-                {avis.map((a, idx) => {
-                  const estMedecin = a.role === "medecin";
-                  return (
-                    <li
-                      key={`${a.auteurNom}-${a.dateCreation}-${idx}`}
-                      className={`rounded-xl border bg-white p-4 ${
-                        a.estMoi ? "border-[#0F3D3E]/40" : "border-[#E4DFD3]"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-[#0F3D3E]">
-                            {estMedecin ? "Dr. " : ""}
-                            {a.auteurNom}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                              estMedecin
-                                ? "bg-[#0F3D3E]/10 text-[#0F3D3E]"
-                                : "bg-amber-50 text-amber-700"
-                            }`}
-                          >
-                            {estMedecin ? (
-                              <Stethoscope size={11} />
-                            ) : (
-                              <GraduationCap size={11} />
-                            )}
-                            {estMedecin ? "Médecin" : "Étudiant"}
-                          </span>
-                          {a.estMoi && (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                              Mon avis
-                            </span>
+                {avis.map((a, i) => (
+                  <li
+                    key={`${a.dateCreation}-${i}`}
+                    className={`rounded-xl border p-3.5 ${
+                      a.estMoi
+                        ? "border-[#2A6B59]/40 bg-[#EBF3F0]/60"
+                        : "border-[#E4DFD3] bg-white"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-[#0F3D3E]">
+                          {a.role === "medecin" ? "Dr " : ""}
+                          {a.auteurNom}
+                          {a.estMoi ? " (vous)" : ""}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#0F3D3E]/5 px-2 py-0.5 text-[11px] font-medium text-[#0F3D3E]">
+                          {a.role === "medecin" ? (
+                            <Stethoscope size={11} />
+                          ) : (
+                            <GraduationCap size={11} />
                           )}
-                        </div>
-                        <span className="text-[11px] text-[#737873]">
-                          {formatDate(a.dateModification || a.dateCreation)}
-                          {a.dateModification ? " (modifié)" : ""}
+                          {a.role === "medecin" ? "Médecin" : "Étudiant"}
                         </span>
                       </div>
+                      <Etoiles valeur={a.note} taille={14} />
+                    </div>
 
-                      <div className="mt-1.5">
-                        <StarPicker value={a.note} readOnly size={14} />
-                      </div>
+                    {a.commentaire && (
+                      <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#3C3A34]">
+                        {a.commentaire}
+                      </p>
+                    )}
 
-                      {a.commentaire && (
-                        <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-[#3C3A34]">
-                          {a.commentaire}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
+                    <p className="mt-2 text-[11px] text-[#737873]">
+                      {formatDate(a.dateModification || a.dateCreation)}
+                      {a.dateModification ? " (modifié)" : ""}
+                    </p>
+                  </li>
+                ))}
               </ul>
             )}
           </div>

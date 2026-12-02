@@ -30,10 +30,12 @@ import {
   ArrowUpDown,
   Star,
   MessageSquare,
+  UserPlus,
+  UserCheck,
+  Lock,
+  Download,
 } from "lucide-react";
 import AvisCoursModal from "./AvisCoursModal";
-
-const FILES_BASE_URL = "";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -61,12 +63,6 @@ const SPECIALITES_COURS = [
 ];
 
 const COURS_PAR_PAGE = 4;
-
-function getContenuUrl(contenuCours) {
-  if (!contenuCours) return null;
-  if (contenuCours.startsWith("http")) return contenuCours;
-  return `${FILES_BASE_URL}${contenuCours}`;
-}
 
 function ContenuIcon({ type }) {
   if (type === "pdf") return <FileText size={16} />;
@@ -453,6 +449,7 @@ export default function MesCours() {
   const [vue, setVue] = useState("mes");
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
+  const [inscriptionLoadingId, setInscriptionLoadingId] = useState(null);
 
   const [coursAModifier, setCoursAModifier] = useState(null);
   const [coursASupprimer, setCoursASupprimer] = useState(null);
@@ -573,6 +570,64 @@ export default function MesCours() {
     }
   };
 
+  const handleInscription = async (coursId, sInscrire) => {
+    if (inscriptionLoadingId) return;
+
+    if (
+      !sInscrire &&
+      !window.confirm(
+        "Voulez-vous vraiment vous désinscrire de ce cours ? Vous n'aurez plus accès au contenu."
+      )
+    ) {
+      return;
+    }
+
+    setInscriptionLoadingId(coursId);
+
+    try {
+      const res = await fetch(`/api/cours/${coursId}/inscription`, {
+        method: sInscrire ? "POST" : "DELETE",
+        credentials: "include",
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            (sInscrire
+              ? "Impossible de vous inscrire à ce cours."
+              : "Impossible de vous désinscrire de ce cours.")
+        );
+      }
+
+      setCours((prev) =>
+        prev.map((c) =>
+          c.id === coursId
+            ? {
+                ...c,
+                estInscrit: Boolean(data.estInscrit),
+                peutAcceder: Boolean(data.peutAcceder),
+                nombreInscrits: data.nombreInscrits ?? c.nombreInscrits,
+              }
+            : c
+        )
+      );
+      setError(null);
+      setSuccessMessage(data.message);
+    } catch (err) {
+      console.error(err);
+      setError(err.message || "Erreur lors de la mise à jour de l'inscription.");
+    } finally {
+      setInscriptionLoadingId(null);
+    }
+  };
+
+  const countInscrits = useMemo(
+    () => cours.filter((c) => !c.estProprietaire && c.estInscrit).length,
+    [cours]
+  );
+
   const countFavoris = useMemo(
     () => cours.filter((c) => !c.estProprietaire && c.isFavori).length,
     [cours]
@@ -583,6 +638,10 @@ export default function MesCours() {
 
     const filtered = cours.filter((c) => {
       if (vue === "favoris" && (!c.isFavori || c.estProprietaire)) {
+        return false;
+      }
+
+      if (vue === "inscrits" && (!c.estInscrit || c.estProprietaire)) {
         return false;
       }
 
@@ -738,6 +797,8 @@ export default function MesCours() {
                 ? "Mes cours"
                 : vue === "favoris"
                 ? "Mes cours favoris"
+                : vue === "inscrits"
+                ? "Mes inscriptions"
                 : "Tous les cours"}
             </h1>
 
@@ -746,6 +807,8 @@ export default function MesCours() {
                 ? "Gérez et publiez vos cours médicaux (validation admin requise)"
                 : vue === "favoris"
                 ? "Retrouvez les cours de vos confrères enregistrés en favoris"
+                : vue === "inscrits"
+                ? "Les cours auxquels vous êtes inscrit : consultez, téléchargez, notez et donnez votre avis"
                 : "Parcourez les cours approuvés publiés par les autres médecins"}
             </p>
           </div>
@@ -806,6 +869,20 @@ export default function MesCours() {
               }
             />
             Favoris{vue !== "mes" && countFavoris > 0 ? ` (${countFavoris})` : ""}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleVueChange("inscrits")}
+            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+              vue === "inscrits"
+                ? "bg-[#0F3D3E] text-[#F4C95D]"
+                : "text-[#5C5A54] hover:bg-[#FBF9F4]"
+            }`}
+          >
+            <UserCheck size={16} />
+            Inscriptions
+            {vue !== "mes" && countInscrits > 0 ? ` (${countInscrits})` : ""}
           </button>
         </div>
 
@@ -1007,6 +1084,8 @@ export default function MesCours() {
                 ? "Aucun cours pour le moment"
                 : vue === "favoris"
                 ? "Aucun cours favori"
+                : vue === "inscrits"
+                ? "Aucune inscription"
                 : "Aucun cours public disponible"}
             </h2>
 
@@ -1015,6 +1094,8 @@ export default function MesCours() {
                 ? "Commencez par publier votre premier cours. Il sera visible sur la plateforme après validation par un administrateur."
                 : vue === "favoris"
                 ? "Cliquez sur le cœur d'un cours dans l'onglet « Cours Confrères » pour l'ajouter ici."
+                : vue === "inscrits"
+                ? "Inscrivez-vous à un cours dans l'onglet « Cours Confrères » pour y accéder."
                 : "Il n'y a pas encore de cours approuvés publiés par d'autres médecins."}
             </p>
 
@@ -1036,15 +1117,17 @@ export default function MesCours() {
           coursFiltres.length === 0 && (
             <div className="rounded-2xl border border-dashed border-[#E4DFD3] bg-white p-10 text-center shadow-sm">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#0F3D3E]/5 text-[#0F3D3E]">
-                {vue === "favoris" && !hasActiveFilters ? (
-                  <Heart size={22} />
+                {(vue === "favoris" || vue === "inscrits") && !hasActiveFilters ? (
+                  vue === "inscrits" ? <UserCheck size={22} /> : <Heart size={22} />
                 ) : (
                   <Search size={22} />
                 )}
               </div>
 
               <p className="text-sm font-medium text-[#3C3A34]">
-                {vue === "favoris" && !hasActiveFilters
+                {vue === "inscrits" && !hasActiveFilters
+                  ? "Vous n'êtes encore inscrit à aucun cours de vos confrères."
+                  : vue === "favoris" && !hasActiveFilters
                   ? "Vous n'avez pas encore ajouté de cours de vos confrères en favoris."
                   : "Aucun cours ne correspond à votre recherche ou aux filtres sélectionnés."}
               </p>
@@ -1059,7 +1142,7 @@ export default function MesCours() {
                   Réinitialiser la recherche et les filtres
                 </button>
               ) : (
-                vue === "favoris" && (
+                (vue === "favoris" || vue === "inscrits") && (
                   <button
                     type="button"
                     onClick={() => handleVueChange("tous")}
@@ -1076,7 +1159,13 @@ export default function MesCours() {
           <>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {coursAffiches.map((c) => {
-                const contenuUrl = getContenuUrl(c.contenuCours);
+                // Le contenu n'est accessible qu'aux inscrits et à l'auteur du cours
+                const contenuUrl =
+                  c.peutAcceder && c.contenuCours
+                    ? `/api/cours/${c.id}/fichier`
+                    : null;
+                const peutNoter = Boolean(c.estInscrit) && !c.estProprietaire;
+                const inscriptionEnCours = inscriptionLoadingId === c.id;
                 const auteurNom = c.medecin
                   ? `${c.medecin.prenom || ""} ${c.medecin.nom || ""}`.trim()
                   : "";
@@ -1184,6 +1273,16 @@ export default function MesCours() {
                         <span>{c.langueCours}</span>
                       </div>
 
+                      {c.statut === "approuve" && (
+                        <div className="flex items-center gap-2">
+                          <Users size={14} />
+                          <span>
+                            {c.nombreInscrits || 0} inscrit
+                            {(c.nombreInscrits || 0) > 1 ? "s" : ""}
+                          </span>
+                        </div>
+                      )}
+
                       <div className="flex items-center gap-2">
                         <Calendar size={14} />
                         <span>
@@ -1202,26 +1301,86 @@ export default function MesCours() {
                     </div>
 
                     {contenuUrl && (
-                      <a
-                        href={contenuUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <ContenuIcon type={c.typeContenu} />
+                      <div className="mt-4 flex gap-2">
+                        <a
+                          href={contenuUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ContenuIcon type={c.typeContenu} />
 
-                          <span className="truncate">
-                            {contenuLabel(c.typeContenu)}
-                            {c.nomOriginalFichier
-                              ? ` — ${c.nomOriginalFichier}`
-                              : ""}
+                            <span className="truncate">
+                              {contenuLabel(c.typeContenu)}
+                              {c.nomOriginalFichier
+                                ? ` — ${c.nomOriginalFichier}`
+                                : ""}
+                            </span>
                           </span>
-                        </span>
 
-                        <ExternalLink size={14} className="shrink-0" />
-                      </a>
+                          <ExternalLink size={14} className="shrink-0" />
+                        </a>
+
+                        <a
+                          href={`/api/cours/${c.id}/telecharger`}
+                          title="Télécharger le cours"
+                          aria-label="Télécharger le cours"
+                          className="flex shrink-0 items-center justify-center rounded-xl bg-[#0F3D3E] px-3 text-[#F4C95D] transition hover:bg-[#0c3132]"
+                        >
+                          <Download size={16} />
+                        </a>
+                      </div>
                     )}
+
+                    {vue !== "mes" &&
+                      c.statut === "approuve" &&
+                      !c.estProprietaire &&
+                      (c.estInscrit ? (
+                        <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                            <UserCheck size={14} />
+                            Vous êtes inscrit
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handleInscription(c.id, false)}
+                            disabled={inscriptionEnCours}
+                            className="font-medium text-[#737873] underline-offset-2 transition hover:text-red-600 hover:underline disabled:opacity-60"
+                          >
+                            {inscriptionEnCours
+                              ? "Désinscription..."
+                              : "Se désinscrire"}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mt-4 space-y-2">
+                          <p className="flex items-center gap-1.5 text-xs text-[#737873]">
+                            <Lock size={13} />
+                            Inscrivez-vous pour voir, télécharger et noter ce cours.
+                          </p>
+
+                          <button
+                            type="button"
+                            onClick={() => handleInscription(c.id, true)}
+                            disabled={inscriptionEnCours}
+                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-3 py-2.5 text-sm font-semibold text-[#F4C95D] transition hover:bg-[#0c3132] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {inscriptionEnCours ? (
+                              <>
+                                <Loader2 size={16} className="animate-spin" />
+                                Inscription en cours...
+                              </>
+                            ) : (
+                              <>
+                                <UserPlus size={16} />
+                                S'inscrire au cours
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      ))}
 
                     {c.statut === "approuve" && (
                       <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E4DFD3] pt-3">
@@ -1238,7 +1397,7 @@ export default function MesCours() {
                           className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/60 bg-amber-50/60 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100/70"
                         >
                           <MessageSquare size={14} />
-                          {c.estProprietaire
+                          {!peutNoter
                             ? "Voir les avis"
                             : c.monAvis
                             ? "Modifier mon avis"

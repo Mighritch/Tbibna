@@ -12,10 +12,13 @@ use Doctrine\ODM\MongoDB\DocumentManager;
 use Smalot\PdfParser\Parser as PdfParser;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\String\Slugger\SluggerInterface;
@@ -199,9 +202,13 @@ class CoursController extends AbstractController
     }
 
     #[Route('/{id}/resumer', name: 'cours_resumer', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function resumer(string $id): JsonResponse
     {
         try {
+            /** @var User|null $user */
+            $user = $this->getUser();
+
             $cours = $this->coursRepository->find($id);
 
             if (!$cours) {
@@ -210,6 +217,10 @@ class CoursController extends AbstractController
 
             if ($cours->getStatut() !== 'approuve') {
                 return $this->json(['error' => 'Ce cours n\'est pas encore disponible.'], 403);
+            }
+
+            if (!$this->peutAccederAuContenu($cours, $user?->getId())) {
+                return $this->json(['error' => 'Inscrivez-vous à ce cours pour utiliser le résumé IA.'], 403);
             }
 
             $apiKey = $_ENV['OPENROUTER_API_KEY'] ?? null;
@@ -377,7 +388,226 @@ class CoursController extends AbstractController
         }
     }
 
-  
+    // ===================== INSCRIPTION =====================
+
+    #[Route('/{id}/inscription', name: 'cours_inscrire', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function inscrire(string $id): JsonResponse
+    {
+        try {
+            /** @var User|null $user */
+            $user = $this->getUser();
+            if (!$user || !$user->getId()) {
+                return $this->json(['error' => 'Utilisateur non authentifié.'], 401);
+            }
+
+            if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+                return $this->json(['error' => 'Seuls les étudiants et les médecins peuvent s\'inscrire à un cours.'], 403);
+            }
+
+            $cours = $this->coursRepository->find($id);
+            if (!$cours) {
+                return $this->json(['error' => 'Cours introuvable.'], 404);
+            }
+
+            if ($cours->getStatut() !== 'approuve') {
+                return $this->json(['error' => 'Vous ne pouvez vous inscrire qu\'à un cours approuvé.'], 403);
+            }
+
+            if ($this->estProprietaire($cours, $user->getId())) {
+                return $this->json(['error' => 'Vous êtes l\'auteur de ce cours : vous y avez déjà accès.'], 400);
+            }
+
+            $nouvelleInscription = $cours->inscrire($user->getId());
+            $this->dm->flush();
+
+            return $this->json([
+                'message' => $nouvelleInscription
+                    ? 'Inscription réussie. Vous pouvez maintenant consulter et télécharger le cours.'
+                    : 'Vous êtes déjà inscrit à ce cours.',
+                'estInscrit' => true,
+                'peutAcceder' => true,
+                'nombreInscrits' => $cours->getNombreInscrits(),
+            ]);
+        } catch (\Throwable $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    #[Route('/{id}/inscription', name: 'cours_desinscrire', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function desinscrire(string $id): JsonResponse
+    {
+        try {
+            /** @var User|null $user */
+            $user = $this->getUser();
+            if (!$user || !$user->getId()) {
+                return $this->json(['error' => 'Utilisateur non authentifié.'], 401);
+            }
+
+            $cours = $this->coursRepository->find($id);
+            if (!$cours) {
+                return $this->json(['error' => 'Cours introuvable.'], 404);
+            }
+
+            $cours->desinscrire($user->getId());
+            $this->dm->flush();
+
+            return $this->json([
+                'message' => 'Vous êtes désinscrit de ce cours.',
+                'estInscrit' => false,
+                'peutAcceder' => $this->peutAccederAuContenu($cours, $user->getId()),
+                'nombreInscrits' => $cours->getNombreInscrits(),
+            ]);
+        } catch (\Throwable $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    // ============ ACCÈS AU CONTENU (inscrits uniquement) ============
+
+    #[Route('/{id}/fichier', name: 'cours_fichier_voir', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function voirFichier(string $id): Response
+    {
+        return $this->servirFichier($id, false);
+    }
+
+    #[Route('/{id}/telecharger', name: 'cours_fichier_telecharger', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function telechargerFichier(string $id): Response
+    {
+        return $this->servirFichier($id, true);
+    }
+
+    // ========================= AVIS =========================
+
+    #[Route('/{id}/avis', name: 'cours_avis_liste', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function listeAvis(string $id): JsonResponse
+    {
+        try {
+            /** @var User|null $user */
+            $user = $this->getUser();
+            $userId = $user?->getId();
+
+            $cours = $this->coursRepository->find($id);
+            if (!$cours) {
+                return $this->json(['error' => 'Cours introuvable.'], 404);
+            }
+
+            if ($cours->getStatut() !== 'approuve' && !$this->estProprietaire($cours, $userId)) {
+                return $this->json(['error' => 'Ce cours n\'est pas encore disponible.'], 403);
+            }
+
+            $avis = $cours->getAvis();
+            usort($avis, static function (array $a, array $b): int {
+                $da = $a['dateModification'] ?? $a['dateCreation'] ?? '';
+                $db = $b['dateModification'] ?? $b['dateCreation'] ?? '';
+                return strcmp($db, $da);
+            });
+
+            // On n'expose pas les identifiants des autres auteurs
+            $avis = array_map(static function (array $a) use ($userId): array {
+                $estMoi = $userId !== null && ($a['userId'] ?? null) === $userId;
+                unset($a['userId']);
+                $a['estMoi'] = $estMoi;
+                return $a;
+            }, $avis);
+
+            return $this->json(array_merge(
+                ['avis' => $avis],
+                $this->avisPayload($cours, $userId),
+                [
+                    'estInscrit' => $cours->isInscritParUser($userId),
+                    'estProprietaire' => $this->estProprietaire($cours, $userId),
+                ]
+            ));
+        } catch (\Throwable $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    #[Route('/{id}/avis', name: 'cours_avis_enregistrer', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function enregistrerAvis(string $id, Request $request): JsonResponse
+    {
+        try {
+            /** @var User|null $user */
+            $user = $this->getUser();
+            if (!$user || !$user->getId()) {
+                return $this->json(['error' => 'Utilisateur non authentifié.'], 401);
+            }
+
+            $cours = $this->chargerCoursPourAvis($id, $user->getId());
+            if ($cours instanceof JsonResponse) {
+                return $cours;
+            }
+
+            $data = json_decode($request->getContent(), true);
+            if (!is_array($data)) {
+                return $this->json(['error' => 'Données invalides.'], 400);
+            }
+
+            $note = isset($data['note']) ? (int) $data['note'] : 0;
+            if ($note < 1 || $note > 5) {
+                return $this->json(['error' => 'La note doit être comprise entre 1 et 5.'], 400);
+            }
+
+            $commentaire = trim((string) ($data['commentaire'] ?? ''));
+            if (mb_strlen($commentaire) > 1000) {
+                return $this->json(['error' => 'Le commentaire ne doit pas dépasser 1000 caractères.'], 400);
+            }
+            $commentaire = $commentaire === '' ? null : $commentaire;
+
+            $auteurNom = trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? ''));
+            if ($auteurNom === '') {
+                $auteurNom = 'Utilisateur';
+            }
+            $role = $this->isGranted('ROLE_MEDECIN') ? 'medecin' : 'etudiant';
+
+            $cours->ajouterOuModifierAvis($user->getId(), $auteurNom, $role, $note, $commentaire);
+            $this->dm->flush();
+
+            return $this->json(array_merge(
+                ['message' => 'Votre avis a été enregistré.'],
+                $this->avisPayload($cours, $user->getId())
+            ));
+        } catch (\Throwable $e) {
+            return $this->handleException($e);
+        }
+    }
+
+    #[Route('/{id}/avis', name: 'cours_avis_supprimer', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function supprimerAvis(string $id): JsonResponse
+    {
+        try {
+            /** @var User|null $user */
+            $user = $this->getUser();
+            if (!$user || !$user->getId()) {
+                return $this->json(['error' => 'Utilisateur non authentifié.'], 401);
+            }
+
+            $cours = $this->coursRepository->find($id);
+            if (!$cours) {
+                return $this->json(['error' => 'Cours introuvable.'], 404);
+            }
+
+            if (!$cours->supprimerAvisParUser($user->getId())) {
+                return $this->json(['error' => 'Vous n\'avez pas encore laissé d\'avis sur ce cours.'], 404);
+            }
+            $this->dm->flush();
+
+            return $this->json(array_merge(
+                ['message' => 'Votre avis a été supprimé.'],
+                $this->avisPayload($cours, $user->getId())
+            ));
+        } catch (\Throwable $e) {
+            return $this->handleException($e);
+        }
+    }
+
     #[Route('/{id}/favori', name: 'cours_toggle_favori', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function toggleFavori(string $id): JsonResponse
@@ -438,6 +668,10 @@ class CoursController extends AbstractController
 
             if ($cours->getMedecin()?->getUtilisateur()?->getId() === $user->getId()) {
                 return $this->json(['error' => 'Vous ne pouvez pas noter votre propre cours.'], 400);
+            }
+
+            if (!$cours->isInscritParUser($user->getId())) {
+                return $this->json(['error' => 'Inscrivez-vous à ce cours pour pouvoir le noter.'], 403);
             }
 
             $data = json_decode($request->getContent(), true);
@@ -858,11 +1092,116 @@ class CoursController extends AbstractController
         }
     }
 
+    private function estProprietaire(Cours $cours, ?string $userId): bool
+    {
+        return $userId !== null
+            && $cours->getMedecin()?->getUtilisateur()?->getId() === $userId;
+    }
+
+    /**
+     * Qui peut voir / télécharger le contenu :
+     * - un administrateur (validation des cours),
+     * - le médecin auteur,
+     * - un utilisateur inscrit à un cours approuvé.
+     */
+    private function peutAccederAuContenu(Cours $cours, ?string $userId): bool
+    {
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return true;
+        }
+        if ($userId === null) {
+            return false;
+        }
+        if ($this->estProprietaire($cours, $userId)) {
+            return true;
+        }
+        return $cours->getStatut() === 'approuve' && $cours->isInscritParUser($userId);
+    }
+
+    /**
+     * Vérifie qu'un utilisateur peut noter / donner un avis (inscrit, non auteur, cours approuvé).
+     */
+    private function chargerCoursPourAvis(string $id, string $userId): Cours|JsonResponse
+    {
+        $cours = $this->coursRepository->find($id);
+        if (!$cours) {
+            return $this->json(['error' => 'Cours introuvable.'], 404);
+        }
+        if ($cours->getStatut() !== 'approuve') {
+            return $this->json(['error' => 'Vous ne pouvez donner un avis que sur les cours approuvés.'], 403);
+        }
+        if ($this->estProprietaire($cours, $userId)) {
+            return $this->json(['error' => 'Vous ne pouvez pas donner un avis sur votre propre cours.'], 400);
+        }
+        if (!$cours->isInscritParUser($userId)) {
+            return $this->json(['error' => 'Inscrivez-vous à ce cours pour pouvoir donner votre avis.'], 403);
+        }
+        return $cours;
+    }
+
+    private function avisPayload(Cours $cours, ?string $userId): array
+    {
+        return [
+            'maNote' => $cours->getNoteByUser($userId),
+            'monAvis' => $cours->getAvisByUser($userId),
+            'moyenneNotes' => $cours->getMoyenneNotes(),
+            'nombreNotes' => $cours->getNombreNotes(),
+            'nombreAvis' => $cours->getNombreAvis(),
+        ];
+    }
+
+    private function servirFichier(string $id, bool $telecharger): Response
+    {
+        try {
+            $cours = $this->coursRepository->find($id);
+            if (!$cours) {
+                return $this->json(['error' => 'Cours introuvable.'], 404);
+            }
+
+            /** @var User|null $user */
+            $user = $this->getUser();
+            if (!$this->peutAccederAuContenu($cours, $user?->getId())) {
+                return $this->json(['error' => 'Inscrivez-vous à ce cours pour y accéder.'], 403);
+            }
+
+            if (!$cours->getContenuCours()) {
+                return $this->json(['error' => 'Aucun fichier associé à ce cours.'], 404);
+            }
+
+            // Protection contre le path traversal : le fichier doit rester dans uploads/cours
+            $baseDir = realpath($this->getParameter('kernel.project_dir') . '/public/uploads/cours');
+            $realPath = realpath($this->getParameter('kernel.project_dir') . '/public' . $cours->getContenuCours());
+
+            if (!$baseDir || !$realPath || !str_starts_with($realPath, $baseDir . DIRECTORY_SEPARATOR)) {
+                return $this->json(['error' => 'Le fichier du cours est introuvable sur le serveur.'], 404);
+            }
+
+            $nom = $cours->getNomOriginalFichier() ?: basename($realPath);
+            $fallback = preg_replace('/[^\x20-\x7e]|[%"\\\\]/', '_', $nom) ?: 'cours';
+
+            $response = new BinaryFileResponse($realPath); // gère aussi les requêtes Range (vidéos)
+            $response->setContentDisposition(
+                $telecharger ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
+                $nom,
+                $fallback
+            );
+            $response->headers->set('X-Content-Type-Options', 'nosniff');
+            $response->headers->set('Cache-Control', 'private, max-age=0, must-revalidate');
+
+            return $response;
+        } catch (\Throwable $e) {
+            return $this->handleException($e);
+        }
+    }
+
     private function serializeCours(Cours $c, ?string $currentUserId): array
     {
         $medecin = $c->getMedecin();
         $utilisateur = $medecin?->getUtilisateur();
         $estProprietaire = $currentUserId !== null && $utilisateur?->getId() === $currentUserId;
+        $estInscrit = $c->isInscritParUser($currentUserId);
+        // Le contenu n'est exposé qu'aux inscrits, à l'auteur et aux administrateurs
+        $peutAcceder = $this->peutAccederAuContenu($c, $currentUserId);
 
         return [
             'id' => $c->getId(),
@@ -880,8 +1219,13 @@ class CoursController extends AbstractController
             'moyenneNotes' => $c->getMoyenneNotes(),
             'nombreNotes' => $c->getNombreNotes(),
             'maNote' => $c->getNoteByUser($currentUserId),
-            'contenuCours' => $c->getContenuCours(),
-            'nomOriginalFichier' => $c->getNomOriginalFichier(),
+            'nombreAvis' => $c->getNombreAvis(),
+            'monAvis' => $c->getAvisByUser($currentUserId),
+            'estInscrit' => $estInscrit,
+            'nombreInscrits' => $c->getNombreInscrits(),
+            'peutAcceder' => $peutAcceder,
+            'contenuCours' => $peutAcceder ? $c->getContenuCours() : null,
+            'nomOriginalFichier' => $peutAcceder ? $c->getNomOriginalFichier() : null,
             'typeContenu' => $c->getTypeContenu(),
             'statut' => $c->getStatut(),
             'dateCreation' => $c->getDateCreation()?->format('Y-m-d H:i'),

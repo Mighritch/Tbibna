@@ -94,11 +94,18 @@ class Cours
     #[ODM\Field(type: "collection")]
     private array $favorisUserIds = [];
 
+    // Liste des IDs des utilisateurs (étudiants ou médecins) inscrits à ce cours.
+    // Seuls les inscrits (et le médecin auteur) peuvent voir/télécharger le contenu,
+    // noter le cours et laisser un avis.
+    #[ODM\Field(type: "collection")]
+    private array $inscritsUserIds = [];
+
     public function __construct()
     {
         $this->dateCreation = new \DateTime();
         $this->statut = 'en_attente';
         $this->favorisUserIds = [];
+        $this->inscritsUserIds = [];
         $this->specialites = [];
         $this->notes = [];
         $this->avis = [];
@@ -509,6 +516,61 @@ class Cours
         }
 
         $this->favorisUserIds[] = $userId;
+        return true;
+    }
+
+    // ------------------- INSCRIPTIONS -------------------
+
+    public function getInscritsUserIds(): array
+    {
+        return array_values($this->inscritsUserIds);
+    }
+
+    public function setInscritsUserIds(array $inscritsUserIds): static
+    {
+        $this->inscritsUserIds = array_values(array_unique($inscritsUserIds));
+        return $this;
+    }
+
+    public function getNombreInscrits(): int
+    {
+        return count($this->inscritsUserIds);
+    }
+
+    public function isInscritParUser(?string $userId): bool
+    {
+        if (!$userId) {
+            return false;
+        }
+        return in_array($userId, $this->inscritsUserIds, true);
+    }
+
+    /**
+     * Inscrit l'utilisateur au cours.
+     * @return bool true si l'inscription vient d'être créée, false s'il était déjà inscrit
+     */
+    public function inscrire(string $userId): bool
+    {
+        if ($this->isInscritParUser($userId)) {
+            return false;
+        }
+        $this->inscritsUserIds[] = $userId;
+        return true;
+    }
+
+    /**
+     * Désinscrit l'utilisateur (son avis et sa note sont conservés).
+     * @return bool true si l'utilisateur était inscrit
+     */
+    public function desinscrire(string $userId): bool
+    {
+        if (!$this->isInscritParUser($userId)) {
+            return false;
+        }
+        $this->inscritsUserIds = array_values(array_filter(
+            $this->inscritsUserIds,
+            static fn(string $id) => $id !== $userId
+        ));
         return true;
     }
 }

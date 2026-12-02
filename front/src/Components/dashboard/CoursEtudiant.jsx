@@ -21,6 +21,9 @@ import {
   Star,
   ArrowUpDown,
   MessageSquare,
+  UserPlus,
+  UserCheck,
+  Lock,
 } from "lucide-react";
 import AvisCoursModal from "./AvisCoursModal";
 
@@ -62,10 +65,13 @@ export default function CoursEtudiant() {
   const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [tri, setTri] = useState("defaut");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
+  const [onlyInscrits, setOnlyInscrits] = useState(false);
 
   const [resumes, setResumes] = useState({});
   const [favoriLoading, setFavoriLoading] = useState({});
   const [noteLoading, setNoteLoading] = useState({});
+  const [inscriptionLoading, setInscriptionLoading] = useState({});
+  const [successMessage, setSuccessMessage] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -99,7 +105,18 @@ export default function CoursEtudiant() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, langue, niveau, specialiteFilter, tri, onlyFavoris]);
+  }, [search, langue, niveau, specialiteFilter, tri, onlyFavoris, onlyInscrits]);
+
+  useEffect(() => {
+    if (!successMessage) return;
+    const timer = setTimeout(() => setSuccessMessage(null), 3500);
+    return () => clearTimeout(timer);
+  }, [successMessage]);
+
+  const inscritsCount = useMemo(
+    () => cours.filter((c) => c.estInscrit).length,
+    [cours]
+  );
 
   const favorisCount = useMemo(
     () => cours.filter((c) => c.isFavori).length,
@@ -133,13 +150,15 @@ export default function CoursEtudiant() {
           c.specialites.includes(specialiteFilter));
 
       const matchFavori = !onlyFavoris || Boolean(c.isFavori);
+      const matchInscrit = !onlyInscrits || Boolean(c.estInscrit);
 
       return (
         matchSearch &&
         matchLangue &&
         matchNiveau &&
         matchSpecialite &&
-        matchFavori
+        matchFavori &&
+        matchInscrit
       );
     });
 
@@ -170,7 +189,7 @@ export default function CoursEtudiant() {
     }
 
     return sorted;
-  }, [cours, search, langue, niveau, specialiteFilter, tri, onlyFavoris]);
+  }, [cours, search, langue, niveau, specialiteFilter, tri, onlyFavoris, onlyInscrits]);
 
   const totalPages = Math.ceil(coursFiltres.length / ITEMS_PER_PAGE);
   const coursPagines = coursFiltres.slice(
@@ -191,6 +210,7 @@ export default function CoursEtudiant() {
     setSpecialiteFilter("");
     setTri("defaut");
     setOnlyFavoris(false);
+    setOnlyInscrits(false);
     setCurrentPage(1);
   };
 
@@ -237,6 +257,59 @@ export default function CoursEtudiant() {
       alert(err.message || "Erreur lors de la mise à jour des favoris.");
     } finally {
       setFavoriLoading((prev) => ({ ...prev, [coursId]: false }));
+    }
+  };
+
+  const handleInscription = async (coursId, sInscrire) => {
+    if (inscriptionLoading[coursId]) return;
+
+    if (
+      !sInscrire &&
+      !window.confirm(
+        "Voulez-vous vraiment vous désinscrire de ce cours ? Vous n'aurez plus accès au contenu."
+      )
+    ) {
+      return;
+    }
+
+    setInscriptionLoading((prev) => ({ ...prev, [coursId]: true }));
+
+    try {
+      const res = await fetch(`/api/cours/${coursId}/inscription`, {
+        method: sInscrire ? "POST" : "DELETE",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            (sInscrire
+              ? "Impossible de vous inscrire à ce cours."
+              : "Impossible de vous désinscrire de ce cours.")
+        );
+      }
+
+      setCours((prev) =>
+        prev.map((c) =>
+          c.id === coursId
+            ? {
+                ...c,
+                estInscrit: Boolean(data.estInscrit),
+                peutAcceder: Boolean(data.peutAcceder),
+                nombreInscrits: data.nombreInscrits ?? c.nombreInscrits,
+              }
+            : c
+        )
+      );
+      setSuccessMessage(data.message);
+    } catch (err) {
+      console.error(err);
+      alert(err.message || "Erreur lors de la mise à jour de l'inscription.");
+    } finally {
+      setInscriptionLoading((prev) => ({ ...prev, [coursId]: false }));
     }
   };
 
@@ -356,7 +429,13 @@ export default function CoursEtudiant() {
   };
 
   const hasActiveFilters = Boolean(
-    search || langue || niveau || specialiteFilter || tri !== "defaut" || onlyFavoris
+    search ||
+      langue ||
+      niveau ||
+      specialiteFilter ||
+      tri !== "defaut" ||
+      onlyFavoris ||
+      onlyInscrits
   );
 
   return (
@@ -372,10 +451,33 @@ export default function CoursEtudiant() {
             </p>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setOnlyInscrits((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+              onlyInscrits
+                ? "border-[#2A6B59]/40 bg-[#EBF3F0] text-[#2A6B59] shadow-sm"
+                : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#2A6B59]/40 hover:bg-[#EBF3F0]/60"
+            }`}
+          >
+            <UserCheck size={16} className="text-[#2A6B59]" />
+            Mes inscriptions
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                onlyInscrits
+                  ? "bg-[#2A6B59]/15 text-[#2A6B59]"
+                  : "bg-[#FAF8F5] text-[#737873]"
+              }`}
+            >
+              {inscritsCount}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => setOnlyFavoris((prev) => !prev)}
-            className={`inline-flex items-center gap-2 self-start rounded-xl border px-4 py-2.5 text-sm font-semibold transition sm:self-auto ${
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
               onlyFavoris
                 ? "border-rose-200 bg-rose-50 text-rose-700 shadow-sm"
                 : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-rose-200 hover:bg-rose-50/50"
@@ -398,7 +500,14 @@ export default function CoursEtudiant() {
               {favorisCount}
             </span>
           </button>
+          </div>
         </div>
+
+        {successMessage && (
+          <div className="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-sm font-medium text-emerald-800 shadow-sm">
+            {successMessage}
+          </div>
+        )}
 
         <div className="mb-8 rounded-2xl border border-[#E6E1D5] bg-white p-5 shadow-sm">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -554,12 +663,16 @@ export default function CoursEtudiant() {
           <div className="rounded-2xl border border-[#E6E1D5] bg-white px-6 py-16 text-center">
             <BookOpen size={40} className="mx-auto text-[#0F3D3E]/40" />
             <p className="mt-4 text-lg font-medium text-[#0F3D3E]">
-              {onlyFavoris
+              {onlyInscrits
+                ? "Vous n'êtes inscrit à aucun cours"
+                : onlyFavoris
                 ? "Aucun cours favori trouvé"
                 : "Aucun cours trouvé"}
             </p>
             <p className="mt-1 text-sm text-[#737873]">
-              {onlyFavoris
+              {onlyInscrits
+                ? "Cliquez sur « S'inscrire » dans un cours pour y accéder."
+                : onlyFavoris
                 ? "Cliquez sur le cœur d'un cours pour l'ajouter à vos favoris."
                 : "Essayez de modifier votre recherche ou vos filtres."}
             </p>
@@ -583,6 +696,9 @@ export default function CoursEtudiant() {
                 const isFav = Boolean(c.isFavori);
                 const isTogglingFav = Boolean(favoriLoading[c.id]);
                 const isRating = Boolean(noteLoading[c.id]);
+                const isInscriptionLoading = Boolean(inscriptionLoading[c.id]);
+                const peutAcceder = Boolean(c.peutAcceder);
+                const peutNoter = Boolean(c.estInscrit) && !c.estProprietaire;
 
                 return (
                   <article
@@ -600,6 +716,12 @@ export default function CoursEtudiant() {
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {c.estInscrit && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#2A6B59] px-2.5 py-1 text-[11px] font-medium text-white">
+                            <UserCheck size={11} />
+                            Inscrit
+                          </span>
+                        )}
                         <span className="rounded-full bg-[#EBF3F0] px-2.5 py-1 text-[11px] font-medium text-[#2A6B59]">
                           {c.niveauCours || "—"}
                         </span>
@@ -716,6 +838,11 @@ export default function CoursEtudiant() {
                             <Globe size={14} />
                             {c.langueCours || "—"}
                           </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Users size={14} />
+                            {c.nombreInscrits || 0} inscrit
+                            {(c.nombreInscrits || 0) > 1 ? "s" : ""}
+                          </span>
                         </div>
                       </div>
 
@@ -729,9 +856,15 @@ export default function CoursEtudiant() {
                               <button
                                 key={star}
                                 type="button"
-                                disabled={isRating || c.estProprietaire}
+                                disabled={isRating || !peutNoter}
                                 onClick={() => handleNoter(c.id, star)}
-                                title={`Noter ${star}/5`}
+                                title={
+                                  peutNoter
+                                    ? `Noter ${star}/5`
+                                    : c.estProprietaire
+                                    ? "Vous ne pouvez pas noter votre propre cours"
+                                    : "Inscrivez-vous pour noter ce cours"
+                                }
                                 className="transition hover:scale-110 disabled:cursor-default disabled:hover:scale-100"
                               >
                                 <Star
@@ -759,7 +892,7 @@ export default function CoursEtudiant() {
                         className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100/70"
                       >
                         <MessageSquare size={14} />
-                        {c.estProprietaire
+                        {!peutNoter
                           ? "Voir les avis"
                           : c.monAvis
                           ? "Modifier mon avis"
@@ -789,52 +922,87 @@ export default function CoursEtudiant() {
                     </div>
 
                     <div className="space-y-2.5 border-t border-[#E6E1D5]/70 px-5 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => genererResume(c.id)}
-                        disabled={resumeState.loading}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#2A6B59]/30 bg-white px-4 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0] disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {resumeState.loading ? (
-                          <>
-                            <Loader2 size={16} className="animate-spin" />
-                            Génération en cours...
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles size={16} />
-                            {resumeState.text
-                              ? "Régénérer le résumé"
-                              : "Résumer avec l’IA"}
-                          </>
-                        )}
-                      </button>
-
-                      {c.contenuCours ? (
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <a
-                            href={c.contenuCours}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#2A6B59] bg-white px-3 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0]"
+                      {peutAcceder ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => genererResume(c.id)}
+                            disabled={resumeState.loading}
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#2A6B59]/30 bg-white px-4 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0] disabled:cursor-not-allowed disabled:opacity-60"
                           >
-                            <Eye size={16} />
-                            Voir
-                          </a>
+                            {resumeState.loading ? (
+                              <>
+                                <Loader2 size={16} className="animate-spin" />
+                                Génération en cours...
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles size={16} />
+                                {resumeState.text
+                                  ? "Régénérer le résumé"
+                                  : "Résumer avec l’IA"}
+                              </>
+                            )}
+                          </button>
 
-                          <a
-                            href={c.contenuCours}
-                            download={c.nomOriginalFichier || true}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2A6B59] px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1e5244]"
-                          >
-                            <Download size={16} />
-                            Télécharger
-                          </a>
-                        </div>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <a
+                              href={`/api/cours/${c.id}/fichier`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#2A6B59] bg-white px-3 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0]"
+                            >
+                              <Eye size={16} />
+                              Voir
+                            </a>
+
+                            <a
+                              href={`/api/cours/${c.id}/telecharger`}
+                              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2A6B59] px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1e5244]"
+                            >
+                              <Download size={16} />
+                              Télécharger
+                            </a>
+                          </div>
+
+                          {c.estInscrit && (
+                            <button
+                              type="button"
+                              onClick={() => handleInscription(c.id, false)}
+                              disabled={isInscriptionLoading}
+                              className="w-full text-center text-xs font-medium text-[#737873] underline-offset-2 transition hover:text-red-600 hover:underline disabled:opacity-60"
+                            >
+                              {isInscriptionLoading
+                                ? "Désinscription..."
+                                : "Se désinscrire de ce cours"}
+                            </button>
+                          )}
+                        </>
                       ) : (
-                        <span className="block rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-2.5 text-center text-sm text-[#737873]">
-                          Fichier non disponible
-                        </span>
+                        <>
+                          <p className="flex items-center justify-center gap-1.5 text-center text-xs text-[#737873]">
+                            <Lock size={13} />
+                            Inscrivez-vous pour voir, télécharger et noter ce cours.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleInscription(c.id, true)}
+                            disabled={isInscriptionLoading}
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2A6B59] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1e5244] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {isInscriptionLoading ? (
+                              <>
+                                <Loader2 size={16} className="animate-spin" />
+                                Inscription en cours...
+                              </>
+                            ) : (
+                              <>
+                                <UserPlus size={16} />
+                                S'inscrire au cours
+                              </>
+                            )}
+                          </button>
+                        </>
                       )}
                     </div>
                   </article>
