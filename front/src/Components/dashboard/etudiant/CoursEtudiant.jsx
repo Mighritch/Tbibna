@@ -1,32 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import {
-  BookOpen,
-  Clock,
-  Globe,
-  FileText,
-  Video,
-  Download,
-  Search,
-  Filter,
-  Loader2,
-  Eye,
-  ChevronLeft,
-  ChevronRight,
-  Heart,
-  Stethoscope,
-  Users,
-  Target,
-  BookCheck,
-  Star,
-  ArrowUpDown,
-  MessageSquare,
-  UserPlus,
-  UserCheck,
-  Lock,
-  MessageCircle,
-  NotebookPen,
-  Info,
-} from "lucide-react";
+import { BookOpen, Clock, Globe, FileText, Video, Download, Search, Filter, Loader2, Eye, ChevronLeft, ChevronRight, Heart, Stethoscope, Users, Target, BookCheck, Star, ArrowUpDown, MessageSquare, UserPlus, UserMinus, UserCheck, Lock, MessageCircle, NotebookPen, Info } from "lucide-react";
 import DetailsCoursModal from "../shared/DetailsCoursModal";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
@@ -426,17 +399,15 @@ export default function CoursEtudiant() {
               }}
               className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
                 onlyInscrits
-                  ? "border-[#2A6B59]/40 bg-[#EBF3F0] text-[#2A6B59] shadow-sm"
-                  : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#2A6B59]/40 hover:bg-[#EBF3F0]/60"
+                  ? "border-teal-800 bg-teal-800 text-white shadow-md ring-2 ring-teal-300"
+                  : "border-teal-600 bg-teal-600 text-white shadow-sm hover:bg-teal-700"
               }`}
             >
-              <UserCheck size={16} className="text-[#2A6B59]" />
+              <UserCheck size={16} className="text-white" />
               Mes inscriptions
               <span
                 className={`rounded-full px-2 py-0.5 text-xs ${
-                  onlyInscrits
-                    ? "bg-[#2A6B59]/15 text-[#2A6B59]"
-                    : "bg-[#FAF8F5] text-[#737873]"
+                  onlyInscrits ? "bg-white/25 text-white" : "bg-white/20 text-white"
                 }`}
               >
                 {inscritsCount}
@@ -451,22 +422,18 @@ export default function CoursEtudiant() {
               }}
               className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
                 onlyFavoris
-                  ? "border-rose-200 bg-rose-50 text-rose-700 shadow-sm"
-                  : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-rose-200 hover:bg-rose-50/50"
+                  ? "border-rose-700 bg-rose-700 text-white shadow-md ring-2 ring-rose-300"
+                  : "border-rose-500 bg-rose-500 text-white shadow-sm hover:bg-rose-600"
               }`}
             >
               <Heart
                 size={16}
-                className={
-                  onlyFavoris ? "fill-rose-500 text-rose-500" : "text-rose-500"
-                }
+                className={onlyFavoris ? "fill-white text-white" : "text-white"}
               />
               Mes favoris
               <span
                 className={`rounded-full px-2 py-0.5 text-xs ${
-                  onlyFavoris
-                    ? "bg-rose-200/70 text-rose-800"
-                    : "bg-[#FAF8F5] text-[#737873]"
+                  onlyFavoris ? "bg-white/25 text-white" : "bg-white/20 text-white"
                 }`}
               >
                 {favorisCount}
@@ -876,7 +843,7 @@ export default function CoursEtudiant() {
                       <button
                         type="button"
                         onClick={() => setAvisCoursId(c.id)}
-                        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100/70"
+                        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-purple-700"
                       >
                         <MessageSquare size={14} />
                         {!peutNoter
@@ -884,7 +851,7 @@ export default function CoursEtudiant() {
                           : c.monAvis
                           ? "Modifier mon avis"
                           : "Donner mon avis"}
-                        <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[11px]">
+                        <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[11px] text-white">
                           {c.nombreAvis || 0}
                         </span>
                       </button>
@@ -894,7 +861,7 @@ export default function CoursEtudiant() {
                       <button
                         type="button"
                         onClick={() => setDetailsCoursId(c.id)}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] transition-colors hover:bg-[#EBF3F0]"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
                       >
                         <Info size={16} />
                         Voir les détails
@@ -906,16 +873,16 @@ export default function CoursEtudiant() {
                             <button
                               type="button"
                               onClick={() => setPreviewCours(c)}
-                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#2A6B59] bg-white px-3 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0]"
+                              className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-700 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800"
                             >
                               <Eye size={16} />
                               Voir
                             </button>
 
-                            {/* === BOUTON TÉLÉCHARGER EN BLANC === */}
+                            {/* Bouton Télécharger */}
                             <a
                               href={`/api/cours/${c.id}/telecharger`}
-                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#2A6B59] bg-white px-3 py-2.5 text-sm font-semibold text-[#2A6B59] transition-colors hover:bg-[#EBF3F0]"
+                              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
                             >
                               <Download size={16} />
                               Télécharger
@@ -927,10 +894,10 @@ export default function CoursEtudiant() {
                             <button
                               type="button"
                               onClick={() => setNotesCoursId(c.id)}
-                              className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors ${
+                              className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors ${
                                 c.aNotePersonnelle
-                                  ? "border-[#2A6B59]/40 bg-[#EBF3F0] text-[#2A6B59] hover:bg-[#dcebe6]"
-                                  : "border-[#E6E1D5] bg-[#FAF8F5] text-[#0F3D3E] hover:border-[#2A6B59]/40 hover:bg-[#EBF3F0]/60"
+                                  ? "bg-amber-600 hover:bg-amber-700"
+                                  : "bg-amber-500 hover:bg-amber-600"
                               }`}
                             >
                               <NotebookPen size={16} />
@@ -939,7 +906,7 @@ export default function CoursEtudiant() {
                                 : "Prendre des notes"}
                               {c.aNotePersonnelle && (
                                 <span
-                                  className="h-2 w-2 rounded-full bg-[#2A6B59]"
+                                  className="h-2 w-2 rounded-full bg-white"
                                   title="Note enregistrée"
                                 />
                               )}
@@ -950,7 +917,7 @@ export default function CoursEtudiant() {
                             <button
                               type="button"
                               onClick={() => setChatCoursId(c.id)}
-                              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#0F3D3E]/5 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] transition-colors hover:bg-[#0F3D3E]/10"
+                              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sky-700"
                             >
                               <MessageCircle size={16} />
                               Discuter avec le médecin
@@ -962,11 +929,19 @@ export default function CoursEtudiant() {
                               type="button"
                               onClick={() => handleInscription(c.id, false)}
                               disabled={isInscriptionLoading}
-                              className="w-full text-center text-xs font-medium text-[#737873] underline-offset-2 transition hover:text-red-600 hover:underline disabled:opacity-60"
+                              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                              {isInscriptionLoading
-                                ? "Désinscription..."
-                                : "Se désinscrire de ce cours"}
+                              {isInscriptionLoading ? (
+                                <>
+                                  <Loader2 size={16} className="animate-spin" />
+                                  Désinscription...
+                                </>
+                              ) : (
+                                <>
+                                  <UserMinus size={16} />
+                                  Se désinscrire de ce cours
+                                </>
+                              )}
                             </button>
                           )}
                         </>
@@ -980,7 +955,7 @@ export default function CoursEtudiant() {
                             type="button"
                             onClick={() => handleInscription(c.id, true)}
                             disabled={isInscriptionLoading}
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2A6B59] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1e5244] disabled:cursor-not-allowed disabled:opacity-60"
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-4 py-2.5 text-sm font-semibold text-[#F4C95D] shadow-sm transition-colors hover:bg-[#082829] disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {isInscriptionLoading ? (
                               <>

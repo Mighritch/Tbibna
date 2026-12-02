@@ -793,9 +793,9 @@ export default function MesCours() {
                     <button
                       type="button"
                       onClick={() => setDetailsCoursId(c.id)}
-                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/30 bg-white px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E]/5"
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
                     >
-                      <Info size={14} /> Voir les détails
+                      <Info size={16} /> Voir les détails
                     </button>
 
                     {canPreview && (
@@ -827,16 +827,16 @@ export default function MesCours() {
                       <button
                         type="button"
                         onClick={() => setNotesCoursId(c.id)}
-                        className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition ${
                           c.aNotePersonnelle
-                            ? "border-[#0F3D3E]/30 bg-[#0F3D3E]/10 text-[#0F3D3E] hover:bg-[#0F3D3E]/15"
-                            : "border-[#E4DFD3] bg-[#FBF9F4] text-[#0F3D3E] hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5"
+                            ? "bg-amber-600 hover:bg-amber-700"
+                            : "bg-amber-500 hover:bg-amber-600"
                         }`}
                       >
-                        <NotebookPen size={14} />
+                        <NotebookPen size={16} />
                         {c.aNotePersonnelle ? "Mes notes personnelles" : "Prendre des notes"}
                         {c.aNotePersonnelle && (
-                          <span className="h-2 w-2 rounded-full bg-emerald-500" title="Note enregistrée" />
+                          <span className="h-2 w-2 rounded-full bg-white" title="Note enregistrée" />
                         )}
                       </button>
                     )}
@@ -883,9 +883,9 @@ export default function MesCours() {
                       <button
                         type="button"
                         onClick={() => setChatCoursId(c.id)}
-                        className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#0F3D3E]/5 px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E]/10"
+                        className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
                       >
-                        <MessageCircle size={14} /> {c.estProprietaire ? "Messages des inscrits" : "Discuter avec le médecin"}
+                        <MessageCircle size={16} /> {c.estProprietaire ? "Messages des inscrits" : "Discuter avec le médecin"}
                       </button>
                     )}
 
