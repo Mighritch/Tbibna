@@ -24,8 +24,10 @@ import {
   UserPlus,
   UserCheck,
   Lock,
+  MessageCircle,
 } from "lucide-react";
 import AvisCoursModal from "./AvisCoursModal";
+import ChatCours from "./ChatCours";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -73,6 +75,7 @@ export default function CoursEtudiant() {
   const [inscriptionLoading, setInscriptionLoading] = useState({});
   const [successMessage, setSuccessMessage] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
+  const [chatCoursId, setChatCoursId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
@@ -364,6 +367,7 @@ export default function CoursEtudiant() {
   };
 
   const coursAvisSelectionne = cours.find((c) => c.id === avisCoursId) || null;
+  const coursChatSelectionne = cours.find((c) => c.id === chatCoursId) || null;
 
   const getTypeIcon = (type) => {
     switch (type) {
@@ -968,6 +972,17 @@ export default function CoursEtudiant() {
                           {c.estInscrit && (
                             <button
                               type="button"
+                              onClick={() => setChatCoursId(c.id)}
+                              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#0F3D3E]/5 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] transition-colors hover:bg-[#0F3D3E]/10"
+                            >
+                              <MessageCircle size={16} />
+                              Discuter avec le médecin
+                            </button>
+                          )}
+
+                          {c.estInscrit && (
+                            <button
+                              type="button"
                               onClick={() => handleInscription(c.id, false)}
                               disabled={isInscriptionLoading}
                               className="w-full text-center text-xs font-medium text-[#737873] underline-offset-2 transition hover:text-red-600 hover:underline disabled:opacity-60"
@@ -1059,6 +1074,13 @@ export default function CoursEtudiant() {
           cours={coursAvisSelectionne}
           onClose={() => setAvisCoursId(null)}
           onChange={handleAvisChange}
+        />
+      )}
+
+      {coursChatSelectionne && (
+        <ChatCours
+          cours={coursChatSelectionne}
+          onClose={() => setChatCoursId(null)}
         />
       )}
     </div>

@@ -34,8 +34,10 @@ import {
   UserCheck,
   Lock,
   Download,
+  MessageCircle,
 } from "lucide-react";
 import AvisCoursModal from "./AvisCoursModal";
+import ChatCours from "./ChatCours";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -449,6 +451,7 @@ export default function MesCours() {
   const [vue, setVue] = useState("mes");
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
+  const [chatCoursId, setChatCoursId] = useState(null);
   const [inscriptionLoadingId, setInscriptionLoadingId] = useState(null);
 
   const [coursAModifier, setCoursAModifier] = useState(null);
@@ -524,6 +527,7 @@ export default function MesCours() {
   };
 
   const coursAvisSelectionne = cours.find((c) => c.id === avisCoursId) || null;
+  const coursChatSelectionne = cours.find((c) => c.id === chatCoursId) || null;
 
   const handleToggleFavori = async (coursId) => {
     if (togglingFavoriId) return;
@@ -1382,6 +1386,19 @@ export default function MesCours() {
                         </div>
                       ))}
 
+                    {c.statut === "approuve" && (c.estProprietaire || c.estInscrit) && (
+                      <button
+                        type="button"
+                        onClick={() => setChatCoursId(c.id)}
+                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-[#0F3D3E]/5 px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E]/10"
+                      >
+                        <MessageCircle size={14} />
+                        {c.estProprietaire
+                          ? "Messages des inscrits"
+                          : "Discuter avec le médecin"}
+                      </button>
+                    )}
+
                     {c.statut === "approuve" && (
                       <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E4DFD3] pt-3">
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#737873]">
@@ -1521,6 +1538,13 @@ export default function MesCours() {
           cours={coursAvisSelectionne}
           onClose={() => setAvisCoursId(null)}
           onChange={handleAvisChange}
+        />
+      )}
+
+      {coursChatSelectionne && (
+        <ChatCours
+          cours={coursChatSelectionne}
+          onClose={() => setChatCoursId(null)}
         />
       )}
     </div>
