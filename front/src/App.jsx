@@ -37,9 +37,9 @@ import DetailEvenement from "./Components/medecin/DetailEvenement";
 import AdminExamens from "./Components/dashboard/admin/AdminExamens";
 import AdminFormations from "./Components/dashboard/admin/AdminFormations";
 import AdminEvenements from "./Components/dashboard/admin/AdminEvenements";
-import AdminCours from "./Components/dashboard/AdminCours";
-import AdminActivites from "./Components/dashboard/AdminActivites";
-import AdminDetailFormation from "./Components/dashboard/AdminDetailFormation";
+import AdminCours from "./Components/dashboard/admin/AdminCours";
+import AdminActivites from "./Components/dashboard/admin/AdminActivites";
+import AdminDetailFormation from "./Components/dashboard/admin/AdminDetailFormation";
 
 import Profile from "./Components/profile/Profile";
 
