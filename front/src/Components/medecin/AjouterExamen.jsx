@@ -156,10 +156,6 @@ export default function AjouterExamen() {
           </div>
         </div>
 
-        <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
-          Après enregistrement, l’examen sera automatiquement en <strong>brouillon</strong> et devra être approuvé par un administrateur pour être publié sur la plateforme.
-        </div>
-
         <div className="flex justify-end gap-3 pt-4">
           <Link
             to="/dashboard/medecin/examens"
