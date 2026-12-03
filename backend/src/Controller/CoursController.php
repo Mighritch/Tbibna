@@ -300,8 +300,41 @@ class CoursController extends AbstractController
             return $this->json([
                 'message' => 'Vous êtes désinscrit de ce cours.',
                 'estInscrit' => false,
+                'estTermine' => false,
                 'peutAcceder' => $this->peutAccederAuContenu($cours, $user->getId()),
                 'nombreInscrits' => $cours->getNombreInscrits(),
+            ]);
+        });
+    }
+
+    #[Route('/{id}/terminer', name: 'cours_toggle_termine', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function toggleTermine(string $id): JsonResponse
+    {
+        return $this->run(function () use ($id) {
+            [$user, $cours] = $this->requireAuthAndCours($id);
+            if ($user instanceof JsonResponse) return $user;
+
+            if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+                return $this->json(['error' => 'Seuls les étudiants et les médecins peuvent marquer un cours comme terminé.'], 403);
+            }
+            if ($cours->getStatut() !== 'approuve') {
+                return $this->json(['error' => 'Vous ne pouvez marquer comme terminé qu\'un cours approuvé.'], 403);
+            }
+            if ($this->estProprietaire($cours, $user->getId())) {
+                return $this->json(['error' => 'Vous ne pouvez pas marquer votre propre cours comme terminé.'], 400);
+            }
+            if (!$cours->isInscritParUser($user->getId())) {
+                return $this->json(['error' => 'Inscrivez-vous à ce cours pour pouvoir le marquer comme terminé.'], 403);
+            }
+
+            $estTermine = $cours->toggleTermine($user->getId());
+            $this->dm->flush();
+
+            return $this->json([
+                'message' => $estTermine ? 'Cours marqué comme terminé.' : 'Cours remis en cours.',
+                'estTermine' => $estTermine,
+                'nombreTermines' => $cours->getNombreTermines(),
             ]);
         });
     }
@@ -966,6 +999,7 @@ class CoursController extends AbstractController
             'nombreAvis' => $c->getNombreAvis(), 'monAvis' => $c->getAvisByUser($currentUserId),
             'aNotePersonnelle' => $c->hasNotePersonnelleByUser($currentUserId),
             'estInscrit' => $c->isInscritParUser($currentUserId), 'nombreInscrits' => $c->getNombreInscrits(),
+            'estTermine' => $c->isTermineParUser($currentUserId), 'nombreTermines' => $c->getNombreTermines(),
             'peutAcceder' => $peutAcceder,
             'contenuCours' => $peutAcceder ? $c->getContenuCours() : null,
             'nomOriginalFichier' => $peutAcceder ? $c->getNomOriginalFichier() : null,

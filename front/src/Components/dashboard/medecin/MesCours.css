@@ -60,6 +60,11 @@
 .mc-btn--notes-saved:hover { background: #b45309; }
 .mc-btn__dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
 
+.mc-btn--done { background: #fff; border-color: #6ee7b7; color: #047857; margin-top: 10px; box-shadow: none; }   /* à terminer */
+.mc-btn--done:hover:not(:disabled) { background: #ecfdf5; border-color: #059669; }
+.mc-btn--done-active { background: #059669; border-color: #059669; color: #fff; }                                /* terminé    */
+.mc-btn--done-active:hover:not(:disabled) { background: #047857; border-color: #047857; }
+
 .mc-btn--chat { background: #059669; color: #fff; margin-top: 10px; }      /* émeraude */
 .mc-btn--chat:hover { background: #047857; }
 
@@ -202,6 +207,7 @@
 .mc-statut--approuve { background: #d1fae5; color: #065f46; }
 .mc-statut--rejete   { background: #fee2e2; color: #991b1b; }
 .mc-statut--attente  { background: #fef3c7; color: #92400e; }
+.mc-statut--termine  { background: #d1fae5; color: #065f46; }
 
 .mc-fav { padding: 6px; border: 0; border-radius: 50%; background: none; color: var(--mc-muted); cursor: pointer; transition: background .2s, color .2s; }
 .mc-fav:hover { background: #fef2f2; color: #ef4444; }

@@ -374,6 +374,7 @@ export default function MesCours() {
   const [detailsCoursId, setDetailsCoursId] = useState(null);
   const [inscritsCours, setInscritsCours] = useState(null);
   const [inscriptionLoadingId, setInscriptionLoadingId] = useState(null);
+  const [termineLoadingId, setTermineLoadingId] = useState(null);
   const [coursAModifier, setCoursAModifier] = useState(null);
   const [coursASupprimer, setCoursASupprimer] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
@@ -431,7 +432,7 @@ export default function MesCours() {
       setCours((prev) =>
         prev.map((c) =>
           c.id === coursId
-            ? { ...c, estInscrit: Boolean(data.estInscrit), peutAcceder: Boolean(data.peutAcceder), nombreInscrits: data.nombreInscrits ?? c.nombreInscrits }
+            ? { ...c, estInscrit: Boolean(data.estInscrit), estTermine: Boolean(data.estTermine), peutAcceder: Boolean(data.peutAcceder), nombreInscrits: data.nombreInscrits ?? c.nombreInscrits }
             : c
         )
       );
@@ -441,6 +442,21 @@ export default function MesCours() {
       setError(err.message || "Erreur lors de la mise à jour de l'inscription.");
     } finally {
       setInscriptionLoadingId(null);
+    }
+  };
+
+  const handleToggleTermine = async (coursId) => {
+    if (termineLoadingId) return;
+    setTermineLoadingId(coursId);
+    try {
+      const data = await fetchJson(`/api/cours/${coursId}/terminer`, { method: "POST" });
+      updateCoursItem(coursId, { estTermine: Boolean(data.estTermine), nombreTermines: data.nombreTermines });
+      setError(null);
+      setSuccessMessage(data.message);
+    } catch (err) {
+      setError(err.message || "Impossible de mettre à jour l'état du cours.");
+    } finally {
+      setTermineLoadingId(null);
     }
   };
 
@@ -746,6 +762,11 @@ export default function MesCours() {
                         <div className="flex flex-col items-end gap-1">
                           <span className="rounded-full bg-[#0F3D3E]/10 px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">{c.niveauCours}</span>
                           {vue === "mes" && <StatutBadge statut={c.statut} />}
+                          {vue !== "mes" && !c.estProprietaire && c.estInscrit && c.estTermine && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                              <CheckCircle2 size={12} /> Terminé
+                            </span>
+                          )}
                         </div>
                         {vue !== "mes" && !c.estProprietaire && (
                           <button
@@ -838,6 +859,24 @@ export default function MesCours() {
                         {c.aNotePersonnelle && (
                           <span className="h-2 w-2 rounded-full bg-white" title="Note enregistrée" />
                         )}
+                      </button>
+                    )}
+
+                    {/* Marquer comme terminé : uniquement sur un cours de confrère approuvé, après inscription */}
+                    {peutPrendreNotes && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTermine(c.id)}
+                        disabled={termineLoadingId === c.id}
+                        title={c.estTermine ? "Cliquez pour remettre ce cours en cours" : "Marquer ce cours comme terminé"}
+                        className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                          c.estTermine
+                            ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+                            : "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"
+                        }`}
+                      >
+                        {termineLoadingId === c.id ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                        {c.estTermine ? "Cours terminé" : "Marquer comme terminé"}
                       </button>
                     )}
 

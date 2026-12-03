@@ -77,12 +77,17 @@ class Cours
     #[ODM\Field(type: "collection")]
     private array $inscritsUserIds = [];
 
+    /** IDs des utilisateurs (étudiants / médecins) ayant marqué ce cours comme terminé. */
+    #[ODM\Field(type: "collection")]
+    private array $terminesUserIds = [];
+
     public function __construct()
     {
         $this->dateCreation = new \DateTime();
         $this->statut = 'en_attente';
         $this->favorisUserIds = [];
         $this->inscritsUserIds = [];
+        $this->terminesUserIds = [];
         $this->specialites = [];
         $this->notes = [];
         $this->avis = [];
@@ -582,6 +587,64 @@ class Cours
             $this->inscritsUserIds,
             static fn(string $id) => $id !== $userId
         ));
+        // Un utilisateur désinscrit perd aussi sa progression.
+        $this->demarquerTermine($userId);
+        return true;
+    }
+
+    public function getTerminesUserIds(): array
+    {
+        return array_values($this->terminesUserIds);
+    }
+
+    public function setTerminesUserIds(array $terminesUserIds): static
+    {
+        $this->terminesUserIds = array_values(array_unique($terminesUserIds));
+        return $this;
+    }
+
+    public function getNombreTermines(): int
+    {
+        return count($this->terminesUserIds);
+    }
+
+    public function isTermineParUser(?string $userId): bool
+    {
+        if (!$userId) {
+            return false;
+        }
+        return in_array($userId, $this->terminesUserIds, true);
+    }
+
+    public function marquerTermine(string $userId): bool
+    {
+        if ($this->isTermineParUser($userId)) {
+            return false;
+        }
+        $this->terminesUserIds[] = $userId;
+        return true;
+    }
+
+    public function demarquerTermine(string $userId): bool
+    {
+        if (!$this->isTermineParUser($userId)) {
+            return false;
+        }
+        $this->terminesUserIds = array_values(array_filter(
+            $this->terminesUserIds,
+            static fn(string $id) => $id !== $userId
+        ));
+        return true;
+    }
+
+    /** Bascule l'état « terminé » et renvoie le nouvel état (true = terminé). */
+    public function toggleTermine(string $userId): bool
+    {
+        if ($this->isTermineParUser($userId)) {
+            $this->demarquerTermine($userId);
+            return false;
+        }
+        $this->marquerTermine($userId);
         return true;
     }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { BookOpen, Clock, Globe, FileText, Video, Download, Search, Filter, Loader2, Eye, ChevronLeft, ChevronRight, Heart, Stethoscope, Users, Target, BookCheck, Star, ArrowUpDown, MessageSquare, UserPlus, UserMinus, UserCheck, Lock, MessageCircle, NotebookPen, Info } from "lucide-react";
+import { BookOpen, Clock, Globe, FileText, Video, Download, Search, Filter, Loader2, Eye, ChevronLeft, ChevronRight, Heart, Stethoscope, Users, Target, BookCheck, Star, ArrowUpDown, MessageSquare, UserPlus, UserMinus, UserCheck, Lock, MessageCircle, NotebookPen, Info, CheckCircle2 } from "lucide-react";
 import DetailsCoursModal from "../shared/DetailsCoursModal";
 import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
@@ -49,6 +49,7 @@ export default function CoursEtudiant() {
   const [favoriLoading, setFavoriLoading] = useState({});
   const [noteLoading, setNoteLoading] = useState({});
   const [inscriptionLoading, setInscriptionLoading] = useState({});
+  const [termineLoading, setTermineLoading] = useState({});
   const [successMessage, setSuccessMessage] = useState(null);
   const [avisCoursId, setAvisCoursId] = useState(null);
   const [chatCoursId, setChatCoursId] = useState(null);
@@ -273,6 +274,7 @@ export default function CoursEtudiant() {
             ? {
                 ...c,
                 estInscrit: Boolean(data.estInscrit),
+                estTermine: Boolean(data.estTermine),
                 peutAcceder: Boolean(data.peutAcceder),
                 nombreInscrits: data.nombreInscrits ?? c.nombreInscrits,
               }
@@ -285,6 +287,44 @@ export default function CoursEtudiant() {
       alert(err.message || "Erreur lors de la mise à jour de l'inscription.");
     } finally {
       setInscriptionLoading((prev) => ({ ...prev, [coursId]: false }));
+    }
+  };
+
+  const handleTermine = async (coursId) => {
+    if (termineLoading[coursId]) return;
+
+    setTermineLoading((prev) => ({ ...prev, [coursId]: true }));
+
+    try {
+      const res = await fetch(`/api/cours/${coursId}/terminer`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Impossible de mettre à jour l'état du cours.");
+      }
+
+      setCours((prev) =>
+        prev.map((c) =>
+          c.id === coursId
+            ? {
+                ...c,
+                estTermine: Boolean(data.estTermine),
+                nombreTermines: data.nombreTermines ?? c.nombreTermines,
+              }
+            : c
+        )
+      );
+      setSuccessMessage(data.message);
+    } catch (err) {
+      console.error(err);
+      alert(err.message || "Erreur lors de la mise à jour du cours.");
+    } finally {
+      setTermineLoading((prev) => ({ ...prev, [coursId]: false }));
     }
   };
 
@@ -650,6 +690,7 @@ export default function CoursEtudiant() {
                 const isTogglingFav = Boolean(favoriLoading[c.id]);
                 const isRating = Boolean(noteLoading[c.id]);
                 const isInscriptionLoading = Boolean(inscriptionLoading[c.id]);
+                const isTermineLoading = Boolean(termineLoading[c.id]);
                 const peutAcceder = Boolean(c.peutAcceder);
                 const peutNoter = Boolean(c.estInscrit) && !c.estProprietaire;
 
@@ -669,6 +710,12 @@ export default function CoursEtudiant() {
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {c.estInscrit && c.estTermine && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
+                            <CheckCircle2 size={11} />
+                            Terminé
+                          </span>
+                        )}
                         {c.estInscrit && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#2A6B59] px-2.5 py-1 text-[11px] font-medium text-white">
                             <UserCheck size={11} />
@@ -910,6 +957,32 @@ export default function CoursEtudiant() {
                                   title="Note enregistrée"
                                 />
                               )}
+                            </button>
+                          )}
+
+                          {/* Bouton Marquer comme terminé / Terminé */}
+                          {c.estInscrit && !c.estProprietaire && (
+                            <button
+                              type="button"
+                              onClick={() => handleTermine(c.id)}
+                              disabled={isTermineLoading}
+                              title={
+                                c.estTermine
+                                  ? "Cliquez pour remettre ce cours en cours"
+                                  : "Marquer ce cours comme terminé"
+                              }
+                              className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                                c.estTermine
+                                  ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+                                  : "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"
+                              }`}
+                            >
+                              {isTermineLoading ? (
+                                <Loader2 size={16} className="animate-spin" />
+                              ) : (
+                                <CheckCircle2 size={16} />
+                              )}
+                              {c.estTermine ? "Cours terminé" : "Marquer comme terminé"}
                             </button>
                           )}
 
