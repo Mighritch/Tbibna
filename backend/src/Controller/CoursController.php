@@ -21,17 +21,8 @@ class CoursController extends AbstractController
     private const MAX_FILE_SIZE = 200 * 1024 * 1024;
     private const MAX_NOTE_PERSONNELLE_LENGTH = 10000;
 
-    public const SPECIALITES_DISPONIBLES = [
-        'Premiers secours', 'Simulation médicale', 'Anatomie', 'Cardiologie', 'Chirurgie',
-        'Pédiatrie', 'Dermatologie', 'Neurologie', 'Médecine générale', 'Santé publique',
-        'Hygiène hospitalière', 'Nutrition', 'Secourisme', 'Radiologie', 'Pharmacie',
-        'Santé mentale', 'Gynécologie', 'Ophtalmologie', "Médecine d'urgence", 'Biologie médicale',
-    ];
-
-    public const PUBLICS_CIBLES_DISPONIBLES = [
-        'Étudiants en médecine', 'Médecins généralistes', 'Médecins spécialistes',
-        'Infirmiers & Personnel paramédical', 'Patients & Grand public',
-    ];
+    public const SPECIALITES_DISPONIBLES = ['Premiers secours', 'Simulation médicale', 'Anatomie', 'Cardiologie', 'Chirurgie', 'Pédiatrie', 'Dermatologie', 'Neurologie', 'Médecine générale', 'Santé publique', 'Hygiène hospitalière', 'Nutrition', 'Secourisme', 'Radiologie', 'Pharmacie', 'Santé mentale', 'Gynécologie', 'Ophtalmologie', "Médecine d'urgence", 'Biologie médicale'];
+    public const PUBLICS_CIBLES_DISPONIBLES = ['Étudiants en médecine', 'Médecins généralistes', 'Médecins spécialistes', 'Infirmiers & Personnel paramédical', 'Patients & Grand public'];
 
     private const ALLOWED_MIME_TYPES = [
         'application/pdf' => 'pdf',
@@ -61,8 +52,7 @@ class CoursController extends AbstractController
 
             $titre = trim($data['titre'] ?? '');
             $langue = trim($data['langueCours'] ?? '');
-            if ($titre === '') return $this->json(['error' => 'Le titre du cours est requis pour générer une description.'], 400);
-            if ($langue === '') return $this->json(['error' => 'La langue du cours est requise pour générer une description.'], 400);
+            if ($titre === '' || $langue === '') return $this->json(['error' => 'Le titre et la langue du cours sont requis pour générer une description.'], 400);
 
             $apiKey = $_ENV['OPENROUTER_API_KEY'] ?? null;
             if (!$apiKey) return $this->json(['error' => 'Clé API OpenRouter non configurée sur le serveur.'], 500);
@@ -70,25 +60,15 @@ class CoursController extends AbstractController
             $publicCible = implode(', ', $this->parseArrayField($data['publicsCibles'] ?? ($data['publicCible'] ?? [])));
             $specialites = $data['specialites'] ?? [];
 
-            $prompt = "Tu es un expert médical et pédagogue expérimenté.\n\n"
-                . "Génère une description concise, professionnelle et engageante (2 à 4 phrases maximum) pour un cours médical.\n\n"
-                . "Titre du cours : « {$titre} »\nLangue OBLIGATOIRE de la description : {$langue}\n"
+            $prompt = "Tu es un expert médical et pédagogue expérimenté.\n\nGénère une description concise, professionnelle et engageante (2 à 4 phrases maximum) pour un cours médical.\n\nTitre du cours : « {$titre} »\nLangue OBLIGATOIRE de la description : {$langue}\n"
                 . (!empty($data['niveauCours']) ? "Niveau : {$data['niveauCours']}\n" : '')
                 . (!empty($data['duree']) ? "Durée approximative : {$data['duree']} minutes\n" : '')
                 . ($publicCible !== '' ? "Publics cibles : {$publicCible}\n" : '')
                 . (!empty($specialites) && is_array($specialites) ? "Spécialités : " . implode(', ', $specialites) . "\n" : '')
-                . "\nRègles strictes :\n- La description DOIT être entièrement rédigée en {$langue}.\n"
-                . "- Elle doit être claire, informative et adaptée au public cible.\n"
-                . "- Aucun markdown, aucun titre, aucune introduction, aucune conclusion.\n"
-                . "- Réponds uniquement avec le texte de la description.";
+                . "\nRègles strictes :\n- La description DOIT être entièrement rédigée en {$langue}.\n- Elle doit être claire, informative et adaptée au public cible.\n- Aucun markdown, aucun titre, aucune introduction, aucune conclusion.\n- Réponds uniquement avec le texte de la description.";
 
             $response = $this->httpClient->request('POST', 'https://openrouter.ai/api/v1/chat/completions', [
-                'headers' => [
-                    'Authorization' => 'Bearer ' . $apiKey,
-                    'Content-Type' => 'application/json',
-                    'HTTP-Referer' => 'http://localhost:5173',
-                    'X-Title' => 'Tbibna - Génération description cours',
-                ],
+                'headers' => ['Authorization' => 'Bearer ' . $apiKey, 'Content-Type' => 'application/json', 'HTTP-Referer' => 'http://localhost:5173', 'X-Title' => 'Tbibna - Génération description cours'],
                 'json' => [
                     'model' => 'openrouter/free',
                     'messages' => [
@@ -171,30 +151,20 @@ class CoursController extends AbstractController
 
             $contenu = trim((string) ($data['contenu'] ?? ''));
             if (mb_strlen($contenu) > self::MAX_NOTE_PERSONNELLE_LENGTH) {
-                return $this->json([
-                    'error' => sprintf('La note personnelle ne doit pas dépasser %d caractères.', self::MAX_NOTE_PERSONNELLE_LENGTH),
-                ], 400);
+                return $this->json(['error' => sprintf('La note personnelle ne doit pas dépasser %d caractères.', self::MAX_NOTE_PERSONNELLE_LENGTH)], 400);
             }
 
             if ($contenu === '') {
                 $cours->supprimerNotePersonnelleParUser($user->getId());
                 $this->dm->flush();
 
-                return $this->json([
-                    'message' => 'Note personnelle supprimée.',
-                    'notePersonnelle' => null,
-                    'aNotePersonnelle' => false,
-                ]);
+                return $this->json(['message' => 'Note personnelle supprimée.', 'notePersonnelle' => null, 'aNotePersonnelle' => false]);
             }
 
             $saved = $cours->sauvegarderNotePersonnelle($user->getId(), $contenu);
             $this->dm->flush();
 
-            return $this->json([
-                'message' => 'Note personnelle enregistrée.',
-                'notePersonnelle' => $saved,
-                'aNotePersonnelle' => true,
-            ]);
+            return $this->json(['message' => 'Note personnelle enregistrée.', 'notePersonnelle' => $saved, 'aNotePersonnelle' => true]);
         });
     }
 
@@ -217,11 +187,7 @@ class CoursController extends AbstractController
             $cours->supprimerNotePersonnelleParUser($user->getId());
             $this->dm->flush();
 
-            return $this->json([
-                'message' => 'Note personnelle supprimée.',
-                'notePersonnelle' => null,
-                'aNotePersonnelle' => false,
-            ]);
+            return $this->json(['message' => 'Note personnelle supprimée.', 'notePersonnelle' => null, 'aNotePersonnelle' => false]);
         });
     }
 
@@ -247,10 +213,7 @@ class CoursController extends AbstractController
                 }
             }
 
-            return $this->json([
-                'coursId' => $cours->getId(), 'titre' => $cours->getTitre(),
-                'total' => count($inscrits), 'inscrits' => $inscrits,
-            ]);
+            return $this->json(['coursId' => $cours->getId(), 'titre' => $cours->getTitre(), 'total' => count($inscrits), 'inscrits' => $inscrits]);
         });
     }
 
@@ -276,9 +239,7 @@ class CoursController extends AbstractController
             $this->dm->flush();
 
             return $this->json([
-                'message' => $nouvelle
-                    ? 'Inscription réussie. Vous pouvez maintenant consulter et télécharger le cours.'
-                    : 'Vous êtes déjà inscrit à ce cours.',
+                'message' => $nouvelle ? 'Inscription réussie. Vous pouvez maintenant consulter et télécharger le cours.' : 'Vous êtes déjà inscrit à ce cours.',
                 'estInscrit' => true,
                 'peutAcceder' => true,
                 'nombreInscrits' => $cours->getNombreInscrits(),
