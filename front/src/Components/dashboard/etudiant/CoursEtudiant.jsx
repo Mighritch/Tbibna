@@ -42,6 +42,7 @@ export default function CoursEtudiant() {
   const [langue, setLangue] = useState("");
   const [niveau, setNiveau] = useState("");
   const [specialiteFilter, setSpecialiteFilter] = useState("");
+  const [statutTermine, setStatutTermine] = useState(""); // "" | "termine" | "non_termine"
   const [tri, setTri] = useState("defaut");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [onlyInscrits, setOnlyInscrits] = useState(false);
@@ -128,6 +129,11 @@ export default function CoursEtudiant() {
         (Array.isArray(c.specialites) &&
           c.specialites.includes(specialiteFilter));
 
+      const matchStatutTermine =
+        !statutTermine ||
+        (statutTermine === "termine" && Boolean(c.estTermine)) ||
+        (statutTermine === "non_termine" && !c.estTermine);
+
       const matchFavori = !onlyFavoris || Boolean(c.isFavori);
       const matchInscrit = !onlyInscrits || Boolean(c.estInscrit);
 
@@ -136,6 +142,7 @@ export default function CoursEtudiant() {
         matchLangue &&
         matchNiveau &&
         matchSpecialite &&
+        matchStatutTermine &&
         matchFavori &&
         matchInscrit
       );
@@ -161,6 +168,10 @@ export default function CoursEtudiant() {
         }
         return (a.titre || "").localeCompare(b.titre || "", "fr");
       });
+    } else if (tri === "termine_desc") {
+      sorted.sort((a, b) => Number(Boolean(b.estTermine)) - Number(Boolean(a.estTermine)));
+    } else if (tri === "termine_asc") {
+      sorted.sort((a, b) => Number(Boolean(a.estTermine)) - Number(Boolean(b.estTermine)));
     } else if (tri === "note_desc") {
       sorted.sort((a, b) => (b.moyenneNotes || 0) - (a.moyenneNotes || 0));
     } else if (tri === "duree_asc") {
@@ -168,7 +179,7 @@ export default function CoursEtudiant() {
     }
 
     return sorted;
-  }, [cours, search, langue, niveau, specialiteFilter, tri, onlyFavoris, onlyInscrits]);
+  }, [cours, search, langue, niveau, specialiteFilter, statutTermine, tri, onlyFavoris, onlyInscrits]);
 
   const totalPages = Math.ceil(coursFiltres.length / ITEMS_PER_PAGE);
   const safePage =
@@ -184,6 +195,7 @@ export default function CoursEtudiant() {
     setLangue("");
     setNiveau("");
     setSpecialiteFilter("");
+    setStatutTermine("");
     setTri("defaut");
     setOnlyFavoris(false);
     setOnlyInscrits(false);
@@ -412,6 +424,7 @@ export default function CoursEtudiant() {
       langue ||
       niveau ||
       specialiteFilter ||
+      statutTermine ||
       tri !== "defaut" ||
       onlyFavoris ||
       onlyInscrits
@@ -489,7 +502,7 @@ export default function CoursEtudiant() {
         )}
 
         <div className="mb-8 rounded-2xl border border-[#E6E1D5] bg-white p-5 shadow-sm">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
                 Rechercher
@@ -595,6 +608,30 @@ export default function CoursEtudiant() {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
+                Progression
+              </label>
+              <div className="relative">
+                <CheckCircle2
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]"
+                />
+                <select
+                  value={statutTermine}
+                  onChange={(e) => {
+                    setStatutTermine(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
+                >
+                  <option value="">Tous les statuts</option>
+                  <option value="termine">Terminés uniquement</option>
+                  <option value="non_termine">Non terminés uniquement</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#737873]">
                 Trier par
               </label>
               <div className="relative">
@@ -611,6 +648,8 @@ export default function CoursEtudiant() {
                   className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2.5 pl-10 pr-8 text-sm text-[#0F3D3E] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/20"
                 >
                   <option value="defaut">Plus récents</option>
+                  <option value="termine_desc">Terminés en premier</option>
+                  <option value="termine_asc">Non terminés en premier</option>
                   <option value="specialite_asc">Spécialité (A → Z)</option>
                   <option value="specialite_desc">Spécialité (Z → A)</option>
                   <option value="note_desc">Mieux notés</option>
@@ -926,7 +965,6 @@ export default function CoursEtudiant() {
                               Voir
                             </button>
 
-                            {/* Bouton Télécharger */}
                             <a
                               href={`/api/cours/${c.id}/telecharger`}
                               className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
@@ -936,7 +974,6 @@ export default function CoursEtudiant() {
                             </a>
                           </div>
 
-                          {/* Bouton Notes personnelles de l'étudiant */}
                           {c.estInscrit && (
                             <button
                               type="button"
@@ -960,7 +997,6 @@ export default function CoursEtudiant() {
                             </button>
                           )}
 
-                          {/* Bouton Marquer comme terminé / Terminé */}
                           {c.estInscrit && !c.estProprietaire && (
                             <button
                               type="button"

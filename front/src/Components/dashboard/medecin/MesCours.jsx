@@ -378,7 +378,14 @@ export default function MesCours() {
   const [coursAModifier, setCoursAModifier] = useState(null);
   const [coursASupprimer, setCoursASupprimer] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
-  const [filtres, setFiltres] = useState({ search: "", specialite: "", langue: "", niveau: "", tri: "defaut" });
+  const [filtres, setFiltres] = useState({
+    search: "",
+    specialite: "",
+    langue: "",
+    niveau: "",
+    statutTermine: "", // "" | "termine" | "non_termine"
+    tri: "defaut",
+  });
   const [pageActuelle, setPageActuelle] = useState(1);
 
   useEffect(() => {
@@ -464,13 +471,19 @@ export default function MesCours() {
   const countFavoris = useMemo(() => cours.filter((c) => !c.estProprietaire && c.isFavori).length, [cours]);
 
   const coursFiltres = useMemo(() => {
-    const { search, specialite, langue, niveau, tri } = filtres;
+    const { search, specialite, langue, niveau, statutTermine, tri } = filtres;
     const term = search.trim().toLowerCase();
 
     const filtered = cours.filter((c) => {
       if (vue !== "mes" && c.estProprietaire) return false;
       if (vue === "favoris" && (!c.isFavori || c.estProprietaire)) return false;
       if (vue === "inscrits" && (!c.estInscrit || c.estProprietaire)) return false;
+
+      if (vue !== "mes") {
+        if (statutTermine === "termine" && !c.estTermine) return false;
+        if (statutTermine === "non_termine" && c.estTermine) return false;
+      }
+
       const matchSearch =
         !term ||
         [c.titre, c.description, ...(Array.isArray(c.specialites) ? c.specialites : [])].some((v) => v?.toLowerCase().includes(term));
@@ -490,6 +503,12 @@ export default function MesCours() {
         return cmp !== 0 ? (tri === "specialite_asc" ? cmp : -cmp) : (a.titre || "").localeCompare(b.titre || "", "fr");
       });
     }
+    if (tri === "termine_desc") {
+      return [...filtered].sort((a, b) => Number(Boolean(b.estTermine)) - Number(Boolean(a.estTermine)));
+    }
+    if (tri === "termine_asc") {
+      return [...filtered].sort((a, b) => Number(Boolean(a.estTermine)) - Number(Boolean(b.estTermine)));
+    }
     return tri === "duree_asc" ? [...filtered].sort((a, b) => (a.duree || 0) - (b.duree || 0)) : filtered;
   }, [cours, vue, filtres]);
 
@@ -505,17 +524,31 @@ export default function MesCours() {
     if ((vue === "mes") !== (nouvelleVue === "mes")) {
       setLoading(true);
       setError(null);
+      if (nouvelleVue === "mes") {
+        setFiltres((prev) => ({
+          ...prev,
+          statutTermine: "",
+          tri: prev.tri === "termine_desc" || prev.tri === "termine_asc" ? "defaut" : prev.tri,
+        }));
+      }
     }
     setVue(nouvelleVue);
     setPageActuelle(1);
   };
 
   const resetFiltres = () => {
-    setFiltres({ search: "", specialite: "", langue: "", niveau: "", tri: "defaut" });
+    setFiltres({ search: "", specialite: "", langue: "", niveau: "", statutTermine: "", tri: "defaut" });
     setPageActuelle(1);
   };
 
-  const hasActiveFilters = Boolean(filtres.search || filtres.specialite || filtres.langue || filtres.niveau || filtres.tri !== "defaut");
+  const hasActiveFilters = Boolean(
+    filtres.search ||
+      filtres.specialite ||
+      filtres.langue ||
+      filtres.niveau ||
+      filtres.statutTermine ||
+      filtres.tri !== "defaut"
+  );
 
   const VUES_CONFIG = {
     mes: {
@@ -555,10 +588,30 @@ export default function MesCours() {
     { key: "specialite", label: "Spécialité", Icon: Stethoscope, placeholder: "Toutes les spécialités", options: SPECIALITES_COURS.map((v) => ({ value: v, label: v })) },
     { key: "langue", label: "Langue", Icon: Globe, placeholder: "Toutes les langues", options: LANGUES.map((v) => ({ value: v, label: v })) },
     { key: "niveau", label: "Niveau", Icon: BookOpen, placeholder: "Tous les niveaux", options: NIVEAUX.map((v) => ({ value: v, label: v })) },
+    ...(vue !== "mes"
+      ? [
+          {
+            key: "statutTermine",
+            label: "Progression",
+            Icon: CheckCircle2,
+            placeholder: "Tous les statuts",
+            options: [
+              { value: "termine", label: "Terminés uniquement" },
+              { value: "non_termine", label: "Non terminés uniquement" },
+            ],
+          },
+        ]
+      : []),
     {
       key: "tri", label: "Trier par", Icon: ArrowUpDown,
       options: [
         { value: "defaut", label: "Plus récents" },
+        ...(vue !== "mes"
+          ? [
+              { value: "termine_desc", label: "Terminés en premier" },
+              { value: "termine_asc", label: "Non terminés en premier" },
+            ]
+          : []),
         { value: "specialite_asc", label: "Spécialité (A → Z)" },
         { value: "specialite_desc", label: "Spécialité (Z → A)" },
         { value: "duree_asc", label: "Durée (croissante)" },
@@ -612,7 +665,7 @@ export default function MesCours() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0F3D3E]/10 text-[#0F3D3E]"><Filter size={16} /></div>
                 <div>
                   <p className="text-sm font-semibold text-[#0F3D3E]">Recherche, Filtres & Tri</p>
-                  <p className="text-xs text-[#5C5A54]">Filtrez et triez les cours selon les spécialités</p>
+                  <p className="text-xs text-[#5C5A54]">Filtrez et triez les cours selon les spécialités et votre progression</p>
                 </div>
               </div>
               {hasActiveFilters && (
@@ -645,7 +698,7 @@ export default function MesCours() {
               </div>
 
               <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className={`grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2 ${vue !== "mes" ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
                   {FILTER_SELECTS.map(({ key, label, Icon, placeholder, options }) => (
                     <div key={key}>
                       <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#5C5A54]">
@@ -662,7 +715,7 @@ export default function MesCours() {
                     </div>
                   ))}
                 </div>
-                <span className={`inline-flex items-center gap-1.5 self-end rounded-full px-3.5 py-1.5 text-xs font-semibold ${hasActiveFilters ? "bg-[#0F3D3E] text-[#F4C95D]" : "bg-[#0F3D3E]/10 text-[#0F3D3E]"}`}>
+                <span className={`inline-flex shrink-0 items-center gap-1.5 self-end rounded-full px-3.5 py-1.5 text-xs font-semibold ${hasActiveFilters ? "bg-[#0F3D3E] text-[#F4C95D]" : "bg-[#0F3D3E]/10 text-[#0F3D3E]"}`}>
                   {coursFiltres.length} cours{hasActiveFilters ? " trouvé(s)" : ""}
                 </span>
               </div>
