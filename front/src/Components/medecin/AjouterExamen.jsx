@@ -40,8 +40,7 @@ export default function AjouterExamen() {
           duree: Number(form.duree),
           pointsTotaux: Number(form.pointsTotaux),
           pointsDePassage: Number(form.pointsDePassage),
-          // IMPORTANT : on n'envoie JAMAIS de statut
-          // Le backend force toujours "brouillon"
+          
         }),
       });
 
@@ -143,11 +142,11 @@ export default function AjouterExamen() {
 
           <div>
             <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
-              Points de passage
+              Note Minimale
             </label>
             <input
               type="number"
-              name="pointsDePassage"
+              name="Note Minimale"
               min={0}
               value={form.pointsDePassage}
               onChange={handleChange}
