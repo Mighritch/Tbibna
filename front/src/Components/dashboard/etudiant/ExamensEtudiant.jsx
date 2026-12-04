@@ -45,6 +45,8 @@ const SPECIALITES_EXAMEN = [
 
 const NIVEAUX_EXAMEN = ["Débutant", "Intermédiaire", "Avancé", "Expert"];
 
+const TYPES_EXAMEN = ["QCM", "Vrai/Faux", "Questions ouvertes", "Mixte"];
+
 const ITEMS_PER_PAGE = 4;
 
 export default function ExamensEtudiant() {
@@ -54,6 +56,7 @@ export default function ExamensEtudiant() {
   const [search, setSearch] = useState("");
   const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [niveauFilter, setNiveauFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [inscrivantId, setInscrivantId] = useState(null);
   const [favoriLoading, setFavoriLoading] = useState({});
@@ -192,9 +195,24 @@ export default function ExamensEtudiant() {
       const matchSpecialite =
         !specialiteFilter || ex.specialite === specialiteFilter;
       const matchNiveau = !niveauFilter || ex.niveau === niveauFilter;
-      return matchSearch && matchFavori && matchSpecialite && matchNiveau;
+      const matchType = !typeFilter || ex.typeExamen === typeFilter;
+      return (
+        matchSearch && matchFavori && matchSpecialite && matchNiveau && matchType
+      );
     });
-  }, [examens, search, onlyFavoris, specialiteFilter, niveauFilter]);
+  }, [examens, search, onlyFavoris, specialiteFilter, niveauFilter, typeFilter]);
+
+  const hasActiveFilters = Boolean(
+    search || specialiteFilter || niveauFilter || typeFilter || typeFilter
+  );
+
+  const resetFilters = () => {
+    setSearch("");
+    setSpecialiteFilter("");
+    setNiveauFilter("");
+    setTypeFilter("");
+    setCurrentPage(1);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -255,7 +273,7 @@ export default function ExamensEtudiant() {
         </div>
 
         {/* Barre de recherche et filtres */}
-        <div className="mb-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="relative">
             <Search
               size={18}
@@ -304,7 +322,38 @@ export default function ExamensEtudiant() {
               </option>
             ))}
           </select>
+
+          <select
+            value={typeFilter}
+            onChange={(e) => {
+              setTypeFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+          >
+            <option value="">Tous les types</option>
+            {TYPES_EXAMEN.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
         </div>
+
+        {hasActiveFilters && !loading && !error && filtered.length > 0 && (
+          <div className="-mt-4 mb-6 flex items-center justify-between gap-3 text-sm text-[#737873]">
+            <span>
+              {filtered.length} résultat{filtered.length > 1 ? "s" : ""}
+            </span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="font-medium text-[#2A6B59] hover:underline"
+            >
+              Réinitialiser les filtres
+            </button>
+          </div>
+        )}
 
         {/* Contenu */}
         {loading ? (
@@ -325,26 +374,23 @@ export default function ExamensEtudiant() {
             <p className="mt-4 text-lg font-medium text-[#0F3D3E]">
               {onlyFavoris
                 ? "Aucun examen favori trouvé"
-                : search || specialiteFilter || niveauFilter
+                : search || specialiteFilter || niveauFilter || typeFilter
                 ? "Aucun examen ne correspond à vos critères"
                 : "Aucun examen disponible pour le moment"}
             </p>
             <p className="mt-1 text-sm text-[#737873]">
               {onlyFavoris
                 ? "Cliquez sur le cœur d'un examen pour l'ajouter à vos favoris."
-                : search || specialiteFilter || niveauFilter
+                : search || specialiteFilter || niveauFilter || typeFilter
                 ? "Essayez avec d'autres filtres."
                 : "Les examens publiés par l’admin apparaîtront ici."}
             </p>
-            {(search || onlyFavoris || specialiteFilter || niveauFilter) && (
+            {(search || onlyFavoris || specialiteFilter || niveauFilter || typeFilter) && (
               <button
                 type="button"
                 onClick={() => {
-                  setSearch("");
-                  setSpecialiteFilter("");
-                  setNiveauFilter("");
+                  resetFilters();
                   setOnlyFavoris(false);
-                  setCurrentPage(1);
                 }}
                 className="mt-4 rounded-xl bg-[#2A6B59] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1e4f42]"
               >

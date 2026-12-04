@@ -22,7 +22,11 @@ import {
   Save,
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
-import { SPECIALITES_EXAMEN } from "../../../constants/examenConstants";
+import {
+  SPECIALITES_EXAMEN,
+  NIVEAUX_EXAMEN,
+  TYPES_EXAMEN,
+} from "../../../constants/examenConstants";
 
 const ITEMS_PER_PAGE = 4;
 
@@ -31,6 +35,8 @@ export default function MesExamens() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [specialiteFilter, setSpecialiteFilter] = useState("");
+  const [niveauFilter, setNiveauFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
   const [filtreAuteur, setFiltreAuteur] = useState("moi"); // "moi" | "confreres" | "favoris"
   const [togglingId, setTogglingId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -41,8 +47,8 @@ export default function MesExamens() {
   const [formError, setFormError] = useState("");
   const [referentiels, setReferentiels] = useState({
     specialites: SPECIALITES_EXAMEN,
-    niveaux: [],
-    typesExamen: [],
+    niveaux: NIVEAUX_EXAMEN,
+    typesExamen: TYPES_EXAMEN,
   });
   const { token } = useAuth();
 
@@ -53,9 +59,9 @@ export default function MesExamens() {
         if (res.ok) {
           const data = await res.json();
           setReferentiels({
-            specialites: data.specialites ?? SPECIALITES_EXAMEN,
-            niveaux: data.niveaux ?? [],
-            typesExamen: data.typesExamen ?? [],
+            specialites: data.specialites?.length ? data.specialites : SPECIALITES_EXAMEN,
+            niveaux: data.niveaux?.length ? data.niveaux : NIVEAUX_EXAMEN,
+            typesExamen: data.typesExamen?.length ? data.typesExamen : TYPES_EXAMEN,
           });
         }
       } catch (err) {
@@ -253,11 +259,31 @@ export default function MesExamens() {
         return false;
       }
 
+      if (niveauFilter && ex.niveau !== niveauFilter) {
+        return false;
+      }
+
+      if (typeFilter && ex.typeExamen !== typeFilter) {
+        return false;
+      }
+
       if (filtreAuteur === "moi") return ex.estProprietaire;
       if (filtreAuteur === "favoris") return !ex.estProprietaire && ex.isFavori;
       return !ex.estProprietaire;
     });
-  }, [examens, search, specialiteFilter, filtreAuteur]);
+  }, [examens, search, specialiteFilter, niveauFilter, typeFilter, filtreAuteur]);
+
+  const hasActiveFilters = Boolean(
+    search || specialiteFilter || niveauFilter || typeFilter
+  );
+
+  const resetFilters = () => {
+    setSearch("");
+    setSpecialiteFilter("");
+    setNiveauFilter("");
+    setTypeFilter("");
+    setCurrentPage(1);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -318,7 +344,7 @@ export default function MesExamens() {
         </Link>
       </div>
 
-      {/* Onglets de filtre + Barre de recherche + Filtre spécialité */}
+      {/* Onglets + recherche + filtres (spécialité, niveau, type) */}
       <div className="mb-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="inline-flex flex-wrap rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-1 w-fit">
           <button
@@ -373,7 +399,7 @@ export default function MesExamens() {
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 w-full lg:w-auto">
           <select
             value={specialiteFilter}
             onChange={(e) => {
@@ -383,9 +409,41 @@ export default function MesExamens() {
             className="rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
           >
             <option value="">Toutes les spécialités</option>
-            {SPECIALITES_EXAMEN.map((spec) => (
+            {referentiels.specialites.map((spec) => (
               <option key={spec} value={spec}>
                 {spec}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={niveauFilter}
+            onChange={(e) => {
+              setNiveauFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+          >
+            <option value="">Tous les niveaux</option>
+            {referentiels.niveaux.map((niv) => (
+              <option key={niv} value={niv}>
+                {niv}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={typeFilter}
+            onChange={(e) => {
+              setTypeFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+          >
+            <option value="">Tous les types</option>
+            {referentiels.typesExamen.map((type) => (
+              <option key={type} value={type}>
+                {type}
               </option>
             ))}
           </select>
@@ -406,6 +464,17 @@ export default function MesExamens() {
               className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0F3D3E] placeholder:text-[#A0A0A0] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
             />
           </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm font-medium text-[#0F3D3E] hover:bg-[#FAF8F5] transition"
+            >
+              <X size={16} />
+              Réinitialiser
+            </button>
+          )}
         </div>
       </div>
 
@@ -413,7 +482,7 @@ export default function MesExamens() {
         <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white p-12 text-center">
           <FileText size={40} className="mx-auto text-[#D4AF37] mb-4" />
           <p className="text-[#0F3D3E] font-medium">
-            {search || specialiteFilter
+            {hasActiveFilters
               ? "Aucun examen ne correspond à vos critères"
               : filtreAuteur === "favoris"
               ? "Aucun examen en favori"
@@ -422,15 +491,15 @@ export default function MesExamens() {
               : "Aucun examen pour le moment"}
           </p>
           <p className="text-sm text-[#737873] mt-1">
-            {search || specialiteFilter
-              ? "Essayez de modifier votre recherche ou votre filtre de spécialité."
+            {hasActiveFilters
+              ? "Essayez de modifier votre recherche ou vos filtres (spécialité, niveau, type)."
               : filtreAuteur === "favoris"
               ? "Cliquez sur le cœur d'un examen d'un confrère pour l'ajouter ici."
               : filtreAuteur === "confreres"
               ? "Les examens validés par l'administrateur apparaîtront ici."
               : "Commencez par créer votre premier examen."}
           </p>
-          {!search && !specialiteFilter && filtreAuteur === "moi" && (
+          {!hasActiveFilters && filtreAuteur === "moi" && (
             <Link
               to="/dashboard/medecin/examens/ajouter"
               className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm hover:bg-[#FAF8F5] hover:border-[#0F3D3E]/40 transition"
