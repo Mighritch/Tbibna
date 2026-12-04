@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Plus,
   Clock,
@@ -21,6 +21,9 @@ import {
   X,
   Save,
   CheckCheck,
+  UserPlus,
+  Loader2,
+  PlayCircle,
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import {
@@ -32,6 +35,7 @@ import {
 const ITEMS_PER_PAGE = 4;
 
 export default function MesExamens() {
+  const navigate = useNavigate();
   const [examens, setExamens] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -41,6 +45,7 @@ export default function MesExamens() {
   const [filtreAuteur, setFiltreAuteur] = useState("moi"); // "moi" | "confreres" | "favoris"
   const [togglingId, setTogglingId] = useState(null);
   const [termineId, setTermineId] = useState(null);
+  const [inscrivantId, setInscrivantId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [deletingId, setDeletingId] = useState(null);
   const [editingExamen, setEditingExamen] = useState(null);
@@ -135,6 +140,32 @@ export default function MesExamens() {
       );
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleInscrire = async (examenId) => {
+    if (inscrivantId) return;
+    setInscrivantId(examenId);
+    try {
+      const res = await fetch(`/api/examens/${examenId}/inscrire`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setExamens((prev) =>
+          prev.map((ex) =>
+            ex.id === examenId ? { ...ex, inscrit: true } : ex
+          )
+        );
+      } else {
+        window.alert(data.error || "Impossible de s'inscrire à cet examen.");
+      }
+    } catch (err) {
+      console.error(err);
+      window.alert("Erreur réseau lors de l'inscription.");
+    } finally {
+      setInscrivantId(null);
     }
   };
 
@@ -381,13 +412,14 @@ export default function MesExamens() {
           </p>
         </div>
 
-        <Link
-          to="/dashboard/medecin/examens/ajouter"
-          className="inline-flex items-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-white px-5 py-3 text-sm font-semibold text-[#0F3D3E] shadow-sm hover:bg-[#FAF8F5] hover:border-[#0F3D3E]/40 transition"
+        <button
+          type="button"
+          onClick={() => navigate("/dashboard/medecin/examens/ajouter")}
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/25 transition hover:scale-[1.01] hover:from-emerald-500 hover:to-teal-500"
         >
           <Plus size={18} />
           Ajouter un examen
-        </Link>
+        </button>
       </div>
 
       {/* Onglets + recherche + filtres (spécialité, niveau, type) */}
@@ -515,7 +547,7 @@ export default function MesExamens() {
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm font-medium text-[#0F3D3E] hover:bg-[#FAF8F5] transition"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-3.5 py-2.5 text-sm font-medium text-[#0F3D3E] hover:bg-[#F0ECE1] transition"
             >
               <X size={16} />
               Réinitialiser
@@ -546,13 +578,14 @@ export default function MesExamens() {
               : "Commencez par créer votre premier examen."}
           </p>
           {!hasActiveFilters && filtreAuteur === "moi" && (
-            <Link
-              to="/dashboard/medecin/examens/ajouter"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm hover:bg-[#FAF8F5] hover:border-[#0F3D3E]/40 transition"
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard/medecin/examens/ajouter")}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:from-emerald-500 hover:to-teal-500 transition"
             >
               <Plus size={16} />
               Créer un examen
-            </Link>
+            </button>
           )}
         </div>
       ) : (
@@ -679,7 +712,7 @@ export default function MesExamens() {
                         type="button"
                         onClick={() => openEdit(examen)}
                         disabled={deletingId === examen.id}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F3D3E]/20 bg-white px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5] disabled:opacity-60 transition"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60 transition"
                       >
                         <Pencil size={14} />
                         Modifier
@@ -697,21 +730,57 @@ export default function MesExamens() {
                   )}
 
                   {!examen.estProprietaire && examen.statut === "publié" && (
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTermine(examen.id)}
-                      disabled={termineId === examen.id}
-                      className={`mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-60 ${
-                        examen.isTermine
-                          ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
-                          : "border-[#0F3D3E]/20 bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
-                      }`}
-                    >
-                      <CheckCheck size={14} />
-                      {examen.isTermine
-                        ? "Terminé (annuler)"
-                        : "Marquer comme terminé"}
-                    </button>
+                    <div className="mt-3 space-y-2">
+                      {examen.inscrit ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/dashboard/medecin/examens/${examen.id}/passer`)
+                            }
+                            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:scale-[1.01] hover:from-emerald-500 hover:to-teal-500 hover:shadow-md"
+                          >
+                            <PlayCircle size={15} />
+                            Commencer l'examen
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTermine(examen.id)}
+                            disabled={termineId === examen.id}
+                            className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                              examen.isTermine
+                                ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
+                                : "border-[#E6E1D5] bg-[#FAF8F5] text-[#0F3D3E] hover:bg-[#F0ECE1]"
+                            }`}
+                          >
+                            <CheckCheck size={14} />
+                            {examen.isTermine
+                              ? "Terminé (annuler)"
+                              : "Marquer comme terminé"}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleInscrire(examen.id)}
+                          disabled={inscrivantId === examen.id}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-4 py-2.5 text-xs font-bold text-[#0F3D3E] shadow-md shadow-amber-500/30 transition-all duration-200 hover:scale-[1.01] hover:from-amber-300 hover:to-yellow-400 hover:shadow-lg hover:shadow-amber-500/40 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          {inscrivantId === examen.id ? (
+                            <>
+                              <Loader2 size={15} className="animate-spin" />
+                              Inscription...
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus size={15} />
+                              S'inscrire à l'examen
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -930,14 +999,14 @@ export default function MesExamens() {
                 type="button"
                 onClick={closeEdit}
                 disabled={saving}
-                className="rounded-xl border border-[#E6E1D5] bg-white px-4 py-2.5 text-sm font-medium text-[#0F3D3E] hover:bg-[#FAF8F5] disabled:opacity-60"
+                className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-2.5 text-sm font-medium text-[#0F3D3E] hover:bg-[#F0ECE1] disabled:opacity-60"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0F3D3E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0F3D3E]/90 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
               >
                 <Save size={16} />
                 {saving ? "Enregistrement..." : "Enregistrer"}

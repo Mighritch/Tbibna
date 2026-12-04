@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Clock,
@@ -51,6 +51,7 @@ const TYPES_EXAMEN = ["QCM", "Vrai/Faux", "Questions ouvertes", "Mixte"];
 const ITEMS_PER_PAGE = 4;
 
 export default function ExamensEtudiant() {
+  const navigate = useNavigate();
   const [examens, setExamens] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -251,7 +252,7 @@ export default function ExamensEtudiant() {
   }, [examens, search, onlyFavoris, specialiteFilter, niveauFilter, typeFilter]);
 
   const hasActiveFilters = Boolean(
-    search || specialiteFilter || niveauFilter || typeFilter || typeFilter
+    search || specialiteFilter || niveauFilter || typeFilter
   );
 
   const resetFilters = () => {
@@ -440,7 +441,7 @@ export default function ExamensEtudiant() {
                   resetFilters();
                   setOnlyFavoris(false);
                 }}
-                className="mt-4 rounded-xl bg-[#2A6B59] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1e4f42]"
+                className="mt-4 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
               >
                 Afficher tous les examens
               </button>
@@ -572,18 +573,22 @@ export default function ExamensEtudiant() {
 
                     <div className="mt-6 pt-4 border-t border-[#E6E1D5]">
                       {examen.inscrit ? (
-                        <Link
-                          to={`/dashboard/etudiant/examens/${examen.id}`}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white border border-[#0F3D3E] px-4 py-3 text-sm font-semibold text-[#0F3D3E] transition-all hover:bg-[#0F3D3E] hover:text-white hover:shadow-md"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/dashboard/etudiant/examens/${examen.id}`)
+                          }
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/25 transition-all duration-200 hover:scale-[1.01] hover:from-emerald-500 hover:to-teal-500 hover:shadow-lg"
                         >
                           <CheckCircle2 size={18} />
                           Commencer l’examen
-                        </Link>
+                        </button>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => handleInscription(examen.id)}
                           disabled={inscrivantId === examen.id}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2A6B59] px-4 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1e4f42] hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-4 py-3 text-sm font-bold text-[#0F3D3E] shadow-md shadow-amber-500/30 transition-all duration-200 hover:scale-[1.01] hover:from-amber-300 hover:to-yellow-400 hover:shadow-lg hover:shadow-amber-500/40 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
                         >
                           {inscrivantId === examen.id ? (
                             <>
@@ -607,7 +612,7 @@ export default function ExamensEtudiant() {
                           className={`mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-60 ${
                             examen.isTermine
                               ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
-                              : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+                              : "border-[#E6E1D5] bg-[#FAF8F5] text-[#0F3D3E] hover:bg-[#F0ECE1]"
                           }`}
                         >
                           {termineLoading[examen.id] ? (

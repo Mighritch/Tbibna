@@ -124,7 +124,7 @@ class ExamenController extends AbstractController
      * Marquer / démarquer un examen comme terminé (étudiants et médecins).
      * - L'examen doit être publié.
      * - Un médecin ne peut pas marquer son propre examen.
-     * - Un étudiant doit être inscrit à l'examen.
+     * - L'utilisateur (étudiant ou médecin) doit être inscrit à l'examen.
      */
     #[Route('/{id}/termine', name: 'examen_toggle_termine', methods: ['POST'])]
     #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
@@ -152,8 +152,7 @@ class ExamenController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        if (!$this->isGranted('ROLE_MEDECIN')
-            && !$this->inscriptionRepository->isInscrit($id, $user->getId())) {
+        if (!$this->inscriptionRepository->isInscrit($id, $user->getId())) {
             return $this->json([
                 'error' => 'Vous devez être inscrit à cet examen'
             ], Response::HTTP_FORBIDDEN);
@@ -170,8 +169,12 @@ class ExamenController extends AbstractController
         ]);
     }
 
+    /**
+     * Inscription à un examen publié : étudiants et médecins.
+     * Un médecin peut s'inscrire aux examens de ses confrères (pas aux siens).
+     */
     #[Route('/{id}/inscrire', name: 'examen_inscrire', methods: ['POST'])]
-    #[IsGranted('ROLE_ETUDIANT')]
+    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
     public function inscrire(string $id): JsonResponse
     {
         $examen = $this->examenRepository->find($id);
@@ -189,6 +192,12 @@ class ExamenController extends AbstractController
         $user = $this->getUser();
         if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
+            return $this->json([
+                'error' => 'Vous ne pouvez pas vous inscrire à votre propre examen'
+            ], Response::HTTP_BAD_REQUEST);
         }
 
         if ($this->inscriptionRepository->isInscrit($id, $user->getId())) {
@@ -211,7 +220,7 @@ class ExamenController extends AbstractController
     }
 
     #[Route('/{id}/etudiant', name: 'examen_show_etudiant', methods: ['GET'])]
-    #[IsGranted('ROLE_ETUDIANT')]
+    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
     public function showForEtudiant(string $id): JsonResponse
     {
         $examen = $this->examenRepository->find($id);
@@ -255,7 +264,7 @@ class ExamenController extends AbstractController
     }
 
     #[Route('/{id}/soumettre', name: 'examen_soumettre', methods: ['POST'])]
-    #[IsGranted('ROLE_ETUDIANT')]
+    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
     public function soumettre(string $id, Request $request): JsonResponse
     {
         $examen = $this->examenRepository->find($id);
@@ -360,6 +369,7 @@ class ExamenController extends AbstractController
                 'auteurNom' => $auteurNom ?: null,
                 'isFavori' => !$estProprietaire && $e->isFavoriByUser($user->getId()),
                 'isTermine' => !$estProprietaire && $e->isTermineByUser($user->getId()),
+                'inscrit' => !$estProprietaire && $this->inscriptionRepository->isInscrit($e->getId(), $user->getId()),
             ];
         }, $examens);
 
@@ -493,6 +503,7 @@ class ExamenController extends AbstractController
             'estProprietaire' => $estProprietaire,
             'isFavori' => !$estProprietaire && $examen->isFavoriByUser($user->getId()),
             'isTermine' => !$estProprietaire && $examen->isTermineByUser($user->getId()),
+            'inscrit' => !$estProprietaire && $this->inscriptionRepository->isInscrit($examen->getId(), $user->getId()),
         ]);
     }
 
