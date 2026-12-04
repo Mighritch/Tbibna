@@ -88,6 +88,11 @@ class NotificationController extends AbstractController
     private function canAccess(Notification $notification, User $user): bool
     {
         $userId = (string) $user->getId();
+
+        if ($notification->getExcludeUserId() === $userId) {
+            return false;
+        }
+
         if ($notification->getDestinataireUserId() === $userId) {
             return true;
         }
@@ -116,6 +121,12 @@ class NotificationController extends AbstractController
                 $lien = '/dashboard/medecin/cours';
             } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
                 $lien = '/dashboard/etudiant/cours';
+            }
+        } elseif ($n->getType() === 'nouvel_examen_publie') {
+            if (in_array('ROLE_MEDECIN', $roles, true)) {
+                $lien = '/dashboard/medecin/examens';
+            } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
+                $lien = '/dashboard/etudiant/examens';
             }
         } elseif ($n->getType() === 'nouvel_examen' && in_array('ROLE_ADMIN', $roles, true)) {
             $lien = '/dashboard/admin/examens';

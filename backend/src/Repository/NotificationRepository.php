@@ -18,7 +18,8 @@ class NotificationRepository extends ServiceDocumentRepository
     }
 
     /**
-     * Construit le filtre ciblant soit un rôle de l'utilisateur, soit directement son userId.
+     * Construit le filtre ciblant soit un rôle de l'utilisateur, soit directement son userId,
+     * tout en excluant les notifications où excludeUserId correspond à l'utilisateur courant.
      *
      * @param string[] $roles
      */
@@ -35,6 +36,7 @@ class NotificationRepository extends ServiceDocumentRepository
         }
 
         $qb->addOr(...$orConditions);
+        $qb->field('excludeUserId')->notEqual($userId);
 
         return $qb;
     }

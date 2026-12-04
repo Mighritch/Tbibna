@@ -11,7 +11,7 @@ class Notification
     #[ODM\Id]
     private ?string $id = null;
 
-    /** Ex : "nouvelle_activite", "activite_acceptee", "activite_refusee" */
+    /** Ex : "nouvelle_activite", "activite_acceptee", "activite_refusee", "nouvel_examen_publie" */
     #[ODM\Field(type: "string")]
     private string $type = '';
 
@@ -25,13 +25,17 @@ class Notification
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $lien = null;
 
-    /** Rôle destinataire (ex : ROLE_ADMIN) : visible par tous les utilisateurs ayant ce rôle */
+    /** Rôle destinataire (ex : ROLE_ADMIN, ROLE_ETUDIANT, ROLE_MEDECIN) : visible par tous les utilisateurs ayant ce rôle */
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $destinataireRole = null;
 
-    /** ID du User destinataire précis (ex : médecin propriétaire de l'activité) */
+    /** ID du User destinataire précis (ex : médecin propriétaire de l'activité ou de l'examen) */
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $destinataireUserId = null;
+
+    /** ID d'un User à exclure lorsqu'on cible un rôle entier (ex : exclure l'auteur d'un examen) */
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $excludeUserId = null;
 
     /** IDs des utilisateurs qui ont déjà lu la notification */
     #[ODM\Field(type: "collection")]
@@ -65,6 +69,9 @@ class Notification
 
     public function getDestinataireUserId(): ?string { return $this->destinataireUserId; }
     public function setDestinataireUserId(?string $userId): static { $this->destinataireUserId = $userId; return $this; }
+
+    public function getExcludeUserId(): ?string { return $this->excludeUserId; }
+    public function setExcludeUserId(?string $excludeUserId): static { $this->excludeUserId = $excludeUserId; return $this; }
 
     public function getReadBy(): array { return $this->readBy ?? []; }
 
