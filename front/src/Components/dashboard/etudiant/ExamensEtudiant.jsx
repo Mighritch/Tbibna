@@ -13,7 +13,37 @@ import {
   Heart,
   ChevronLeft,
   ChevronRight,
+  Stethoscope,
+  Layers,
+  ListChecks,
+  RotateCcw,
+  TrendingUp,
 } from "lucide-react";
+
+const SPECIALITES_EXAMEN = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
+
+const NIVEAUX_EXAMEN = ["Débutant", "Intermédiaire", "Avancé", "Expert"];
 
 const ITEMS_PER_PAGE = 4;
 
@@ -22,6 +52,8 @@ export default function ExamensEtudiant() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
+  const [specialiteFilter, setSpecialiteFilter] = useState("");
+  const [niveauFilter, setNiveauFilter] = useState("");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [inscrivantId, setInscrivantId] = useState(null);
   const [favoriLoading, setFavoriLoading] = useState({});
@@ -80,7 +112,6 @@ export default function ExamensEtudiant() {
     const currentItem = examens.find((ex) => ex.id === examenId);
     const previousState = Boolean(currentItem?.isFavori);
 
-    // Mise à jour optimiste
     setExamens((prev) =>
       prev.map((ex) =>
         ex.id === examenId ? { ...ex, isFavori: !previousState } : ex
@@ -110,7 +141,6 @@ export default function ExamensEtudiant() {
         )
       );
     } catch (err) {
-      // Annulation en cas d'erreur
       setExamens((prev) =>
         prev.map((ex) =>
           ex.id === examenId ? { ...ex, isFavori: previousState } : ex
@@ -141,7 +171,6 @@ export default function ExamensEtudiant() {
         throw new Error(data.error || "Erreur lors de l'inscription");
       }
 
-      // Mise à jour locale
       setExamens((prev) =>
         prev.map((ex) =>
           ex.id === examenId ? { ...ex, inscrit: true } : ex
@@ -160,9 +189,12 @@ export default function ExamensEtudiant() {
         ?.toLowerCase()
         .includes(search.toLowerCase());
       const matchFavori = !onlyFavoris || Boolean(ex.isFavori);
-      return matchSearch && matchFavori;
+      const matchSpecialite =
+        !specialiteFilter || ex.specialite === specialiteFilter;
+      const matchNiveau = !niveauFilter || ex.niveau === niveauFilter;
+      return matchSearch && matchFavori && matchSpecialite && matchNiveau;
     });
-  }, [examens, search, onlyFavoris]);
+  }, [examens, search, onlyFavoris, specialiteFilter, niveauFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -222,22 +254,56 @@ export default function ExamensEtudiant() {
           </button>
         </div>
 
-        {/* Barre de recherche */}
-        <div className="mb-8 relative max-w-md">
-          <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
-          />
-          <input
-            type="text"
-            placeholder="Rechercher un examen par titre..."
-            value={search}
+        {/* Barre de recherche et filtres */}
+        <div className="mb-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="relative">
+            <Search
+              size={18}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+            />
+            <input
+              type="text"
+              placeholder="Rechercher un examen par titre..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-xl border border-[#E6E1D5] bg-white py-3 pl-10 pr-4 text-sm text-[#0F3D3E] placeholder:text-[#A0A0A0] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+            />
+          </div>
+
+          <select
+            value={specialiteFilter}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setSpecialiteFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full rounded-xl border border-[#E6E1D5] bg-white py-3 pl-10 pr-4 text-sm text-[#0F3D3E] placeholder:text-[#A0A0A0] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
-          />
+            className="w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+          >
+            <option value="">Toutes les spécialités</option>
+            {SPECIALITES_EXAMEN.map((spec) => (
+              <option key={spec} value={spec}>
+                {spec}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={niveauFilter}
+            onChange={(e) => {
+              setNiveauFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+          >
+            <option value="">Tous les niveaux</option>
+            {NIVEAUX_EXAMEN.map((niv) => (
+              <option key={niv} value={niv}>
+                {niv}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Contenu */}
@@ -259,22 +325,24 @@ export default function ExamensEtudiant() {
             <p className="mt-4 text-lg font-medium text-[#0F3D3E]">
               {onlyFavoris
                 ? "Aucun examen favori trouvé"
-                : search
-                ? "Aucun examen ne correspond à votre recherche"
+                : search || specialiteFilter || niveauFilter
+                ? "Aucun examen ne correspond à vos critères"
                 : "Aucun examen disponible pour le moment"}
             </p>
             <p className="mt-1 text-sm text-[#737873]">
               {onlyFavoris
                 ? "Cliquez sur le cœur d'un examen pour l'ajouter à vos favoris."
-                : search
-                ? "Essayez avec un autre mot-clé."
+                : search || specialiteFilter || niveauFilter
+                ? "Essayez avec d'autres filtres."
                 : "Les examens publiés par l’admin apparaîtront ici."}
             </p>
-            {(search || onlyFavoris) && (
+            {(search || onlyFavoris || specialiteFilter || niveauFilter) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch("");
+                  setSpecialiteFilter("");
+                  setNiveauFilter("");
                   setOnlyFavoris(false);
                   setCurrentPage(1);
                 }}
@@ -294,19 +362,42 @@ export default function ExamensEtudiant() {
                 return (
                   <div
                     key={examen.id}
-                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#0F3D3E]/30 hover:shadow-xl"
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#0F3D3E]/30 hover:shadow-xl"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                            examen.inscrit
-                              ? "bg-green-100 text-green-700"
-                              : "bg-[#EBF3F0] text-[#2A6B59]"
-                          }`}
-                        >
-                          {examen.inscrit ? "Inscrit" : "Publié"}
-                        </span>
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                              examen.inscrit
+                                ? "bg-green-100 text-green-700"
+                                : "bg-[#EBF3F0] text-[#2A6B59]"
+                            }`}
+                          >
+                            {examen.inscrit ? "Inscrit" : "Publié"}
+                          </span>
+
+                          {examen.specialite && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FAF8F5] border border-[#E6E1D5] px-2.5 py-0.5 text-[11px] font-medium text-[#0F3D3E]">
+                              <Stethoscope size={11} className="text-[#D4AF37]" />
+                              {examen.specialite}
+                            </span>
+                          )}
+
+                          {examen.niveau && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-purple-700">
+                              <Layers size={11} />
+                              {examen.niveau}
+                            </span>
+                          )}
+
+                          {examen.typeExamen && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-medium text-teal-700">
+                              <ListChecks size={11} />
+                              {examen.typeExamen}
+                            </span>
+                          )}
+                        </div>
 
                         <button
                           type="button"
@@ -322,7 +413,7 @@ export default function ExamensEtudiant() {
                               ? "Retirer des favoris"
                               : "Ajouter aux favoris"
                           }
-                          className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
                             isFav
                               ? "border-rose-200 bg-rose-50 text-rose-500 hover:bg-rose-100"
                               : "border-[#E6E1D5] bg-white text-[#737873] hover:border-rose-200 hover:text-rose-500"
@@ -334,34 +425,55 @@ export default function ExamensEtudiant() {
                           />
                         </button>
                       </div>
-                    </div>
 
-                    <h3 className="mt-4 text-lg font-semibold text-[#0F3D3E] line-clamp-2">
-                      {examen.titre}
-                    </h3>
+                      <h3 className="mt-4 text-lg font-semibold text-[#0F3D3E] line-clamp-2">
+                        {examen.titre}
+                      </h3>
 
-                    {examen.instructions && (
-                      <p className="mt-2 text-sm text-[#737873] line-clamp-2 leading-relaxed">
-                        {examen.instructions}
-                      </p>
-                    )}
+                      {examen.instructions && (
+                        <p className="mt-2 text-sm text-[#737873] line-clamp-2 leading-relaxed">
+                          {examen.instructions}
+                        </p>
+                      )}
 
-                    <div className="mt-5 flex flex-wrap gap-3 text-xs text-[#5c5a54]">
-                      <div className="flex items-center gap-1.5">
-                        <Clock size={14} />
-                        <span>{examen.duree} min</span>
+                      <div className="mt-5 flex flex-wrap gap-3 text-xs text-[#5c5a54]">
+                        <div className="flex items-center gap-1.5">
+                          <Clock size={14} />
+                          <span>{examen.duree} min</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Award size={14} />
+                          <span>
+                            {examen.pointsTotaux} pts (seuil :{" "}
+                            {examen.pointsDePassage})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <RotateCcw size={14} />
+                          <span>{examen.tentativeMax ?? 1} tentative(s) max</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <FileQuestion size={14} />
+                          <span>{examen.questionsCount} question(s)</span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <Award size={14} />
-                        <span>
-                          {examen.pointsTotaux} pts (seuil :{" "}
-                          {examen.pointsDePassage})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <FileQuestion size={14} />
-                        <span>{examen.questionsCount} question(s)</span>
-                      </div>
+
+                      {(examen.noteMinimaleObtenue !== null ||
+                        examen.meilleureNote !== null) && (
+                        <div className="mt-3 flex items-center gap-2 text-xs text-[#0F3D3E] bg-[#FAF8F5] rounded-lg px-3 py-1.5 border border-[#E6E1D5]/70">
+                          <TrendingUp size={14} className="text-[#D4AF37]" />
+                          <span>
+                            Stats promo — Note min :{" "}
+                            <strong>
+                              {examen.noteMinimaleObtenue ?? "-"}/{examen.pointsTotaux}
+                            </strong>{" "}
+                            | Meilleure note :{" "}
+                            <strong>
+                              {examen.meilleureNote ?? "-"}/{examen.pointsTotaux}
+                            </strong>
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-6 pt-4 border-t border-[#E6E1D5]">

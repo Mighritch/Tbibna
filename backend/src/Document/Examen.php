@@ -8,11 +8,57 @@ use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
 #[ODM\Document(collection: "examens", repositoryClass: ExamenRepository::class)]
 class Examen
 {
+    public const SPECIALITES = [
+        'Premiers secours',
+        'Simulation médicale',
+        'Anatomie',
+        'Cardiologie',
+        'Chirurgie',
+        'Pédiatrie',
+        'Dermatologie',
+        'Neurologie',
+        'Médecine générale',
+        'Santé publique',
+        'Hygiène hospitalière',
+        'Nutrition',
+        'Secourisme',
+        'Radiologie',
+        'Pharmacie',
+        'Santé mentale',
+        'Gynécologie',
+        'Ophtalmologie',
+        'Médecine d\'urgence',
+        'Biologie médicale',
+    ];
+
+    public const NIVEAUX = [
+        'Débutant',
+        'Intermédiaire',
+        'Avancé',
+        'Expert',
+    ];
+
+    public const TYPES_EXAMEN = [
+        'QCM',
+        'Vrai/Faux',
+        'Questions ouvertes',
+        'Mixte',
+    ];
+
     #[ODM\Id]
     private ?string $id = null;
 
     #[ODM\Field(type: "string")]
     private ?string $titre = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $specialite = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $niveau = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $typeExamen = 'QCM';
 
     #[ODM\Field(type: "string")]
     private ?string $instructions = null;
@@ -25,6 +71,15 @@ class Examen
 
     #[ODM\Field(type: "int")]
     private ?int $pointsDePassage = null;
+
+    #[ODM\Field(type: "int")]
+    private int $tentativeMax = 1;
+
+    #[ODM\Field(type: "float")]
+    private ?float $noteMinimaleObtenue = null;
+
+    #[ODM\Field(type: "float")]
+    private ?float $meilleureNote = null;
 
     #[ODM\Field(type: "string")]
     private ?string $medecinId = null;
@@ -39,9 +94,8 @@ class Examen
     private ?\DateTimeImmutable $dateModification = null;
 
     #[ODM\Field(type: "collection")]
-    private array $questions = []; // tableau de questions (simple pour commencer)
+    private array $questions = [];
 
-    // Liste des IDs des étudiants ayant mis cet examen en favori
     #[ODM\Field(type: "collection")]
     private array $favorisUserIds = [];
 
@@ -68,6 +122,39 @@ class Examen
     public function setTitre(string $titre): static
     {
         $this->titre = $titre;
+        return $this;
+    }
+
+    public function getSpecialite(): ?string
+    {
+        return $this->specialite;
+    }
+
+    public function setSpecialite(?string $specialite): static
+    {
+        $this->specialite = $specialite;
+        return $this;
+    }
+
+    public function getNiveau(): ?string
+    {
+        return $this->niveau;
+    }
+
+    public function setNiveau(?string $niveau): static
+    {
+        $this->niveau = $niveau;
+        return $this;
+    }
+
+    public function getTypeExamen(): ?string
+    {
+        return $this->typeExamen;
+    }
+
+    public function setTypeExamen(?string $typeExamen): static
+    {
+        $this->typeExamen = $typeExamen;
         return $this;
     }
 
@@ -112,6 +199,53 @@ class Examen
     public function setPointsDePassage(int $pointsDePassage): static
     {
         $this->pointsDePassage = $pointsDePassage;
+        return $this;
+    }
+
+    public function getTentativeMax(): int
+    {
+        return $this->tentativeMax;
+    }
+
+    public function setTentativeMax(int $tentativeMax): static
+    {
+        $this->tentativeMax = max(1, $tentativeMax);
+        return $this;
+    }
+
+    public function getNoteMinimaleObtenue(): ?float
+    {
+        return $this->noteMinimaleObtenue;
+    }
+
+    public function setNoteMinimaleObtenue(?float $noteMinimaleObtenue): static
+    {
+        $this->noteMinimaleObtenue = $noteMinimaleObtenue;
+        return $this;
+    }
+
+    public function getMeilleureNote(): ?float
+    {
+        return $this->meilleureNote;
+    }
+
+    public function setMeilleureNote(?float $meilleureNote): static
+    {
+        $this->meilleureNote = $meilleureNote;
+        return $this;
+    }
+
+    /**
+     * Met à jour automatiquement noteMinimaleObtenue et meilleureNote lorsqu'une note est enregistrée
+     */
+    public function enregistrerNote(float $note): static
+    {
+        if ($this->noteMinimaleObtenue === null || $note < $this->noteMinimaleObtenue) {
+            $this->noteMinimaleObtenue = $note;
+        }
+        if ($this->meilleureNote === null || $note > $this->meilleureNote) {
+            $this->meilleureNote = $note;
+        }
         return $this;
     }
 

@@ -25,9 +25,22 @@ class ExamenController extends AbstractController
         private readonly InscriptionExamenRepository $inscriptionRepository
     ) {}
 
+    /**
+     * Retourne les référentiels (spécialités, niveaux, types d'examen) pour les formulaires et filtres
+     */
+    #[Route('/referentiels', name: 'examen_referentiels', methods: ['GET'])]
+    public function referentiels(): JsonResponse
+    {
+        return $this->json([
+            'specialites' => Examen::SPECIALITES,
+            'niveaux' => Examen::NIVEAUX,
+            'typesExamen' => Examen::TYPES_EXAMEN,
+        ]);
+    }
+
     #[Route('/publies', name: 'examen_list_publies', methods: ['GET'])]
     #[IsGranted('ROLE_ETUDIANT')]
-    public function listPublished(): JsonResponse
+    public function listPublished(Request $request): JsonResponse
     {
         /** @var User|null $user */
         $user = $this->getUser();
@@ -35,7 +48,11 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $examens = $this->examenRepository->findPublished();
+        $specialite = $request->query->get('specialite');
+        $niveau = $request->query->get('niveau');
+        $typeExamen = $request->query->get('typeExamen');
+
+        $examens = $this->examenRepository->findPublished($specialite, $niveau, $typeExamen);
 
         $data = array_map(function (Examen $e) use ($user) {
             $inscrit = $this->inscriptionRepository->isInscrit(
@@ -49,10 +66,16 @@ class ExamenController extends AbstractController
             return [
                 'id' => $e->getId(),
                 'titre' => $e->getTitre(),
+                'specialite' => $e->getSpecialite(),
+                'niveau' => $e->getNiveau(),
+                'typeExamen' => $e->getTypeExamen(),
                 'instructions' => $e->getInstructions(),
                 'duree' => $e->getDuree(),
                 'pointsTotaux' => $e->getPointsTotaux(),
                 'pointsDePassage' => $e->getPointsDePassage(),
+                'tentativeMax' => $e->getTentativeMax(),
+                'noteMinimaleObtenue' => $e->getNoteMinimaleObtenue(),
+                'meilleureNote' => $e->getMeilleureNote(),
                 'statut' => $e->getStatut(),
                 'dateCreation' => $e->getDateCreation()?->format('Y-m-d H:i'),
                 'questionsCount' => $questionsCount,
@@ -65,7 +88,7 @@ class ExamenController extends AbstractController
     }
 
     /**
-     * Ajouter ou retirer un examen des favoris (étudiant ou médecin pour les examens des confrères)
+     * Ajouter ou retirer un examen des favoris
      */
     #[Route('/{id}/favori', name: 'examen_toggle_favori', methods: ['POST'])]
     #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
@@ -88,7 +111,6 @@ class ExamenController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        // Un médecin ne peut pas ajouter son propre examen aux favoris
         if ($examen->getMedecinId() === $user->getId()) {
             return $this->json([
                 'error' => 'Vous ne pouvez pas ajouter votre propre examen aux favoris'
@@ -174,10 +196,16 @@ class ExamenController extends AbstractController
         return $this->json([
             'id' => $examen->getId(),
             'titre' => $examen->getTitre(),
+            'specialite' => $examen->getSpecialite(),
+            'niveau' => $examen->getNiveau(),
+            'typeExamen' => $examen->getTypeExamen(),
             'instructions' => $examen->getInstructions(),
             'duree' => $examen->getDuree(),
             'pointsTotaux' => $examen->getPointsTotaux(),
             'pointsDePassage' => $examen->getPointsDePassage(),
+            'tentativeMax' => $examen->getTentativeMax(),
+            'noteMinimaleObtenue' => $examen->getNoteMinimaleObtenue(),
+            'meilleureNote' => $examen->getMeilleureNote(),
             'statut' => $examen->getStatut(),
             'questions' => $examen->getQuestions(),
             'dateCreation' => $examen->getDateCreation()?->format('Y-m-d H:i'),
@@ -229,6 +257,11 @@ class ExamenController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
+        // Si une note est calculée/envoyée lors de la soumission, on met à jour min et max sur l'examen
+        if (isset($data['note']) && is_numeric($data['note'])) {
+            $examen->enregistrerNote((float) $data['note']);
+        }
+
         $inscription->setReponses($data['reponses']);
         $inscription->setStatut('soumis');
         $inscription->setDateSoumission(new \DateTimeImmutable());
@@ -271,10 +304,16 @@ class ExamenController extends AbstractController
             return [
                 'id' => $e->getId(),
                 'titre' => $e->getTitre(),
+                'specialite' => $e->getSpecialite(),
+                'niveau' => $e->getNiveau(),
+                'typeExamen' => $e->getTypeExamen(),
                 'instructions' => $e->getInstructions(),
                 'duree' => $e->getDuree(),
                 'pointsTotaux' => $e->getPointsTotaux(),
                 'pointsDePassage' => $e->getPointsDePassage(),
+                'tentativeMax' => $e->getTentativeMax(),
+                'noteMinimaleObtenue' => $e->getNoteMinimaleObtenue(),
+                'meilleureNote' => $e->getMeilleureNote(),
                 'statut' => $e->getStatut(),
                 'dateCreation' => $e->getDateCreation()?->format('Y-m-d H:i'),
                 'questionsCount' => $questionsCount,
@@ -303,18 +342,44 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
-        if (empty($data['titre']) || empty($data['duree'])) {
+        if (empty($data['titre']) || empty($data['duree']) || empty($data['specialite']) || empty($data['niveau']) || empty($data['typeExamen'])) {
             return $this->json([
-                'error' => 'Titre et durée sont obligatoires'
+                'error' => 'Titre, spécialité, niveau, type d\'examen et durée sont obligatoires'
             ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!in_array($data['specialite'], Examen::SPECIALITES, true)) {
+            return $this->json(['error' => 'Spécialité invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!in_array($data['niveau'], Examen::NIVEAUX, true)) {
+            return $this->json(['error' => 'Niveau invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!in_array($data['typeExamen'], Examen::TYPES_EXAMEN, true)) {
+            return $this->json(['error' => 'Type d\'examen invalide'], Response::HTTP_BAD_REQUEST);
         }
 
         $examen = new Examen();
         $examen->setTitre($data['titre']);
+        $examen->setSpecialite($data['specialite']);
+        $examen->setNiveau($data['niveau']);
+        $examen->setTypeExamen($data['typeExamen']);
         $examen->setInstructions($data['instructions'] ?? null);
         $examen->setDuree((int) $data['duree']);
         $examen->setPointsTotaux((int) ($data['pointsTotaux'] ?? 20));
         $examen->setPointsDePassage((int) ($data['pointsDePassage'] ?? 10));
+        $examen->setTentativeMax((int) ($data['tentativeMax'] ?? 1));
+        $examen->setNoteMinimaleObtenue(
+            isset($data['noteMinimaleObtenue']) && $data['noteMinimaleObtenue'] !== ''
+                ? (float) $data['noteMinimaleObtenue']
+                : null
+        );
+        $examen->setMeilleureNote(
+            isset($data['meilleureNote']) && $data['meilleureNote'] !== ''
+                ? (float) $data['meilleureNote']
+                : null
+        );
         $examen->setMedecinId($user->getId());
         $examen->setStatut('brouillon');
         $examen->setQuestions($data['questions'] ?? []);
@@ -354,10 +419,16 @@ class ExamenController extends AbstractController
         return $this->json([
             'id' => $examen->getId(),
             'titre' => $examen->getTitre(),
+            'specialite' => $examen->getSpecialite(),
+            'niveau' => $examen->getNiveau(),
+            'typeExamen' => $examen->getTypeExamen(),
             'instructions' => $examen->getInstructions(),
             'duree' => $examen->getDuree(),
             'pointsTotaux' => $examen->getPointsTotaux(),
             'pointsDePassage' => $examen->getPointsDePassage(),
+            'tentativeMax' => $examen->getTentativeMax(),
+            'noteMinimaleObtenue' => $examen->getNoteMinimaleObtenue(),
+            'meilleureNote' => $examen->getMeilleureNote(),
             'statut' => $examen->getStatut(),
             'questions' => $examen->getQuestions(),
             'dateCreation' => $examen->getDateCreation()?->format('Y-m-d H:i'),

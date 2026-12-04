@@ -2,6 +2,11 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { ArrowLeft, Save } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
+import {
+  SPECIALITES_EXAMEN,
+  NIVEAUX_EXAMEN,
+  TYPES_EXAMEN,
+} from "../../constants/examenConstants";
 
 export default function AjouterExamen() {
   const navigate = useNavigate();
@@ -11,10 +16,14 @@ export default function AjouterExamen() {
 
   const [form, setForm] = useState({
     titre: "",
+    specialite: "Cardiologie",
+    niveau: "Intermédiaire",
+    typeExamen: "QCM",
     instructions: "",
     duree: 60,
     pointsTotaux: 20,
     pointsDePassage: 10,
+    tentativeMax: 1,
   });
 
   const handleChange = (e) => {
@@ -36,11 +45,14 @@ export default function AjouterExamen() {
         },
         body: JSON.stringify({
           titre: form.titre,
+          specialite: form.specialite,
+          niveau: form.niveau,
+          typeExamen: form.typeExamen,
           instructions: form.instructions,
           duree: Number(form.duree),
           pointsTotaux: Number(form.pointsTotaux),
           pointsDePassage: Number(form.pointsDePassage),
-          
+          tentativeMax: Number(form.tentativeMax),
         }),
       });
 
@@ -80,7 +92,10 @@ export default function AjouterExamen() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6 bg-white rounded-2xl border border-[#E6E1D5] p-6 sm:p-8 shadow-sm">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-6 bg-white rounded-2xl border border-[#E6E1D5] p-6 sm:p-8 shadow-sm"
+      >
         <div>
           <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
             Titre de l’examen *
@@ -94,6 +109,65 @@ export default function AjouterExamen() {
             className="w-full rounded-xl border border-[#E6E1D5] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/30"
             placeholder="Ex: Examen de Cardiologie - Module 1"
           />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
+              Spécialité *
+            </label>
+            <select
+              name="specialite"
+              required
+              value={form.specialite}
+              onChange={handleChange}
+              className="w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/30"
+            >
+              {SPECIALITES_EXAMEN.map((spec) => (
+                <option key={spec} value={spec}>
+                  {spec}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
+              Niveau *
+            </label>
+            <select
+              name="niveau"
+              required
+              value={form.niveau}
+              onChange={handleChange}
+              className="w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/30"
+            >
+              {NIVEAUX_EXAMEN.map((niv) => (
+                <option key={niv} value={niv}>
+                  {niv}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
+              Type d’examen *
+            </label>
+            <select
+              name="typeExamen"
+              required
+              value={form.typeExamen}
+              onChange={handleChange}
+              className="w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/30"
+            >
+              {TYPES_EXAMEN.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div>
@@ -110,7 +184,7 @@ export default function AjouterExamen() {
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
               Durée (minutes) *
@@ -142,13 +216,28 @@ export default function AjouterExamen() {
 
           <div>
             <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
-              Note Minimale
+              Seuil de passage
             </label>
             <input
               type="number"
-              name="Note Minimale"
+              name="pointsDePassage"
               min={0}
               value={form.pointsDePassage}
+              onChange={handleChange}
+              className="w-full rounded-xl border border-[#E6E1D5] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/30"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-[#0F3D3E] mb-1.5">
+              Tentatives max *
+            </label>
+            <input
+              type="number"
+              name="tentativeMax"
+              required
+              min={1}
+              value={form.tentativeMax}
               onChange={handleChange}
               className="w-full rounded-xl border border-[#E6E1D5] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/30"
             />

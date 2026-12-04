@@ -1,18 +1,8 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
-import {
-  Plus,
-  Clock,
-  Award,
-  FileText,
-  Search,
-  UserCheck,
-  Users,
-  Heart,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
+import { SPECIALITES_EXAMEN } from "../../../constants/examenConstants";
 
 const ITEMS_PER_PAGE = 4;
 
@@ -20,6 +10,7 @@ export default function MesExamens() {
   const [examens, setExamens] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [filtreAuteur, setFiltreAuteur] = useState("moi"); // "moi" | "confreres" | "favoris"
   const [togglingId, setTogglingId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -50,7 +41,6 @@ export default function MesExamens() {
     if (togglingId) return;
     setTogglingId(examenId);
 
-    // Mise à jour optimiste
     setExamens((prev) =>
       prev.map((ex) =>
         ex.id === examenId ? { ...ex, isFavori: !ex.isFavori } : ex
@@ -73,7 +63,6 @@ export default function MesExamens() {
           )
         );
       } else {
-        // Annuler si erreur serveur
         setExamens((prev) =>
           prev.map((ex) =>
             ex.id === examenId ? { ...ex, isFavori: !ex.isFavori } : ex
@@ -92,24 +81,26 @@ export default function MesExamens() {
     }
   };
 
-  // Compteurs pour les onglets
   const countMoi = examens.filter((ex) => ex.estProprietaire).length;
   const countConfreres = examens.filter((ex) => !ex.estProprietaire).length;
   const countFavoris = examens.filter(
     (ex) => !ex.estProprietaire && ex.isFavori
   ).length;
 
-  // Filtrage par onglet et par titre
   const filtered = useMemo(() => {
     return examens.filter((ex) => {
       const matchSearch = ex.titre?.toLowerCase().includes(search.toLowerCase());
       if (!matchSearch) return false;
 
+      if (specialiteFilter && ex.specialite !== specialiteFilter) {
+        return false;
+      }
+
       if (filtreAuteur === "moi") return ex.estProprietaire;
       if (filtreAuteur === "favoris") return !ex.estProprietaire && ex.isFavori;
       return !ex.estProprietaire;
     });
-  }, [examens, search, filtreAuteur]);
+  }, [examens, search, specialiteFilter, filtreAuteur]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -148,9 +139,9 @@ export default function MesExamens() {
         </Link>
       </div>
 
-      {/* Onglets de filtre + Barre de recherche */}
-      <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div className="inline-flex rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-1 w-fit">
+      {/* Onglets de filtre + Barre de recherche + Filtre spécialité */}
+      <div className="mb-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="inline-flex flex-wrap rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-1 w-fit">
           <button
             type="button"
             onClick={() => {
@@ -203,21 +194,39 @@ export default function MesExamens() {
           </button>
         </div>
 
-        <div className="relative w-full md:max-w-md">
-          <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
-          />
-          <input
-            type="text"
-            placeholder="Rechercher un examen par titre..."
-            value={search}
+        <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+          <select
+            value={specialiteFilter}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setSpecialiteFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0F3D3E] placeholder:text-[#A0A0A0] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
-          />
+            className="rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+          >
+            <option value="">Toutes les spécialités</option>
+            {SPECIALITES_EXAMEN.map((spec) => (
+              <option key={spec} value={spec}>
+                {spec}
+              </option>
+            ))}
+          </select>
+
+          <div className="relative w-full sm:w-72">
+            <Search
+              size={18}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+            />
+            <input
+              type="text"
+              placeholder="Rechercher par titre..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-4 text-sm text-[#0F3D3E] placeholder:text-[#A0A0A0] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+            />
+          </div>
         </div>
       </div>
 
@@ -225,8 +234,8 @@ export default function MesExamens() {
         <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white p-12 text-center">
           <FileText size={40} className="mx-auto text-[#D4AF37] mb-4" />
           <p className="text-[#0F3D3E] font-medium">
-            {search
-              ? "Aucun examen ne correspond à votre recherche"
+            {search || specialiteFilter
+              ? "Aucun examen ne correspond à vos critères"
               : filtreAuteur === "favoris"
               ? "Aucun examen en favori"
               : filtreAuteur === "confreres"
@@ -234,15 +243,15 @@ export default function MesExamens() {
               : "Aucun examen pour le moment"}
           </p>
           <p className="text-sm text-[#737873] mt-1">
-            {search
-              ? "Essayez avec un autre mot-clé."
+            {search || specialiteFilter
+              ? "Essayez de modifier votre recherche ou votre filtre de spécialité."
               : filtreAuteur === "favoris"
               ? "Cliquez sur le cœur d'un examen d'un confrère pour l'ajouter ici."
               : filtreAuteur === "confreres"
               ? "Les examens validés par l'administrateur apparaîtront ici."
               : "Commencez par créer votre premier examen."}
           </p>
-          {!search && filtreAuteur === "moi" && (
+          {!search && !specialiteFilter && filtreAuteur === "moi" && (
             <Link
               to="/dashboard/medecin/examens/ajouter"
               className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[#0F3D3E]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm hover:bg-[#FAF8F5] hover:border-[#0F3D3E]/40 transition"
@@ -311,6 +320,28 @@ export default function MesExamens() {
                     </div>
                   </div>
 
+                  {/* Badges Spécialité, Niveau, Type */}
+                  <div className="flex flex-wrap gap-1.5 mb-2.5">
+                    {examen.specialite && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#FAF8F5] border border-[#E6E1D5] px-2 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                        <Stethoscope size={12} className="text-[#D4AF37]" />
+                        {examen.specialite}
+                      </span>
+                    )}
+                    {examen.niveau && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">
+                        <Layers size={12} />
+                        {examen.niveau}
+                      </span>
+                    )}
+                    {examen.typeExamen && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700">
+                        <ListChecks size={12} />
+                        {examen.typeExamen}
+                      </span>
+                    )}
+                  </div>
+
                   <h3 className="font-semibold text-[#0F3D3E] text-lg line-clamp-2">
                     {examen.titre}
                   </h3>
@@ -325,9 +356,29 @@ export default function MesExamens() {
                       {examen.pointsTotaux} points (passage : {examen.pointsDePassage})
                     </div>
                     <div className="flex items-center gap-2">
+                      <RotateCcw size={14} />
+                      Tentatives max : {examen.tentativeMax ?? 1}
+                    </div>
+                    <div className="flex items-center gap-2">
                       <FileText size={14} />
                       {examen.questionsCount} question(s)
                     </div>
+                    {(examen.noteMinimaleObtenue !== null ||
+                      examen.meilleureNote !== null) && (
+                      <div className="flex items-center gap-2 text-xs text-[#0F3D3E] bg-[#FAF8F5] rounded-lg px-2.5 py-1.5 border border-[#E6E1D5]/70">
+                        <TrendingUp size={14} className="text-[#D4AF37]" />
+                        <span>
+                          Notes obtenues — Min :{" "}
+                          <strong>
+                            {examen.noteMinimaleObtenue ?? "-"}/{examen.pointsTotaux}
+                          </strong>{" "}
+                          | Max :{" "}
+                          <strong>
+                            {examen.meilleureNote ?? "-"}/{examen.pointsTotaux}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

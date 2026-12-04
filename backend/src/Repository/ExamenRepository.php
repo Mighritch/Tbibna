@@ -61,10 +61,22 @@ class ExamenRepository extends ServiceDocumentRepository
     }
 
     /** Examens publiés (acceptés par l'admin) – pour les étudiants */
-    public function findPublished(): array
+    public function findPublished(?string $specialite = null, ?string $niveau = null, ?string $typeExamen = null): array
     {
-        return $this->createQueryBuilder()
-            ->field('statut')->equals('publié')
+        $qb = $this->createQueryBuilder()
+            ->field('statut')->equals('publié');
+
+        if ($specialite) {
+            $qb->field('specialite')->equals($specialite);
+        }
+        if ($niveau) {
+            $qb->field('niveau')->equals($niveau);
+        }
+        if ($typeExamen) {
+            $qb->field('typeExamen')->equals($typeExamen);
+        }
+
+        return $qb
             ->sort('dateCreation', 'desc')
             ->getQuery()
             ->execute()
