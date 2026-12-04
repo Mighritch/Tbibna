@@ -24,6 +24,8 @@ import {
   UserPlus,
   Loader2,
   PlayCircle,
+  Mail,
+  Calendar,
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import {
@@ -53,6 +55,14 @@ export default function MesExamens() {
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+
+  // États pour la modale de liste des inscrits
+  const [inscritsModalExamen, setInscritsModalExamen] = useState(null);
+  const [inscritsList, setInscritsList] = useState([]);
+  const [loadingInscrits, setLoadingInscrits] = useState(false);
+  const [inscritsError, setInscritsError] = useState("");
+  const [searchInscrit, setSearchInscrit] = useState("");
+
   const [referentiels, setReferentiels] = useState({
     specialites: SPECIALITES_EXAMEN,
     niveaux: NIVEAUX_EXAMEN,
@@ -99,6 +109,60 @@ export default function MesExamens() {
     };
     fetchExamens();
   }, [token]);
+
+  const openInscritsModal = async (examen) => {
+    setInscritsModalExamen(examen);
+    setInscritsList([]);
+    setInscritsError("");
+    setSearchInscrit("");
+    setLoadingInscrits(true);
+
+    try {
+      const res = await fetch(`/api/examens/${examen.id}/inscrits`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok) {
+        setInscritsList(Array.isArray(data.inscrits) ? data.inscrits : []);
+        // Synchroniser le compteur sur la carte
+        setExamens((prev) =>
+          prev.map((ex) =>
+            ex.id === examen.id
+              ? { ...ex, inscritsCount: data.total ?? (data.inscrits?.length || 0) }
+              : ex
+          )
+        );
+      } else {
+        setInscritsError(data.error || "Impossible de charger la liste des inscrits.");
+      }
+    } catch (err) {
+      console.error(err);
+      setInscritsError("Erreur réseau lors du chargement des inscrits.");
+    } finally {
+      setLoadingInscrits(false);
+    }
+  };
+
+  const closeInscritsModal = () => {
+    setInscritsModalExamen(null);
+    setInscritsList([]);
+    setInscritsError("");
+    setSearchInscrit("");
+  };
+
+  const filteredInscrits = useMemo(() => {
+    if (!searchInscrit.trim()) return inscritsList;
+    const q = searchInscrit.toLowerCase();
+    return inscritsList.filter(
+      (item) =>
+        item.nomComplet?.toLowerCase().includes(q) ||
+        item.email?.toLowerCase().includes(q) ||
+        item.typeParticipant?.toLowerCase().includes(q)
+    );
+  }, [inscritsList, searchInscrit]);
 
   const handleToggleFavori = async (examenId) => {
     if (togglingId) return;
@@ -328,8 +392,6 @@ export default function MesExamens() {
     (ex) => !ex.estProprietaire && ex.isFavori
   ).length;
 
-  // Le statut « terminé » ne concerne que les examens des confrères :
-  // il est ignoré (et le filtre masqué) dans l'onglet « Mes examens ».
   const effectiveTermineFilter = filtreAuteur === "moi" ? "" : termineFilter;
 
   const filtered = useMemo(() => {
@@ -434,7 +496,7 @@ export default function MesExamens() {
             Examens
           </h1>
           <p className="mt-1 text-sm text-[#737873]">
-            Gérez vos examens et consultez ceux validés des autres médecins
+            Gérez vos examens, suivez les inscrits et consultez ceux validés des autres médecins
           </p>
         </div>
 
@@ -448,7 +510,7 @@ export default function MesExamens() {
         </button>
       </div>
 
-      {/* Onglets + recherche + filtres (spécialité, niveau, type) */}
+      {/* Onglets + recherche + filtres */}
       <div className="mb-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="inline-flex flex-wrap rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-1 w-fit">
           <button
@@ -723,6 +785,14 @@ export default function MesExamens() {
                       <FileText size={14} />
                       {examen.questionsCount} question(s)
                     </div>
+                    {examen.estProprietaire && (
+                      <div className="flex items-center gap-2 text-[#0F3D3E] font-medium">
+                        <Users size={14} className="text-emerald-600" />
+                        <span>
+                          {examen.inscritsCount ?? 0} inscrit{(examen.inscritsCount ?? 0) > 1 ? "s" : ""}
+                        </span>
+                      </div>
+                    )}
                     {(examen.noteMinimaleObtenue !== null ||
                       examen.meilleureNote !== null) && (
                       <div className="flex items-center gap-2 text-xs text-[#0F3D3E] bg-[#FAF8F5] rounded-lg px-2.5 py-1.5 border border-[#E6E1D5]/70">
@@ -748,25 +818,36 @@ export default function MesExamens() {
                   </p>
 
                   {examen.estProprietaire && (
-                    <div className="mt-3 flex gap-2">
+                    <div className="mt-3 space-y-2">
                       <button
                         type="button"
-                        onClick={() => openEdit(examen)}
-                        disabled={deletingId === examen.id}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60 transition"
+                        onClick={() => openInscritsModal(examen)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#0F3D3E] hover:text-white transition"
                       >
-                        <Pencil size={14} />
-                        Modifier
+                        <Users size={14} />
+                        Voir les inscrits ({examen.inscritsCount ?? 0})
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(examen)}
-                        disabled={deletingId === examen.id}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60 transition"
-                      >
-                        <Trash2 size={14} />
-                        {deletingId === examen.id ? "..." : "Supprimer"}
-                      </button>
+
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(examen)}
+                          disabled={deletingId === examen.id}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60 transition"
+                        >
+                          <Pencil size={14} />
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(examen)}
+                          disabled={deletingId === examen.id}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60 transition"
+                        >
+                          <Trash2 size={14} />
+                          {deletingId === examen.id ? "..." : "Supprimer"}
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -890,6 +971,162 @@ export default function MesExamens() {
             </div>
           )}
         </>
+      )}
+
+      {/* Modal de liste des inscrits */}
+      {inscritsModalExamen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={closeInscritsModal}
+        >
+          <div
+            onClick={(ev) => ev.stopPropagation()}
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div className="mb-4 flex items-start justify-between gap-4 border-b border-[#E6E1D5] pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                    <Users size={13} />
+                    {inscritsList.length} inscrit{inscritsList.length > 1 ? "s" : ""}
+                  </span>
+                </div>
+                <h2 className="mt-2 font-serif text-xl font-semibold text-[#0F3D3E]">
+                  Liste des inscrits
+                </h2>
+                <p className="mt-0.5 text-xs text-[#737873] line-clamp-1">
+                  Examen : <span className="font-medium text-[#0F3D3E]">{inscritsModalExamen.titre}</span>
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeInscritsModal}
+                className="rounded-full p-1.5 text-[#737873] hover:bg-[#FAF8F5]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Barre de recherche dans la modale */}
+            {!loadingInscrits && !inscritsError && inscritsList.length > 0 && (
+              <div className="relative mb-4">
+                <Search
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+                />
+                <input
+                  type="text"
+                  placeholder="Rechercher un inscrit par nom, email ou rôle..."
+                  value={searchInscrit}
+                  onChange={(e) => setSearchInscrit(e.target.value)}
+                  className="w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2 pl-9 pr-4 text-sm text-[#0F3D3E] placeholder:text-[#A0A0A0] focus:border-[#0F3D3E] focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+
+            {/* Contenu de la liste */}
+            <div className="flex-1 overflow-y-auto pr-1">
+              {loadingInscrits ? (
+                <div className="flex flex-col items-center justify-center py-12">
+                  <Loader2 size={32} className="animate-spin text-[#0F3D3E]" />
+                  <p className="mt-3 text-sm text-[#737873]">
+                    Chargement des inscrits...
+                  </p>
+                </div>
+              ) : inscritsError ? (
+                <div className="rounded-xl bg-red-50 p-4 text-center text-sm text-red-700">
+                  {inscritsError}
+                </div>
+              ) : inscritsList.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#E6E1D5] bg-[#FAF8F5] py-12 text-center">
+                  <Users size={36} className="mx-auto mb-3 text-[#D4AF37]" />
+                  <p className="font-medium text-[#0F3D3E]">
+                    Aucun inscrit pour le moment
+                  </p>
+                  <p className="mt-1 text-xs text-[#737873]">
+                    Les étudiants et confrères inscrits à cet examen apparaîtront ici.
+                  </p>
+                </div>
+              ) : filteredInscrits.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[#737873]">
+                  Aucun inscrit ne correspond à votre recherche.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {filteredInscrits.map((inscrit) => (
+                    <div
+                      key={inscrit.inscriptionId}
+                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5]/60 p-4 hover:bg-white transition"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F3D3E] text-sm font-semibold text-[#D4AF37]">
+                          {inscrit.nomComplet?.charAt(0)?.toUpperCase() || "U"}
+                        </div>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-sm text-[#0F3D3E]">
+                              {inscrit.typeParticipant === "Médecin"
+                                ? `Dr. ${inscrit.nomComplet}`
+                                : inscrit.nomComplet}
+                            </p>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                inscrit.typeParticipant === "Médecin"
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "bg-purple-50 text-purple-700"
+                              }`}
+                            >
+                              {inscrit.typeParticipant}
+                            </span>
+                          </div>
+
+                          {inscrit.email && (
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#737873]">
+                              <Mail size={12} />
+                              {inscrit.email}
+                            </p>
+                          )}
+
+                          {inscrit.dateInscription && (
+                            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#A0A0A0]">
+                              <Calendar size={11} />
+                              Inscrit le {inscrit.dateInscription}
+                              {inscrit.dateSoumission && ` • Soumis le ${inscrit.dateSoumission}`}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="self-start sm:self-center">
+                        {inscrit.statut === "soumis" || inscrit.isTermine ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700">
+                            <CheckCheck size={13} />
+                            Soumis / Terminé
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                            Inscrit
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-end border-t border-[#E6E1D5] pt-4">
+              <button
+                type="button"
+                onClick={closeInscritsModal}
+                className="rounded-xl bg-[#0F3D3E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0F3D3E]/90 transition"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal de modification */}

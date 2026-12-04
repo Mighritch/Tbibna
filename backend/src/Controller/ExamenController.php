@@ -122,9 +122,6 @@ class ExamenController extends AbstractController
 
     /**
      * Marquer / démarquer un examen comme terminé (étudiants et médecins).
-     * - L'examen doit être publié.
-     * - Un médecin ne peut pas marquer son propre examen.
-     * - L'utilisateur (étudiant ou médecin) doit être inscrit à l'examen.
      */
     #[Route('/{id}/termine', name: 'examen_toggle_termine', methods: ['POST'])]
     #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
@@ -171,7 +168,6 @@ class ExamenController extends AbstractController
 
     /**
      * Inscription à un examen publié : étudiants et médecins.
-     * Un médecin peut s'inscrire aux examens de ses confrères (pas aux siens).
      */
     #[Route('/{id}/inscrire', name: 'examen_inscrire', methods: ['POST'])]
     #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
@@ -217,6 +213,90 @@ class ExamenController extends AbstractController
             'message' => 'Inscription réussie. Vous pouvez maintenant passer l\'examen.',
             'inscriptionId' => $inscription->getId(),
         ], Response::HTTP_CREATED);
+    }
+
+    /**
+     * Récupère la liste des inscrits à un examen (réservé au médecin propriétaire de l'examen).
+     */
+    #[Route('/{id}/inscrits', name: 'examen_list_inscrits', methods: ['GET'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function getInscrits(string $id): JsonResponse
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ((string) $examen->getMedecinId() !== (string) $user->getId()) {
+            return $this->json(
+                ['error' => 'Vous ne pouvez consulter les inscrits que de vos propres examens'],
+                Response::HTTP_FORBIDDEN
+            );
+        }
+
+        $inscriptions = $this->dm->createQueryBuilder(InscriptionExamen::class)
+            ->field('examenId')->equals((string) $id)
+            ->sort('dateInscription', 'desc')
+            ->getQuery()
+            ->execute()
+            ->toArray();
+
+        $userRepo = $this->dm->getRepository(User::class);
+
+        $inscritsData = array_map(function (InscriptionExamen $inscription) use ($userRepo, $examen) {
+            $participantId = $inscription->getEtudiantId();
+            $participant = $participantId ? $userRepo->find($participantId) : null;
+
+            $nomComplet = 'Utilisateur inconnu';
+            $email = null;
+            $typeParticipant = 'Étudiant';
+
+            if ($participant instanceof User) {
+                $nom = method_exists($participant, 'getNomComplet')
+                    ? $participant->getNomComplet()
+                    : trim(($participant->getPrenom() ?? '') . ' ' . ($participant->getNom() ?? ''));
+
+                $email = method_exists($participant, 'getEmail') ? $participant->getEmail() : null;
+                $nomComplet = $nom !== '' ? $nom : ($email ?? 'Utilisateur');
+
+                $roles = method_exists($participant, 'getRoles') ? $participant->getRoles() : [];
+                if (in_array('ROLE_MEDECIN', $roles, true)) {
+                    $typeParticipant = 'Médecin';
+                }
+            }
+
+            $dateInscription = method_exists($inscription, 'getDateInscription')
+                ? $inscription->getDateInscription()?->format('Y-m-d H:i')
+                : null;
+
+            $dateSoumission = method_exists($inscription, 'getDateSoumission')
+                ? $inscription->getDateSoumission()?->format('Y-m-d H:i')
+                : null;
+
+            return [
+                'inscriptionId' => $inscription->getId(),
+                'userId' => $participantId,
+                'nomComplet' => $nomComplet,
+                'email' => $email,
+                'typeParticipant' => $typeParticipant,
+                'statut' => $inscription->getStatut() ?? 'inscrit',
+                'isTermine' => $participantId ? $examen->isTermineByUser((string) $participantId) : false,
+                'dateInscription' => $dateInscription,
+                'dateSoumission' => $dateSoumission,
+            ];
+        }, $inscriptions);
+
+        return $this->json([
+            'examenId' => $examen->getId(),
+            'examenTitre' => $examen->getTitre(),
+            'total' => count($inscritsData),
+            'inscrits' => $inscritsData,
+        ]);
     }
 
     #[Route('/{id}/etudiant', name: 'examen_show_etudiant', methods: ['GET'])]
@@ -337,7 +417,7 @@ class ExamenController extends AbstractController
         $data = array_map(function (Examen $e) use ($user) {
             $questions = $e->getQuestions();
             $questionsCount = is_countable($questions) ? count($questions) : 0;
-            $estProprietaire = $e->getMedecinId() === $user->getId();
+            $estProprietaire = (string) $e->getMedecinId() === (string) $user->getId();
 
             $auteurNom = null;
             if (!$estProprietaire && $e->getMedecinId()) {
@@ -347,6 +427,16 @@ class ExamenController extends AbstractController
                         ? $auteur->getNomComplet()
                         : trim(($auteur->getPrenom() ?? '') . ' ' . ($auteur->getNom() ?? ''));
                 }
+            }
+
+            // Compter le nombre d'inscrits si le médecin est propriétaire de l'examen
+            $inscritsCount = 0;
+            if ($estProprietaire && $e->getId()) {
+                $inscritsCount = (int) $this->dm->createQueryBuilder(InscriptionExamen::class)
+                    ->field('examenId')->equals((string) $e->getId())
+                    ->count()
+                    ->getQuery()
+                    ->execute();
             }
 
             return [
@@ -365,6 +455,7 @@ class ExamenController extends AbstractController
                 'statut' => $e->getStatut(),
                 'dateCreation' => $e->getDateCreation()?->format('Y-m-d H:i'),
                 'questionsCount' => $questionsCount,
+                'inscritsCount' => $inscritsCount,
                 'estProprietaire' => $estProprietaire,
                 'auteurNom' => $auteurNom ?: null,
                 'isFavori' => !$estProprietaire && $e->isFavoriByUser($user->getId()),
@@ -509,7 +600,6 @@ class ExamenController extends AbstractController
 
     /**
      * Modifier un examen (propriétaire uniquement, même après publication).
-     * Le statut est conservé : l'examen reste publié. L'administrateur est notifié.
      */
     #[Route('/{id}', name: 'examen_update', methods: ['PUT', 'PATCH'])]
     #[IsGranted('ROLE_MEDECIN')]
@@ -539,7 +629,6 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Format JSON invalide'], Response::HTTP_BAD_REQUEST);
         }
 
-        // --- Validations (uniquement sur les champs envoyés) ---
         if (array_key_exists('titre', $data) && trim((string) $data['titre']) === '') {
             return $this->json(['error' => 'Le titre est obligatoire'], Response::HTTP_BAD_REQUEST);
         }
@@ -581,7 +670,6 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Le nombre de tentatives doit être au moins 1'], Response::HTTP_BAD_REQUEST);
         }
 
-        // --- Application des modifications ---
         if (array_key_exists('titre', $data)) {
             $examen->setTitre(trim((string) $data['titre']));
         }
@@ -615,7 +703,6 @@ class ExamenController extends AbstractController
 
         $examen->setDateModification(new \DateTimeImmutable());
 
-        // Notifier les administrateurs si l'examen est déjà publié
         if ($examen->getStatut() === 'publié') {
             $medecinNom = method_exists($user, 'getNomComplet')
                 ? $user->getNomComplet()
@@ -666,7 +753,6 @@ class ExamenController extends AbstractController
 
     /**
      * Supprimer un examen (propriétaire uniquement, même après publication).
-     * Les inscriptions associées sont supprimées et l'administrateur est notifié.
      */
     #[Route('/{id}', name: 'examen_delete', methods: ['DELETE'])]
     #[IsGranted('ROLE_MEDECIN')]
@@ -693,7 +779,6 @@ class ExamenController extends AbstractController
         $titre = $examen->getTitre();
         $etaitPublie = $examen->getStatut() === 'publié';
 
-        // Supprimer les inscriptions liées à cet examen
         $this->dm->createQueryBuilder(InscriptionExamen::class)
             ->remove()
             ->field('examenId')->equals((string) $id)
