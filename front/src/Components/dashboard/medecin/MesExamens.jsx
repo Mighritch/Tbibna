@@ -20,6 +20,7 @@ import {
   Trash2,
   X,
   Save,
+  CheckCheck,
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import {
@@ -39,6 +40,7 @@ export default function MesExamens() {
   const [typeFilter, setTypeFilter] = useState("");
   const [filtreAuteur, setFiltreAuteur] = useState("moi"); // "moi" | "confreres" | "favoris"
   const [togglingId, setTogglingId] = useState(null);
+  const [termineId, setTermineId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [deletingId, setDeletingId] = useState(null);
   const [editingExamen, setEditingExamen] = useState(null);
@@ -133,6 +135,50 @@ export default function MesExamens() {
       );
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleToggleTermine = async (examenId) => {
+    if (termineId) return;
+    setTermineId(examenId);
+
+    const previous = examens.find((ex) => ex.id === examenId)?.isTermine ?? false;
+    setExamens((prev) =>
+      prev.map((ex) =>
+        ex.id === examenId ? { ...ex, isTermine: !previous } : ex
+      )
+    );
+
+    try {
+      const res = await fetch(`/api/examens/${examenId}/termine`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok) {
+        setExamens((prev) =>
+          prev.map((ex) =>
+            ex.id === examenId ? { ...ex, isTermine: Boolean(data.isTermine) } : ex
+          )
+        );
+      } else {
+        setExamens((prev) =>
+          prev.map((ex) =>
+            ex.id === examenId ? { ...ex, isTermine: previous } : ex
+          )
+        );
+        window.alert(data.error || "Impossible de mettre à jour le statut.");
+      }
+    } catch (err) {
+      console.error(err);
+      setExamens((prev) =>
+        prev.map((ex) =>
+          ex.id === examenId ? { ...ex, isTermine: previous } : ex
+        )
+      );
+    } finally {
+      setTermineId(null);
     }
   };
 
@@ -648,6 +694,24 @@ export default function MesExamens() {
                         {deletingId === examen.id ? "..." : "Supprimer"}
                       </button>
                     </div>
+                  )}
+
+                  {!examen.estProprietaire && examen.statut === "publié" && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTermine(examen.id)}
+                      disabled={termineId === examen.id}
+                      className={`mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                        examen.isTermine
+                          ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
+                          : "border-[#0F3D3E]/20 bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+                      }`}
+                    >
+                      <CheckCheck size={14} />
+                      {examen.isTermine
+                        ? "Terminé (annuler)"
+                        : "Marquer comme terminé"}
+                    </button>
                   )}
                 </div>
               </div>

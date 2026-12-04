@@ -10,6 +10,7 @@ import {
   Search,
   CheckCircle2,
   UserPlus,
+  CheckCheck,
   Heart,
   ChevronLeft,
   ChevronRight,
@@ -60,6 +61,7 @@ export default function ExamensEtudiant() {
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [inscrivantId, setInscrivantId] = useState(null);
   const [favoriLoading, setFavoriLoading] = useState({});
+  const [termineLoading, setTermineLoading] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
@@ -152,6 +154,52 @@ export default function ExamensEtudiant() {
       alert(err.message || "Erreur lors de la mise à jour des favoris");
     } finally {
       setFavoriLoading((prev) => ({ ...prev, [examenId]: false }));
+    }
+  };
+
+  const toggleTermine = async (examenId) => {
+    if (termineLoading[examenId]) return;
+
+    const currentItem = examens.find((ex) => ex.id === examenId);
+    const previousState = Boolean(currentItem?.isTermine);
+
+    setExamens((prev) =>
+      prev.map((ex) =>
+        ex.id === examenId ? { ...ex, isTermine: !previousState } : ex
+      )
+    );
+    setTermineLoading((prev) => ({ ...prev, [examenId]: true }));
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`/api/examens/${examenId}/termine`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Impossible de mettre à jour le statut");
+      }
+
+      setExamens((prev) =>
+        prev.map((ex) =>
+          ex.id === examenId ? { ...ex, isTermine: Boolean(data.isTermine) } : ex
+        )
+      );
+    } catch (err) {
+      setExamens((prev) =>
+        prev.map((ex) =>
+          ex.id === examenId ? { ...ex, isTermine: previousState } : ex
+        )
+      );
+      alert(err.message || "Erreur lors de la mise à jour du statut");
+    } finally {
+      setTermineLoading((prev) => ({ ...prev, [examenId]: false }));
     }
   };
 
@@ -420,7 +468,7 @@ export default function ExamensEtudiant() {
                                 : "bg-[#EBF3F0] text-[#2A6B59]"
                             }`}
                           >
-                            {examen.inscrit ? "Inscrit" : "Publié"}
+                            {examen.isTermine ? "Terminé" : examen.inscrit ? "Inscrit" : "Publié"}
                           </span>
 
                           {examen.specialite && (
@@ -548,6 +596,28 @@ export default function ExamensEtudiant() {
                               S’inscrire à l’examen
                             </>
                           )}
+                        </button>
+                      )}
+
+                      {examen.inscrit && (
+                        <button
+                          type="button"
+                          onClick={() => toggleTermine(examen.id)}
+                          disabled={Boolean(termineLoading[examen.id])}
+                          className={`mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-60 ${
+                            examen.isTermine
+                              ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
+                              : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+                          }`}
+                        >
+                          {termineLoading[examen.id] ? (
+                            <Loader2 size={16} className="animate-spin" />
+                          ) : (
+                            <CheckCheck size={16} />
+                          )}
+                          {examen.isTermine
+                            ? "Terminé (annuler)"
+                            : "Marquer comme terminé"}
                         </button>
                       )}
                     </div>

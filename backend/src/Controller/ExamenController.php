@@ -78,6 +78,7 @@ class ExamenController extends AbstractController
                 'questionsCount' => $questionsCount,
                 'inscrit' => $inscrit,
                 'isFavori' => $e->isFavoriByUser($user->getId()),
+                'isTermine' => $e->isTermineByUser($user->getId()),
             ];
         }, $examens);
 
@@ -116,6 +117,56 @@ class ExamenController extends AbstractController
         return $this->json([
             'isFavori' => $isFavori,
             'message' => $isFavori ? 'Examen ajouté aux favoris.' : 'Examen retiré des favoris.',
+        ]);
+    }
+
+    /**
+     * Marquer / démarquer un examen comme terminé (étudiants et médecins).
+     * - L'examen doit être publié.
+     * - Un médecin ne peut pas marquer son propre examen.
+     * - Un étudiant doit être inscrit à l'examen.
+     */
+    #[Route('/{id}/termine', name: 'examen_toggle_termine', methods: ['POST'])]
+    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
+    public function toggleTermine(string $id): JsonResponse
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User || !$user->getId()) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($examen->getStatut() !== 'publié') {
+            return $this->json([
+                'error' => 'Seul un examen publié peut être marqué comme terminé'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
+            return $this->json([
+                'error' => 'Vous ne pouvez pas marquer votre propre examen comme terminé'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!$this->isGranted('ROLE_MEDECIN')
+            && !$this->inscriptionRepository->isInscrit($id, $user->getId())) {
+            return $this->json([
+                'error' => 'Vous devez être inscrit à cet examen'
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $isTermine = $examen->toggleTermine((string) $user->getId());
+        $this->dm->flush();
+
+        return $this->json([
+            'isTermine' => $isTermine,
+            'message' => $isTermine
+                ? 'Examen marqué comme terminé.'
+                : 'Examen remis en cours.',
         ]);
     }
 
@@ -308,6 +359,7 @@ class ExamenController extends AbstractController
                 'estProprietaire' => $estProprietaire,
                 'auteurNom' => $auteurNom ?: null,
                 'isFavori' => !$estProprietaire && $e->isFavoriByUser($user->getId()),
+                'isTermine' => !$estProprietaire && $e->isTermineByUser($user->getId()),
             ];
         }, $examens);
 
@@ -440,6 +492,7 @@ class ExamenController extends AbstractController
             'dateCreation' => $examen->getDateCreation()?->format('Y-m-d H:i'),
             'estProprietaire' => $estProprietaire,
             'isFavori' => !$estProprietaire && $examen->isFavoriByUser($user->getId()),
+            'isTermine' => !$estProprietaire && $examen->isTermineByUser($user->getId()),
         ]);
     }
 

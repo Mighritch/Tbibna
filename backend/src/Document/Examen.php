@@ -99,12 +99,17 @@ class Examen
     #[ODM\Field(type: "collection")]
     private array $favorisUserIds = [];
 
+    /** IDs des utilisateurs (étudiants / médecins) ayant marqué l'examen comme terminé */
+    #[ODM\Field(type: "collection")]
+    private array $terminesUserIds = [];
+
     public function __construct()
     {
         $this->dateCreation = new \DateTimeImmutable();
         $this->dateModification = new \DateTimeImmutable();
         $this->questions = [];
         $this->favorisUserIds = [];
+        $this->terminesUserIds = [];
     }
 
     // Getters & Setters
@@ -334,6 +339,37 @@ class Examen
         }
 
         $this->favorisUserIds[] = $userId;
+        return true;
+    }
+
+    public function getTerminesUserIds(): array
+    {
+        return $this->terminesUserIds;
+    }
+
+    public function isTermineByUser(?string $userId): bool
+    {
+        if (!$userId) {
+            return false;
+        }
+        return in_array($userId, $this->terminesUserIds, true);
+    }
+
+    /**
+     * Marque / démarque l'examen comme terminé pour l'utilisateur.
+     * Retourne true si l'examen est désormais marqué comme terminé.
+     */
+    public function toggleTermine(string $userId): bool
+    {
+        if ($this->isTermineByUser($userId)) {
+            $this->terminesUserIds = array_values(array_filter(
+                $this->terminesUserIds,
+                static fn(string $id) => $id !== $userId
+            ));
+            return false;
+        }
+
+        $this->terminesUserIds[] = $userId;
         return true;
     }
 }
