@@ -442,4 +442,224 @@ class ExamenController extends AbstractController
             'isFavori' => !$estProprietaire && $examen->isFavoriByUser($user->getId()),
         ]);
     }
+
+    /**
+     * Modifier un examen (propriétaire uniquement, même après publication).
+     * Le statut est conservé : l'examen reste publié. L'administrateur est notifié.
+     */
+    #[Route('/{id}', name: 'examen_update', methods: ['PUT', 'PATCH'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function update(string $id, Request $request): JsonResponse
+    {
+        $examen = $this->examenRepository->find($id);
+
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ((string) $examen->getMedecinId() !== (string) $user->getId()) {
+            return $this->json(
+                ['error' => 'Vous ne pouvez modifier que vos propres examens'],
+                Response::HTTP_FORBIDDEN
+            );
+        }
+
+        try {
+            $data = $request->toArray();
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Format JSON invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // --- Validations (uniquement sur les champs envoyés) ---
+        if (array_key_exists('titre', $data) && trim((string) $data['titre']) === '') {
+            return $this->json(['error' => 'Le titre est obligatoire'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (array_key_exists('duree', $data) && (int) $data['duree'] <= 0) {
+            return $this->json(['error' => 'La durée doit être supérieure à 0'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (array_key_exists('specialite', $data)
+            && !in_array($data['specialite'], Examen::SPECIALITES, true)) {
+            return $this->json(['error' => 'Spécialité invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (array_key_exists('niveau', $data)
+            && !in_array($data['niveau'], Examen::NIVEAUX, true)) {
+            return $this->json(['error' => 'Niveau invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (array_key_exists('typeExamen', $data)
+            && !in_array($data['typeExamen'], Examen::TYPES_EXAMEN, true)) {
+            return $this->json(['error' => 'Type d\'examen invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $pointsTotaux = array_key_exists('pointsTotaux', $data)
+            ? (int) $data['pointsTotaux']
+            : (int) $examen->getPointsTotaux();
+        $pointsDePassage = array_key_exists('pointsDePassage', $data)
+            ? (int) $data['pointsDePassage']
+            : (int) $examen->getPointsDePassage();
+
+        if ($pointsTotaux <= 0 || $pointsDePassage < 0 || $pointsDePassage > $pointsTotaux) {
+            return $this->json(
+                ['error' => 'Les points de passage doivent être compris entre 0 et les points totaux'],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+
+        if (array_key_exists('tentativeMax', $data) && (int) $data['tentativeMax'] < 1) {
+            return $this->json(['error' => 'Le nombre de tentatives doit être au moins 1'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // --- Application des modifications ---
+        if (array_key_exists('titre', $data)) {
+            $examen->setTitre(trim((string) $data['titre']));
+        }
+        if (array_key_exists('specialite', $data)) {
+            $examen->setSpecialite($data['specialite']);
+        }
+        if (array_key_exists('niveau', $data)) {
+            $examen->setNiveau($data['niveau']);
+        }
+        if (array_key_exists('typeExamen', $data)) {
+            $examen->setTypeExamen($data['typeExamen']);
+        }
+        if (array_key_exists('instructions', $data)) {
+            $examen->setInstructions($data['instructions'] !== '' ? $data['instructions'] : null);
+        }
+        if (array_key_exists('duree', $data)) {
+            $examen->setDuree((int) $data['duree']);
+        }
+        if (array_key_exists('pointsTotaux', $data)) {
+            $examen->setPointsTotaux($pointsTotaux);
+        }
+        if (array_key_exists('pointsDePassage', $data)) {
+            $examen->setPointsDePassage($pointsDePassage);
+        }
+        if (array_key_exists('tentativeMax', $data)) {
+            $examen->setTentativeMax((int) $data['tentativeMax']);
+        }
+        if (isset($data['questions']) && is_array($data['questions'])) {
+            $examen->setQuestions($data['questions']);
+        }
+
+        $examen->setDateModification(new \DateTimeImmutable());
+
+        // Notifier les administrateurs si l'examen est déjà publié
+        if ($examen->getStatut() === 'publié') {
+            $medecinNom = method_exists($user, 'getNomComplet')
+                ? $user->getNomComplet()
+                : trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? ''));
+            $auteurLabel = $medecinNom !== '' ? 'Dr. ' . $medecinNom : ($user->getEmail() ?? 'Un médecin');
+
+            $notification = new Notification();
+            $notification->setType('examen_modifie');
+            $notification->setTitre('Examen publié modifié');
+            $notification->setMessage(sprintf(
+                '%s a modifié l\'examen publié « %s » (%s - %s).',
+                $auteurLabel,
+                $examen->getTitre(),
+                $examen->getSpecialite() ?? 'Général',
+                $examen->getNiveau() ?? ''
+            ));
+            $notification->setLien('/dashboard/admin/examens');
+            $notification->setDestinataireRole('ROLE_ADMIN');
+
+            $this->dm->persist($notification);
+        }
+
+        $this->dm->flush();
+
+        $questions = $examen->getQuestions();
+
+        return $this->json([
+            'message' => 'Examen modifié avec succès.',
+            'examen' => [
+                'id' => $examen->getId(),
+                'titre' => $examen->getTitre(),
+                'specialite' => $examen->getSpecialite(),
+                'niveau' => $examen->getNiveau(),
+                'typeExamen' => $examen->getTypeExamen(),
+                'instructions' => $examen->getInstructions(),
+                'duree' => $examen->getDuree(),
+                'pointsTotaux' => $examen->getPointsTotaux(),
+                'pointsDePassage' => $examen->getPointsDePassage(),
+                'tentativeMax' => $examen->getTentativeMax(),
+                'noteMinimaleObtenue' => $examen->getNoteMinimaleObtenue(),
+                'meilleureNote' => $examen->getMeilleureNote(),
+                'statut' => $examen->getStatut(),
+                'dateCreation' => $examen->getDateCreation()?->format('Y-m-d H:i'),
+                'questionsCount' => is_countable($questions) ? count($questions) : 0,
+            ],
+        ]);
+    }
+
+    /**
+     * Supprimer un examen (propriétaire uniquement, même après publication).
+     * Les inscriptions associées sont supprimées et l'administrateur est notifié.
+     */
+    #[Route('/{id}', name: 'examen_delete', methods: ['DELETE'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function delete(string $id): JsonResponse
+    {
+        $examen = $this->examenRepository->find($id);
+
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ((string) $examen->getMedecinId() !== (string) $user->getId()) {
+            return $this->json(
+                ['error' => 'Vous ne pouvez supprimer que vos propres examens'],
+                Response::HTTP_FORBIDDEN
+            );
+        }
+
+        $titre = $examen->getTitre();
+        $etaitPublie = $examen->getStatut() === 'publié';
+
+        // Supprimer les inscriptions liées à cet examen
+        $this->dm->createQueryBuilder(InscriptionExamen::class)
+            ->remove()
+            ->field('examenId')->equals((string) $id)
+            ->getQuery()
+            ->execute();
+
+        $this->dm->remove($examen);
+
+        if ($etaitPublie) {
+            $medecinNom = method_exists($user, 'getNomComplet')
+                ? $user->getNomComplet()
+                : trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? ''));
+            $auteurLabel = $medecinNom !== '' ? 'Dr. ' . $medecinNom : ($user->getEmail() ?? 'Un médecin');
+
+            $notification = new Notification();
+            $notification->setType('examen_supprime');
+            $notification->setTitre('Examen publié supprimé');
+            $notification->setMessage(sprintf(
+                '%s a supprimé l\'examen publié « %s ».',
+                $auteurLabel,
+                $titre
+            ));
+            $notification->setLien('/dashboard/admin/examens');
+            $notification->setDestinataireRole('ROLE_ADMIN');
+
+            $this->dm->persist($notification);
+        }
+
+        $this->dm->flush();
+
+        return $this->json(['message' => 'Examen supprimé avec succès.']);
+    }
 }

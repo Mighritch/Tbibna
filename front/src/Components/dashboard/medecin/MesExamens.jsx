@@ -16,6 +16,10 @@ import {
   ListChecks,
   RotateCcw,
   TrendingUp,
+  Pencil,
+  Trash2,
+  X,
+  Save,
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import { SPECIALITES_EXAMEN } from "../../../constants/examenConstants";
@@ -30,7 +34,36 @@ export default function MesExamens() {
   const [filtreAuteur, setFiltreAuteur] = useState("moi"); // "moi" | "confreres" | "favoris"
   const [togglingId, setTogglingId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [deletingId, setDeletingId] = useState(null);
+  const [editingExamen, setEditingExamen] = useState(null);
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [referentiels, setReferentiels] = useState({
+    specialites: SPECIALITES_EXAMEN,
+    niveaux: [],
+    typesExamen: [],
+  });
   const { token } = useAuth();
+
+  useEffect(() => {
+    const fetchReferentiels = async () => {
+      try {
+        const res = await fetch("/api/examens/referentiels");
+        if (res.ok) {
+          const data = await res.json();
+          setReferentiels({
+            specialites: data.specialites ?? SPECIALITES_EXAMEN,
+            niveaux: data.niveaux ?? [],
+            typesExamen: data.typesExamen ?? [],
+          });
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    fetchReferentiels();
+  }, []);
 
   useEffect(() => {
     const fetchExamens = async () => {
@@ -96,6 +129,114 @@ export default function MesExamens() {
       setTogglingId(null);
     }
   };
+
+  const handleDelete = async (examen) => {
+    if (deletingId) return;
+    const message = examen.statut === "publié"
+      ? `Cet examen est publié. Le supprimer retirera aussi les inscriptions des étudiants.\n\nVoulez-vous vraiment supprimer « ${examen.titre} » ?`
+      : `Voulez-vous vraiment supprimer « ${examen.titre} » ?`;
+    if (!window.confirm(message)) return;
+
+    setDeletingId(examen.id);
+    try {
+      const res = await fetch(`/api/examens/${examen.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setExamens((prev) => prev.filter((ex) => ex.id !== examen.id));
+      } else {
+        const data = await res.json().catch(() => ({}));
+        window.alert(data.error || "Impossible de supprimer cet examen.");
+      }
+    } catch (err) {
+      console.error(err);
+      window.alert("Erreur réseau lors de la suppression.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const openEdit = (examen) => {
+    setFormError("");
+    setEditingExamen(examen);
+    setForm({
+      titre: examen.titre ?? "",
+      specialite: examen.specialite ?? "",
+      niveau: examen.niveau ?? "",
+      typeExamen: examen.typeExamen ?? "",
+      instructions: examen.instructions ?? "",
+      duree: examen.duree ?? 0,
+      pointsTotaux: examen.pointsTotaux ?? 20,
+      pointsDePassage: examen.pointsDePassage ?? 10,
+      tentativeMax: examen.tentativeMax ?? 1,
+    });
+  };
+
+  const closeEdit = () => {
+    if (saving) return;
+    setEditingExamen(null);
+    setFormError("");
+  };
+
+  const updateField = (key, value) =>
+    setForm((prev) => ({ ...prev, [key]: value }));
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!editingExamen || saving) return;
+
+    if (!form.titre.trim()) {
+      setFormError("Le titre est obligatoire.");
+      return;
+    }
+    if (Number(form.pointsDePassage) > Number(form.pointsTotaux)) {
+      setFormError("Les points de passage ne peuvent pas dépasser les points totaux.");
+      return;
+    }
+
+    setSaving(true);
+    setFormError("");
+    try {
+      const res = await fetch(`/api/examens/${editingExamen.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          titre: form.titre.trim(),
+          specialite: form.specialite,
+          niveau: form.niveau,
+          typeExamen: form.typeExamen,
+          instructions: form.instructions,
+          duree: Number(form.duree),
+          pointsTotaux: Number(form.pointsTotaux),
+          pointsDePassage: Number(form.pointsDePassage),
+          tentativeMax: Number(form.tentativeMax),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setExamens((prev) =>
+          prev.map((ex) =>
+            ex.id === editingExamen.id ? { ...ex, ...data.examen } : ex
+          )
+        );
+        setEditingExamen(null);
+      } else {
+        setFormError(data.error || "Impossible de modifier cet examen.");
+      }
+    } catch (err) {
+      console.error(err);
+      setFormError("Erreur réseau lors de la modification.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputClass =
+    "w-full rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20";
 
   const countMoi = examens.filter((ex) => ex.estProprietaire).length;
   const countConfreres = examens.filter((ex) => !ex.estProprietaire).length;
@@ -412,9 +553,34 @@ export default function MesExamens() {
                   </div>
                 </div>
 
-                <p className="mt-4 pt-3 border-t border-[#E6E1D5]/60 text-xs text-[#A0A0A0]">
-                  Créé le {examen.dateCreation}
-                </p>
+                <div className="mt-4 pt-3 border-t border-[#E6E1D5]/60">
+                  <p className="text-xs text-[#A0A0A0]">
+                    Créé le {examen.dateCreation}
+                  </p>
+
+                  {examen.estProprietaire && (
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(examen)}
+                        disabled={deletingId === examen.id}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F3D3E]/20 bg-white px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5] disabled:opacity-60 transition"
+                      >
+                        <Pencil size={14} />
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(examen)}
+                        disabled={deletingId === examen.id}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60 transition"
+                      >
+                        <Trash2 size={14} />
+                        {deletingId === examen.id ? "..." : "Supprimer"}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -481,6 +647,171 @@ export default function MesExamens() {
             </div>
           )}
         </>
+      )}
+
+      {/* Modal de modification */}
+      {editingExamen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={closeEdit}
+        >
+          <form
+            onSubmit={handleSave}
+            onClick={(ev) => ev.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">
+                  Modifier l'examen
+                </h2>
+                {editingExamen.statut === "publié" && (
+                  <p className="mt-1 text-xs text-[#737873]">
+                    L'examen reste publié ; l'administrateur sera informé de la modification.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={closeEdit}
+                className="rounded-full p-1.5 text-[#737873] hover:bg-[#FAF8F5]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Titre *</label>
+                <input
+                  type="text"
+                  value={form.titre}
+                  onChange={(e) => updateField("titre", e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Spécialité</label>
+                <select
+                  value={form.specialite}
+                  onChange={(e) => updateField("specialite", e.target.value)}
+                  className={inputClass}
+                >
+                  {referentiels.specialites.map((v) => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Niveau</label>
+                <select
+                  value={form.niveau}
+                  onChange={(e) => updateField("niveau", e.target.value)}
+                  className={inputClass}
+                >
+                  {referentiels.niveaux.map((v) => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Type d'examen</label>
+                <select
+                  value={form.typeExamen}
+                  onChange={(e) => updateField("typeExamen", e.target.value)}
+                  className={inputClass}
+                >
+                  {referentiels.typesExamen.map((v) => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Instructions</label>
+                <textarea
+                  rows={3}
+                  value={form.instructions}
+                  onChange={(e) => updateField("instructions", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Durée (min)</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={form.duree}
+                  onChange={(e) => updateField("duree", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Tentatives max</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={form.tentativeMax}
+                  onChange={(e) => updateField("tentativeMax", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Points totaux</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={form.pointsTotaux}
+                  onChange={(e) => updateField("pointsTotaux", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">Points de passage</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.pointsDePassage}
+                  onChange={(e) => updateField("pointsDePassage", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+
+            {formError && (
+              <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {formError}
+              </p>
+            )}
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeEdit}
+                disabled={saving}
+                className="rounded-xl border border-[#E6E1D5] bg-white px-4 py-2.5 text-sm font-medium text-[#0F3D3E] hover:bg-[#FAF8F5] disabled:opacity-60"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0F3D3E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0F3D3E]/90 disabled:opacity-60"
+              >
+                <Save size={16} />
+                {saving ? "Enregistrement..." : "Enregistrer"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );
