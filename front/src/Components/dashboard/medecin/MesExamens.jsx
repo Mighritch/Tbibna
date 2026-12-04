@@ -1,6 +1,22 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp } from "lucide-react";
+import {
+  Plus,
+  Clock,
+  Award,
+  FileText,
+  Search,
+  UserCheck,
+  Users,
+  Heart,
+  ChevronLeft,
+  ChevronRight,
+  Stethoscope,
+  Layers,
+  ListChecks,
+  RotateCcw,
+  TrendingUp,
+} from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import { SPECIALITES_EXAMEN } from "../../../constants/examenConstants";
 
@@ -109,6 +125,28 @@ export default function MesExamens() {
     const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
     return filtered.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filtered, safeCurrentPage]);
+
+  const renderStatutBadge = (statut) => {
+    if (statut === "publié") {
+      return (
+        <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-green-100 text-green-700">
+          Publié
+        </span>
+      );
+    }
+    if (statut === "archivé") {
+      return (
+        <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700">
+          Refusé / Archivé
+        </span>
+      );
+    }
+    return (
+      <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">
+        En attente
+      </span>
+    );
+  };
 
   if (loading) {
     return (
@@ -285,15 +323,7 @@ export default function MesExamens() {
                     )}
 
                     <div className="flex items-center gap-2">
-                      <span
-                        className={`text-xs font-medium px-2.5 py-1 rounded-full ${
-                          examen.statut === "publié"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        {examen.statut}
-                      </span>
+                      {renderStatutBadge(examen.statut)}
 
                       {!examen.estProprietaire && (
                         <button

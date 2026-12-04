@@ -3,10 +3,12 @@
 namespace App\Controller;
 
 use App\Document\Examen;
+use App\Document\Notification;
 use App\Repository\ExamenRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -84,7 +86,7 @@ class AdminExamenController extends AbstractController
     }
 
     /**
-     * Approuver / publier un examen
+     * Approuver / publier un examen et notifier le médecin
      */
     #[Route('/{id}/approve', name: 'admin_examen_approve', methods: ['PATCH'])]
     public function approve(string $id): JsonResponse
@@ -101,20 +103,37 @@ class AdminExamenController extends AbstractController
 
         $examen->setStatut('publié');
         $examen->setDateModification(new \DateTimeImmutable());
+
+        if ($examen->getMedecinId()) {
+            $notification = new Notification();
+            $notification->setType('examen_accepte');
+            $notification->setTitre('Examen approuvé et publié');
+            $notification->setMessage(sprintf(
+                'Votre examen « %s » (%s - %s) a été validé par l\'administration et est désormais publié.',
+                $examen->getTitre(),
+                $examen->getSpecialite() ?? 'Général',
+                $examen->getNiveau() ?? ''
+            ));
+            $notification->setLien('/dashboard/medecin/examens');
+            $notification->setDestinataireUserId((string) $examen->getMedecinId());
+
+            $this->dm->persist($notification);
+        }
+
         $this->dm->flush();
 
         return $this->json([
             'id' => $examen->getId(),
             'statut' => $examen->getStatut(),
-            'message' => 'Examen publié avec succès',
+            'message' => 'Examen publié avec succès et médecin notifié',
         ]);
     }
 
     /**
-     * Rejeter / archiver un examen
+     * Rejeter / archiver un examen et notifier le médecin
      */
     #[Route('/{id}/reject', name: 'admin_examen_reject', methods: ['PATCH'])]
-    public function reject(string $id): JsonResponse
+    public function reject(string $id, Request $request): JsonResponse
     {
         $examen = $this->examenRepository->find($id);
 
@@ -122,14 +141,48 @@ class AdminExamenController extends AbstractController
             return $this->json(['error' => 'Examen introuvable'], 404);
         }
 
+        if ($examen->getStatut() === 'archivé') {
+            return $this->json(['message' => 'Cet examen est déjà archivé'], 200);
+        }
+
+        $motif = null;
+        if ($request->getContent() !== '') {
+            try {
+                $payload = $request->toArray();
+                $motif = isset($payload['motif']) ? trim((string) $payload['motif']) : null;
+            } catch (\Throwable) {
+                $motif = null;
+            }
+        }
+
         $examen->setStatut('archivé');
         $examen->setDateModification(new \DateTimeImmutable());
+
+        if ($examen->getMedecinId()) {
+            $message = sprintf(
+                'Votre examen « %s » a été refusé / archivé par l\'administration.',
+                $examen->getTitre()
+            );
+            if ($motif) {
+                $message .= ' Motif : ' . $motif;
+            }
+
+            $notification = new Notification();
+            $notification->setType('examen_refuse');
+            $notification->setTitre('Examen refusé / archivé');
+            $notification->setMessage($message);
+            $notification->setLien('/dashboard/medecin/examens');
+            $notification->setDestinataireUserId((string) $examen->getMedecinId());
+
+            $this->dm->persist($notification);
+        }
+
         $this->dm->flush();
 
         return $this->json([
             'id' => $examen->getId(),
             'statut' => $examen->getStatut(),
-            'message' => 'Examen rejeté / archivé',
+            'message' => 'Examen rejeté / archivé et médecin notifié',
         ]);
     }
 }

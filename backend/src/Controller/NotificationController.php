@@ -109,17 +109,18 @@ class NotificationController extends AbstractController
     {
         $userId = (string) $user->getId();
         $lien = $n->getLien();
+        $roles = $user->getRoles();
 
-        // Assure la cohérence de la route catalogue selon le rôle de l'utilisateur
         if ($n->getType() === 'nouveau_cours_publie') {
-            $roles = $user->getRoles();
             if (in_array('ROLE_MEDECIN', $roles, true)) {
                 $lien = '/dashboard/medecin/cours';
             } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
                 $lien = '/dashboard/etudiant/cours';
             }
-        } elseif ($n->getType() === 'nouvel_examen' && in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        } elseif ($n->getType() === 'nouvel_examen' && in_array('ROLE_ADMIN', $roles, true)) {
             $lien = '/dashboard/admin/examens';
+        } elseif (in_array($n->getType(), ['examen_accepte', 'examen_refuse'], true) && in_array('ROLE_MEDECIN', $roles, true)) {
+            $lien = '/dashboard/medecin/examens';
         }
 
         return [
