@@ -59,6 +59,7 @@ export default function ExamensEtudiant() {
   const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [niveauFilter, setNiveauFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [termineFilter, setTermineFilter] = useState(""); // "" | "termine" | "non_termine"
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [inscrivantId, setInscrivantId] = useState(null);
   const [favoriLoading, setFavoriLoading] = useState({});
@@ -245,14 +246,32 @@ export default function ExamensEtudiant() {
         !specialiteFilter || ex.specialite === specialiteFilter;
       const matchNiveau = !niveauFilter || ex.niveau === niveauFilter;
       const matchType = !typeFilter || ex.typeExamen === typeFilter;
+      const matchTermine =
+        !termineFilter ||
+        (termineFilter === "termine"
+          ? Boolean(ex.isTermine)
+          : !ex.isTermine);
       return (
-        matchSearch && matchFavori && matchSpecialite && matchNiveau && matchType
+        matchSearch &&
+        matchFavori &&
+        matchSpecialite &&
+        matchNiveau &&
+        matchType &&
+        matchTermine
       );
     });
-  }, [examens, search, onlyFavoris, specialiteFilter, niveauFilter, typeFilter]);
+  }, [
+    examens,
+    search,
+    onlyFavoris,
+    specialiteFilter,
+    niveauFilter,
+    typeFilter,
+    termineFilter,
+  ]);
 
   const hasActiveFilters = Boolean(
-    search || specialiteFilter || niveauFilter || typeFilter
+    search || specialiteFilter || niveauFilter || typeFilter || termineFilter
   );
 
   const resetFilters = () => {
@@ -260,6 +279,7 @@ export default function ExamensEtudiant() {
     setSpecialiteFilter("");
     setNiveauFilter("");
     setTypeFilter("");
+    setTermineFilter("");
     setCurrentPage(1);
   };
 
@@ -322,7 +342,7 @@ export default function ExamensEtudiant() {
         </div>
 
         {/* Barre de recherche et filtres */}
-        <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div className="relative">
             <Search
               size={18}
@@ -387,6 +407,19 @@ export default function ExamensEtudiant() {
               </option>
             ))}
           </select>
+
+          <select
+            value={termineFilter}
+            onChange={(e) => {
+              setTermineFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+          >
+            <option value="">Tous les statuts</option>
+            <option value="non_termine">Non terminés</option>
+            <option value="termine">Terminés</option>
+          </select>
         </div>
 
         {hasActiveFilters && !loading && !error && filtered.length > 0 && (
@@ -423,18 +456,18 @@ export default function ExamensEtudiant() {
             <p className="mt-4 text-lg font-medium text-[#0F3D3E]">
               {onlyFavoris
                 ? "Aucun examen favori trouvé"
-                : search || specialiteFilter || niveauFilter || typeFilter
+                : search || specialiteFilter || niveauFilter || typeFilter || termineFilter
                 ? "Aucun examen ne correspond à vos critères"
                 : "Aucun examen disponible pour le moment"}
             </p>
             <p className="mt-1 text-sm text-[#737873]">
               {onlyFavoris
                 ? "Cliquez sur le cœur d'un examen pour l'ajouter à vos favoris."
-                : search || specialiteFilter || niveauFilter || typeFilter
+                : search || specialiteFilter || niveauFilter || typeFilter || termineFilter
                 ? "Essayez avec d'autres filtres."
                 : "Les examens publiés par l’admin apparaîtront ici."}
             </p>
-            {(search || onlyFavoris || specialiteFilter || niveauFilter || typeFilter) && (
+            {(search || onlyFavoris || specialiteFilter || niveauFilter || typeFilter || termineFilter) && (
               <button
                 type="button"
                 onClick={() => {

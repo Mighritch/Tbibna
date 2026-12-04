@@ -42,6 +42,7 @@ export default function MesExamens() {
   const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [niveauFilter, setNiveauFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [termineFilter, setTermineFilter] = useState(""); // "" | "termine" | "non_termine"
   const [filtreAuteur, setFiltreAuteur] = useState("moi"); // "moi" | "confreres" | "favoris"
   const [togglingId, setTogglingId] = useState(null);
   const [termineId, setTermineId] = useState(null);
@@ -327,6 +328,10 @@ export default function MesExamens() {
     (ex) => !ex.estProprietaire && ex.isFavori
   ).length;
 
+  // Le statut « terminé » ne concerne que les examens des confrères :
+  // il est ignoré (et le filtre masqué) dans l'onglet « Mes examens ».
+  const effectiveTermineFilter = filtreAuteur === "moi" ? "" : termineFilter;
+
   const filtered = useMemo(() => {
     return examens.filter((ex) => {
       const matchSearch = ex.titre?.toLowerCase().includes(search.toLowerCase());
@@ -344,14 +349,34 @@ export default function MesExamens() {
         return false;
       }
 
+      if (effectiveTermineFilter === "termine" && !ex.isTermine) {
+        return false;
+      }
+
+      if (effectiveTermineFilter === "non_termine" && ex.isTermine) {
+        return false;
+      }
+
       if (filtreAuteur === "moi") return ex.estProprietaire;
       if (filtreAuteur === "favoris") return !ex.estProprietaire && ex.isFavori;
       return !ex.estProprietaire;
     });
-  }, [examens, search, specialiteFilter, niveauFilter, typeFilter, filtreAuteur]);
+  }, [
+    examens,
+    search,
+    specialiteFilter,
+    niveauFilter,
+    typeFilter,
+    effectiveTermineFilter,
+    filtreAuteur,
+  ]);
 
   const hasActiveFilters = Boolean(
-    search || specialiteFilter || niveauFilter || typeFilter
+    search ||
+      specialiteFilter ||
+      niveauFilter ||
+      typeFilter ||
+      effectiveTermineFilter
   );
 
   const resetFilters = () => {
@@ -359,6 +384,7 @@ export default function MesExamens() {
     setSpecialiteFilter("");
     setNiveauFilter("");
     setTypeFilter("");
+    setTermineFilter("");
     setCurrentPage(1);
   };
 
@@ -525,6 +551,21 @@ export default function MesExamens() {
               </option>
             ))}
           </select>
+
+          {filtreAuteur !== "moi" && (
+            <select
+              value={termineFilter}
+              onChange={(e) => {
+                setTermineFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2.5 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+            >
+              <option value="">Tous les statuts</option>
+              <option value="non_termine">Non terminés</option>
+              <option value="termine">Terminés</option>
+            </select>
+          )}
 
           <div className="relative w-full sm:w-72">
             <Search
