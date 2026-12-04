@@ -118,6 +118,8 @@ class NotificationController extends AbstractController
             } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
                 $lien = '/dashboard/etudiant/cours';
             }
+        } elseif ($n->getType() === 'nouvel_examen' && in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+            $lien = '/dashboard/admin/examens';
         }
 
         return [

@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Document\Examen;
 use App\Document\InscriptionExamen;
+use App\Document\Notification;
 use App\Document\User;
 use App\Repository\ExamenRepository;
 use App\Repository\InscriptionExamenRepository;
@@ -25,9 +26,6 @@ class ExamenController extends AbstractController
         private readonly InscriptionExamenRepository $inscriptionRepository
     ) {}
 
-    /**
-     * Retourne les référentiels (spécialités, niveaux, types d'examen) pour les formulaires et filtres
-     */
     #[Route('/referentiels', name: 'examen_referentiels', methods: ['GET'])]
     public function referentiels(): JsonResponse
     {
@@ -42,9 +40,8 @@ class ExamenController extends AbstractController
     #[IsGranted('ROLE_ETUDIANT')]
     public function listPublished(Request $request): JsonResponse
     {
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user) {
+        if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -87,16 +84,12 @@ class ExamenController extends AbstractController
         return $this->json($data);
     }
 
-    /**
-     * Ajouter ou retirer un examen des favoris
-     */
     #[Route('/{id}/favori', name: 'examen_toggle_favori', methods: ['POST'])]
     #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
     public function toggleFavori(string $id): JsonResponse
     {
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user || !$user->getId()) {
+        if (!$user instanceof User || !$user->getId()) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -142,9 +135,8 @@ class ExamenController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user) {
+        if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -181,9 +173,8 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Cet examen n\'est pas publié'], Response::HTTP_FORBIDDEN);
         }
 
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user) {
+        if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -222,9 +213,8 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user) {
+        if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -257,7 +247,6 @@ class ExamenController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        // Si une note est calculée/envoyée lors de la soumission, on met à jour min et max sur l'examen
         if (isset($data['note']) && is_numeric($data['note'])) {
             $examen->enregistrerNote((float) $data['note']);
         }
@@ -278,9 +267,8 @@ class ExamenController extends AbstractController
     #[IsGranted('ROLE_MEDECIN')]
     public function listForMedecin(): JsonResponse
     {
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user) {
+        if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -294,7 +282,7 @@ class ExamenController extends AbstractController
             $auteurNom = null;
             if (!$estProprietaire && $e->getMedecinId()) {
                 $auteur = $this->dm->getRepository(User::class)->find($e->getMedecinId());
-                if ($auteur) {
+                if ($auteur instanceof User) {
                     $auteurNom = method_exists($auteur, 'getNomComplet')
                         ? $auteur->getNomComplet()
                         : trim(($auteur->getPrenom() ?? '') . ' ' . ($auteur->getNom() ?? ''));
@@ -336,9 +324,8 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Format JSON invalide'], Response::HTTP_BAD_REQUEST);
         }
 
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user) {
+        if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -380,11 +367,31 @@ class ExamenController extends AbstractController
                 ? (float) $data['meilleureNote']
                 : null
         );
-        $examen->setMedecinId($user->getId());
+        $examen->setMedecinId((string) $user->getId());
         $examen->setStatut('brouillon');
         $examen->setQuestions($data['questions'] ?? []);
 
         $this->dm->persist($examen);
+
+        $medecinNom = method_exists($user, 'getNomComplet')
+            ? $user->getNomComplet()
+            : trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? ''));
+        $auteurLabel = $medecinNom !== '' ? 'Dr. ' . $medecinNom : ($user->getEmail() ?? 'Un médecin');
+
+        $notification = new Notification();
+        $notification->setType('nouvel_examen');
+        $notification->setTitre('Nouvel examen à valider');
+        $notification->setMessage(sprintf(
+            '%s a soumis l\'examen « %s » (%s - %s) pour validation.',
+            $auteurLabel,
+            $examen->getTitre(),
+            $examen->getSpecialite(),
+            $examen->getNiveau()
+        ));
+        $notification->setLien('/dashboard/admin/examens');
+        $notification->setDestinataireRole('ROLE_ADMIN');
+
+        $this->dm->persist($notification);
         $this->dm->flush();
 
         return $this->json([
@@ -404,9 +411,8 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        /** @var User|null $user */
         $user = $this->getUser();
-        if (!$user) {
+        if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
