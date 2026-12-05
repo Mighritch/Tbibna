@@ -19,6 +19,7 @@ import {
   ListChecks,
   RotateCcw,
   TrendingUp,
+  MessageSquare,
 } from "lucide-react";
 
 const SPECIALITES_EXAMEN = [
@@ -59,7 +60,7 @@ export default function ExamensEtudiant() {
   const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [niveauFilter, setNiveauFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
-  const [termineFilter, setTermineFilter] = useState(""); // "" | "termine" | "non_termine"
+  const [termineFilter, setTermineFilter] = useState("");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [inscrivantId, setInscrivantId] = useState(null);
   const [favoriLoading, setFavoriLoading] = useState({});
@@ -294,7 +295,6 @@ export default function ExamensEtudiant() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] py-8 px-4 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        {/* Header */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0F3D3E] text-[#D4AF37]">
@@ -341,7 +341,6 @@ export default function ExamensEtudiant() {
           </button>
         </div>
 
-        {/* Barre de recherche et filtres */}
         <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div className="relative">
             <Search
@@ -437,7 +436,6 @@ export default function ExamensEtudiant() {
           </div>
         )}
 
-        {/* Contenu */}
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20">
             <Loader2 size={40} className="animate-spin text-[#0F3D3E]" />
@@ -486,6 +484,8 @@ export default function ExamensEtudiant() {
               {paginatedExamens.map((examen) => {
                 const isFav = Boolean(examen.isFavori);
                 const isTogglingFav = Boolean(favoriLoading[examen.id]);
+                const aUneTentative = examen.maTentativeNumero !== null && examen.maTentativeNumero !== undefined;
+                const estEnAttenteCorrection = aUneTentative && !examen.monCorrigee && examen.monEnAttenteCorrection;
 
                 return (
                   <div
@@ -586,6 +586,44 @@ export default function ExamensEtudiant() {
                         </div>
                       </div>
 
+                      {aUneTentative && (
+                        <div
+                          className={`mt-3 rounded-xl border p-3 text-xs ${
+                            estEnAttenteCorrection
+                              ? "border-amber-200 bg-amber-50/70 text-amber-900"
+                              : examen.monReussi
+                              ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                              : "border-red-200 bg-red-50/70 text-red-900"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Award size={14} />
+                              {estEnAttenteCorrection
+                                ? "En attente de correction par le médecin"
+                                : `Ma note (tentative ${examen.maTentativeNumero}) : ${examen.maNote}/${examen.pointsTotaux}`}
+                            </span>
+                            {!estEnAttenteCorrection && examen.maNote !== null && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  examen.monReussi
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-red-100 text-red-800"
+                                }`}
+                              >
+                                {examen.monReussi ? "Réussi" : "Échoué"}
+                              </span>
+                            )}
+                          </div>
+                          {examen.monCommentaire && (
+                            <p className="mt-1.5 flex items-start gap-1.5 text-xs opacity-90">
+                              <MessageSquare size={13} className="mt-0.5 shrink-0" />
+                              <span>{examen.monCommentaire}</span>
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                       {(examen.noteMinimaleObtenue !== null ||
                         examen.meilleureNote !== null) && (
                         <div className="mt-3 flex items-center gap-2 text-xs text-[#0F3D3E] bg-[#FAF8F5] rounded-lg px-3 py-1.5 border border-[#E6E1D5]/70">
@@ -614,7 +652,7 @@ export default function ExamensEtudiant() {
                           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/25 transition-all duration-200 hover:scale-[1.01] hover:from-emerald-500 hover:to-teal-500 hover:shadow-lg"
                         >
                           <CheckCircle2 size={18} />
-                          Commencer l’examen
+                          {aUneTentative ? "Voir mes résultats / Repasser" : "Commencer l’examen"}
                         </button>
                       ) : (
                         <button
@@ -664,7 +702,6 @@ export default function ExamensEtudiant() {
               })}
             </div>
 
-            {/* Contrôles de pagination */}
             {totalPages > 1 && (
               <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E1D5] pt-6">
                 <p className="text-sm text-[#737873]">

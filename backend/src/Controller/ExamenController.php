@@ -58,6 +58,7 @@ class ExamenController extends AbstractController
             );
 
             $questionsCount = count($this->questionsNormalisees($e));
+            $maResultat = $this->dernierResultatUtilisateur((string) $e->getId(), (string) $user->getId());
 
             return [
                 'id' => $e->getId(),
@@ -78,7 +79,7 @@ class ExamenController extends AbstractController
                 'inscrit' => $inscrit,
                 'isFavori' => $e->isFavoriByUser($user->getId()),
                 'isTermine' => $e->isTermineByUser($user->getId()),
-            ];
+            ] + $maResultat;
         }, $examens);
 
         return $this->json($data);
@@ -117,6 +118,17 @@ class ExamenController extends AbstractController
                     ->execute();
             }
 
+            $maResultat = !$estProprietaire
+                ? $this->dernierResultatUtilisateur((string) $e->getId(), (string) $user->getId())
+                : [
+                    'maNote' => null,
+                    'monReussi' => null,
+                    'monCorrigee' => false,
+                    'monEnAttenteCorrection' => false,
+                    'monCommentaire' => null,
+                    'maTentativeNumero' => null,
+                ];
+
             return [
                 'id' => $e->getId(),
                 'titre' => $e->getTitre(),
@@ -139,7 +151,7 @@ class ExamenController extends AbstractController
                 'isFavori' => !$estProprietaire && $e->isFavoriByUser($user->getId()),
                 'isTermine' => !$estProprietaire && $e->isTermineByUser($user->getId()),
                 'inscrit' => !$estProprietaire && $this->inscriptionRepository->isInscrit($e->getId(), $user->getId()),
-            ];
+            ] + $maResultat;
         }, $examens);
 
         return $this->json($data);
@@ -781,6 +793,11 @@ class ExamenController extends AbstractController
         $tentative->setCorrecteurId($user instanceof User ? (string) $user->getId() : null);
         $tentative->setDateCorrection(new \DateTimeImmutable());
 
+        $inscription = $this->inscriptionRepository->findByExamenAndEtudiant((string) $examen->getId(), (string) $tentative->getUserId());
+        if ($inscription) {
+            $inscription->setStatut('corrigé');
+        }
+
         $this->recalculerStatsExamen($examen);
         $this->dm->flush();
 
@@ -1037,6 +1054,37 @@ class ExamenController extends AbstractController
         $this->dm->flush();
 
         return $this->json(['message' => 'Examen supprimé avec succès.']);
+    }
+
+    private function dernierResultatUtilisateur(string $examenId, string $userId): array
+    {
+        $tentative = $this->dm->createQueryBuilder(TentativeExamen::class)
+            ->field('examenId')->equals($examenId)
+            ->field('userId')->equals($userId)
+            ->field('statut')->equals(TentativeExamen::STATUT_SOUMIS)
+            ->sort('numero', 'desc')
+            ->getQuery()
+            ->getSingleResult();
+
+        if (!$tentative instanceof TentativeExamen) {
+            return [
+                'maNote' => null,
+                'monReussi' => null,
+                'monCorrigee' => false,
+                'monEnAttenteCorrection' => false,
+                'monCommentaire' => null,
+                'maTentativeNumero' => null,
+            ];
+        }
+
+        return [
+            'maNote' => $tentative->getNote(),
+            'monReussi' => $tentative->isReussi(),
+            'monCorrigee' => $tentative->isCorrigee(),
+            'monEnAttenteCorrection' => $tentative->isEnAttenteCorrection(),
+            'monCommentaire' => $tentative->getCommentaire(),
+            'maTentativeNumero' => $tentative->getNumero(),
+        ];
     }
 
     private function questionsDansInstructions(Examen $examen): bool

@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck } from "lucide-react";
+import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck, MessageSquare } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import SoumissionsExamen from "../medecin/SoumssionsExamen";
 import {
@@ -19,8 +19,8 @@ export default function MesExamens() {
   const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [niveauFilter, setNiveauFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
-  const [termineFilter, setTermineFilter] = useState(""); // "" | "termine" | "non_termine"
-  const [filtreAuteur, setFiltreAuteur] = useState("moi"); // "moi" | "confreres" | "favoris"
+  const [termineFilter, setTermineFilter] = useState("");
+  const [filtreAuteur, setFiltreAuteur] = useState("moi");
   const [togglingId, setTogglingId] = useState(null);
   const [termineId, setTermineId] = useState(null);
   const [inscrivantId, setInscrivantId] = useState(null);
@@ -102,7 +102,6 @@ export default function MesExamens() {
 
       if (res.ok) {
         setInscritsList(Array.isArray(data.inscrits) ? data.inscrits : []);
-        // Synchroniser le compteur sur la carte
         setExamens((prev) =>
           prev.map((ex) =>
             ex.id === examen.id
@@ -485,7 +484,6 @@ export default function MesExamens() {
         </button>
       </div>
 
-      {/* Onglets + recherche + filtres */}
       <div className="mb-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="inline-flex flex-wrap rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-1 w-fit">
           <button
@@ -669,231 +667,278 @@ export default function MesExamens() {
       ) : (
         <>
           <div className="grid gap-5 sm:grid-cols-2">
-            {paginatedExamens.map((examen) => (
-              <div
-                key={examen.id}
-                className="flex flex-col justify-between rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm hover:shadow-md transition"
-              >
-                <div>
-                  {/* Badge propriétaire / confrère + statut + bouton favori */}
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    {examen.estProprietaire ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#0F3D3E]/10 text-[#0F3D3E]">
-                        <UserCheck size={12} />
-                        Mon examen
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
-                        <Users size={12} />
-                        {examen.auteurNom ? `Dr. ${examen.auteurNom}` : "Confrère"}
-                      </span>
-                    )}
+            {paginatedExamens.map((examen) => {
+              const aUneTentative =
+                !examen.estProprietaire &&
+                examen.maTentativeNumero !== null &&
+                examen.maTentativeNumero !== undefined;
+              const estEnAttenteCorrection =
+                aUneTentative &&
+                !examen.monCorrigee &&
+                examen.monEnAttenteCorrection;
 
-                    <div className="flex items-center gap-2">
-                      {renderStatutBadge(examen.statut)}
-
-                      {!examen.estProprietaire && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleFavori(examen.id)}
-                          disabled={togglingId === examen.id}
-                          title={
-                            examen.isFavori
-                              ? "Retirer des favoris"
-                              : "Ajouter aux favoris"
-                          }
-                          className="rounded-full p-1.5 text-[#737873] hover:bg-red-50 hover:text-red-500 transition disabled:opacity-50"
-                        >
-                          <Heart
-                            size={18}
-                            className={
-                              examen.isFavori
-                                ? "fill-red-500 text-red-500"
-                                : "text-[#737873]"
-                            }
-                          />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Badges Spécialité, Niveau, Type */}
-                  <div className="flex flex-wrap gap-1.5 mb-2.5">
-                    {examen.specialite && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[#FAF8F5] border border-[#E6E1D5] px-2 py-0.5 text-xs font-medium text-[#0F3D3E]">
-                        <Stethoscope size={12} className="text-[#D4AF37]" />
-                        {examen.specialite}
-                      </span>
-                    )}
-                    {examen.niveau && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">
-                        <Layers size={12} />
-                        {examen.niveau}
-                      </span>
-                    )}
-                    {examen.typeExamen && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700">
-                        <ListChecks size={12} />
-                        {examen.typeExamen}
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 className="font-semibold text-[#0F3D3E] text-lg line-clamp-2">
-                    {examen.titre}
-                  </h3>
-
-                  <div className="mt-4 space-y-2 text-sm text-[#737873]">
-                    <div className="flex items-center gap-2">
-                      <Clock size={14} />
-                      {examen.duree} min
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Award size={14} />
-                      {examen.pointsTotaux} points (passage : {examen.pointsDePassage})
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <RotateCcw size={14} />
-                      Tentatives max : {examen.tentativeMax ?? 1}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <FileText size={14} />
-                      {examen.questionsCount} question(s)
-                    </div>
-                    {examen.estProprietaire && (
-                      <div className="flex items-center gap-2 text-[#0F3D3E] font-medium">
-                        <Users size={14} className="text-emerald-600" />
-                        <span>
-                          {examen.inscritsCount ?? 0} inscrit{(examen.inscritsCount ?? 0) > 1 ? "s" : ""}
+              return (
+                <div
+                  key={examen.id}
+                  className="flex flex-col justify-between rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm hover:shadow-md transition"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      {examen.estProprietaire ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#0F3D3E]/10 text-[#0F3D3E]">
+                          <UserCheck size={12} />
+                          Mon examen
                         </span>
-                      </div>
-                    )}
-                    {(examen.noteMinimaleObtenue !== null ||
-                      examen.meilleureNote !== null) && (
-                      <div className="flex items-center gap-2 text-xs text-[#0F3D3E] bg-[#FAF8F5] rounded-lg px-2.5 py-1.5 border border-[#E6E1D5]/70">
-                        <TrendingUp size={14} className="text-[#D4AF37]" />
-                        <span>
-                          Notes obtenues — Min :{" "}
-                          <strong>
-                            {examen.noteMinimaleObtenue ?? "-"}/{examen.pointsTotaux}
-                          </strong>{" "}
-                          | Max :{" "}
-                          <strong>
-                            {examen.meilleureNote ?? "-"}/{examen.pointsTotaux}
-                          </strong>
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-[#E6E1D5]/60">
-                  <p className="text-xs text-[#A0A0A0]">
-                    Créé le {examen.dateCreation}
-                  </p>
-
-                  {examen.estProprietaire && (
-                    <div className="mt-3 space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => openInscritsModal(examen)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#0F3D3E] hover:text-white transition"
-                      >
-                        <Users size={14} />
-                        Voir les inscrits ({examen.inscritsCount ?? 0})
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setSoumissionsExamen(examen)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#D4AF37] transition"
-                      >
-                        <ClipboardCheck size={14} />
-                        Voir les soumissions &amp; noter
-                      </button>
-
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(examen)}
-                          disabled={deletingId === examen.id}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60 transition"
-                        >
-                          <Pencil size={14} />
-                          Modifier
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(examen)}
-                          disabled={deletingId === examen.id}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60 transition"
-                        >
-                          <Trash2 size={14} />
-                          {deletingId === examen.id ? "..." : "Supprimer"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!examen.estProprietaire && examen.statut === "publié" && (
-                    <div className="mt-3 space-y-2">
-                      {examen.inscrit ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate(`/dashboard/medecin/examens/${examen.id}/passer`)
-                            }
-                            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:scale-[1.01] hover:from-emerald-500 hover:to-teal-500 hover:shadow-md"
-                          >
-                            <PlayCircle size={15} />
-                            Commencer l'examen
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleToggleTermine(examen.id)}
-                            disabled={termineId === examen.id}
-                            className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-60 ${
-                              examen.isTermine
-                                ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
-                                : "border-[#E6E1D5] bg-[#FAF8F5] text-[#0F3D3E] hover:bg-[#F0ECE1]"
-                            }`}
-                          >
-                            <CheckCheck size={14} />
-                            {examen.isTermine
-                              ? "Terminé (annuler)"
-                              : "Marquer comme terminé"}
-                          </button>
-                        </>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleInscrire(examen.id)}
-                          disabled={inscrivantId === examen.id}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-4 py-2.5 text-xs font-bold text-[#0F3D3E] shadow-md shadow-amber-500/30 transition-all duration-200 hover:scale-[1.01] hover:from-amber-300 hover:to-yellow-400 hover:shadow-lg hover:shadow-amber-500/40 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
-                        >
-                          {inscrivantId === examen.id ? (
-                            <>
-                              <Loader2 size={15} className="animate-spin" />
-                              Inscription...
-                            </>
-                          ) : (
-                            <>
-                              <UserPlus size={15} />
-                              S'inscrire à l'examen
-                            </>
-                          )}
-                        </button>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
+                          <Users size={12} />
+                          {examen.auteurNom ? `Dr. ${examen.auteurNom}` : "Confrère"}
+                        </span>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        {renderStatutBadge(examen.statut)}
+
+                        {!examen.estProprietaire && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleFavori(examen.id)}
+                            disabled={togglingId === examen.id}
+                            title={
+                              examen.isFavori
+                                ? "Retirer des favoris"
+                                : "Ajouter aux favoris"
+                            }
+                            className="rounded-full p-1.5 text-[#737873] hover:bg-red-50 hover:text-red-500 transition disabled:opacity-50"
+                          >
+                            <Heart
+                              size={18}
+                              className={
+                                examen.isFavori
+                                  ? "fill-red-500 text-red-500"
+                                  : "text-[#737873]"
+                              }
+                            />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 mb-2.5">
+                      {examen.specialite && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#FAF8F5] border border-[#E6E1D5] px-2 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                          <Stethoscope size={12} className="text-[#D4AF37]" />
+                          {examen.specialite}
+                        </span>
+                      )}
+                      {examen.niveau && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">
+                          <Layers size={12} />
+                          {examen.niveau}
+                        </span>
+                      )}
+                      {examen.typeExamen && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700">
+                          <ListChecks size={12} />
+                          {examen.typeExamen}
+                        </span>
                       )}
                     </div>
-                  )}
+
+                    <h3 className="font-semibold text-[#0F3D3E] text-lg line-clamp-2">
+                      {examen.titre}
+                    </h3>
+
+                    <div className="mt-4 space-y-2 text-sm text-[#737873]">
+                      <div className="flex items-center gap-2">
+                        <Clock size={14} />
+                        {examen.duree} min
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Award size={14} />
+                        {examen.pointsTotaux} points (passage : {examen.pointsDePassage})
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <RotateCcw size={14} />
+                        Tentatives max : {examen.tentativeMax ?? 1}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <FileText size={14} />
+                        {examen.questionsCount} question(s)
+                      </div>
+                      {examen.estProprietaire && (
+                        <div className="flex items-center gap-2 text-[#0F3D3E] font-medium">
+                          <Users size={14} className="text-emerald-600" />
+                          <span>
+                            {examen.inscritsCount ?? 0} inscrit{(examen.inscritsCount ?? 0) > 1 ? "s" : ""}
+                          </span>
+                        </div>
+                      )}
+
+                      {aUneTentative && (
+                        <div
+                          className={`rounded-xl border p-3 text-xs ${
+                            estEnAttenteCorrection
+                              ? "border-amber-200 bg-amber-50/70 text-amber-900"
+                              : examen.monReussi
+                              ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                              : "border-red-200 bg-red-50/70 text-red-900"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Award size={14} />
+                              {estEnAttenteCorrection
+                                ? "En attente de correction par le confrère"
+                                : `Ma note (tentative ${examen.maTentativeNumero}) : ${examen.maNote}/${examen.pointsTotaux}`}
+                            </span>
+                            {!estEnAttenteCorrection && examen.maNote !== null && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  examen.monReussi
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-red-100 text-red-800"
+                                }`}
+                              >
+                                {examen.monReussi ? "Réussi" : "Échoué"}
+                              </span>
+                            )}
+                          </div>
+                          {examen.monCommentaire && (
+                            <p className="mt-1.5 flex items-start gap-1.5 text-xs opacity-90">
+                              <MessageSquare size={13} className="mt-0.5 shrink-0" />
+                              <span>{examen.monCommentaire}</span>
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {(examen.noteMinimaleObtenue !== null ||
+                        examen.meilleureNote !== null) && (
+                        <div className="flex items-center gap-2 text-xs text-[#0F3D3E] bg-[#FAF8F5] rounded-lg px-2.5 py-1.5 border border-[#E6E1D5]/70">
+                          <TrendingUp size={14} className="text-[#D4AF37]" />
+                          <span>
+                            Notes obtenues — Min :{" "}
+                            <strong>
+                              {examen.noteMinimaleObtenue ?? "-"}/{examen.pointsTotaux}
+                            </strong>{" "}
+                            | Max :{" "}
+                            <strong>
+                              {examen.meilleureNote ?? "-"}/{examen.pointsTotaux}
+                            </strong>
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-[#E6E1D5]/60">
+                    <p className="text-xs text-[#A0A0A0]">
+                      Créé le {examen.dateCreation}
+                    </p>
+
+                    {examen.estProprietaire && (
+                      <div className="mt-3 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => openInscritsModal(examen)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#0F3D3E] hover:text-white transition"
+                        >
+                          <Users size={14} />
+                          Voir les inscrits ({examen.inscritsCount ?? 0})
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSoumissionsExamen(examen)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#D4AF37] transition"
+                        >
+                          <ClipboardCheck size={14} />
+                          Voir les soumissions &amp; noter
+                        </button>
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(examen)}
+                            disabled={deletingId === examen.id}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60 transition"
+                          >
+                            <Pencil size={14} />
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(examen)}
+                            disabled={deletingId === examen.id}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60 transition"
+                          >
+                            <Trash2 size={14} />
+                            {deletingId === examen.id ? "..." : "Supprimer"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!examen.estProprietaire && examen.statut === "publié" && (
+                      <div className="mt-3 space-y-2">
+                        {examen.inscrit ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/dashboard/medecin/examens/${examen.id}/passer`)
+                              }
+                              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:scale-[1.01] hover:from-emerald-500 hover:to-teal-500 hover:shadow-md"
+                            >
+                              <PlayCircle size={15} />
+                              {aUneTentative ? "Voir mes résultats / Repasser" : "Commencer l'examen"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTermine(examen.id)}
+                              disabled={termineId === examen.id}
+                              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                                examen.isTermine
+                                  ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
+                                  : "border-[#E6E1D5] bg-[#FAF8F5] text-[#0F3D3E] hover:bg-[#F0ECE1]"
+                              }`}
+                            >
+                              <CheckCheck size={14} />
+                              {examen.isTermine
+                                ? "Terminé (annuler)"
+                                : "Marquer comme terminé"}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleInscrire(examen.id)}
+                            disabled={inscrivantId === examen.id}
+                            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-4 py-2.5 text-xs font-bold text-[#0F3D3E] shadow-md shadow-amber-500/30 transition-all duration-200 hover:scale-[1.01] hover:from-amber-300 hover:to-yellow-400 hover:shadow-lg hover:shadow-amber-500/40 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
+                          >
+                            {inscrivantId === examen.id ? (
+                              <>
+                                <Loader2 size={15} className="animate-spin" />
+                                Inscription...
+                              </>
+                            ) : (
+                              <>
+                                <UserPlus size={15} />
+                                S'inscrire à l'examen
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Contrôles de pagination */}
           {totalPages > 1 && (
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E1D5] pt-6">
               <p className="text-sm text-[#737873]">
@@ -957,7 +1002,6 @@ export default function MesExamens() {
         </>
       )}
 
-      {/* Modal de liste des inscrits */}
       {inscritsModalExamen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -992,7 +1036,6 @@ export default function MesExamens() {
               </button>
             </div>
 
-            {/* Barre de recherche dans la modale */}
             {!loadingInscrits && !inscritsError && inscritsList.length > 0 && (
               <div className="relative mb-4">
                 <Search
@@ -1009,7 +1052,6 @@ export default function MesExamens() {
               </div>
             )}
 
-            {/* Contenu de la liste */}
             <div className="flex-1 overflow-y-auto pr-1">
               {loadingInscrits ? (
                 <div className="flex flex-col items-center justify-center py-12">
@@ -1083,7 +1125,12 @@ export default function MesExamens() {
                       </div>
 
                       <div className="self-start sm:self-center">
-                        {inscrit.statut === "soumis" || inscrit.isTermine ? (
+                        {inscrit.statut === "corrigé" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                            <CheckCheck size={13} />
+                            Noté / Corrigé
+                          </span>
+                        ) : inscrit.statut === "soumis" || inscrit.isTermine ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700">
                             <CheckCheck size={13} />
                             Soumis / Terminé
@@ -1113,7 +1160,6 @@ export default function MesExamens() {
         </div>
       )}
 
-      {/* Modal des soumissions (étudiants + médecins) */}
       {soumissionsExamen && (
         <SoumissionsExamen
           examen={soumissionsExamen}
@@ -1122,7 +1168,6 @@ export default function MesExamens() {
         />
       )}
 
-      {/* Modal de modification */}
       {editingExamen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
