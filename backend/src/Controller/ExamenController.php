@@ -784,26 +784,61 @@ class ExamenController extends AbstractController
             : null;
 
         $user = $this->getUser();
+        $reussi = $note >= (float) ($examen->getPointsDePassage() ?? 0);
 
         $tentative->setNote($note);
-        $tentative->setReussi($note >= (float) ($examen->getPointsDePassage() ?? 0));
+        $tentative->setReussi($reussi);
         $tentative->setEnAttenteCorrection(false);
         $tentative->setCorrigee(true);
         $tentative->setCommentaire($commentaire !== '' ? $commentaire : null);
         $tentative->setCorrecteurId($user instanceof User ? (string) $user->getId() : null);
         $tentative->setDateCorrection(new \DateTimeImmutable());
 
-        $inscription = $this->inscriptionRepository->findByExamenAndEtudiant((string) $examen->getId(), (string) $tentative->getUserId());
+        $candidatId = (string) $tentative->getUserId();
+
+        $inscription = $this->inscriptionRepository->findByExamenAndEtudiant((string) $examen->getId(), $candidatId);
         if ($inscription) {
             $inscription->setStatut('corrigé');
         }
 
         $this->recalculerStatsExamen($examen);
+
+        if ($candidatId !== '' && (!$user instanceof User || (string) $user->getId() !== $candidatId)) {
+            $medecinLabel = 'Le médecin';
+            if ($user instanceof User) {
+                $medecinNom = method_exists($user, 'getNomComplet')
+                    ? $user->getNomComplet()
+                    : trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? ''));
+                $medecinLabel = $medecinNom !== '' ? 'Dr. ' . $medecinNom : ($user->getEmail() ?? 'Le médecin');
+            }
+
+            $noteAffichee = rtrim(rtrim(number_format($note, 2, '.', ''), '0'), '.');
+            $maxAffiche = rtrim(rtrim(number_format($max, 2, '.', ''), '0'), '.');
+            $statutResultat = $reussi ? 'Réussi' : 'Échoué';
+
+            $notification = new Notification();
+            $notification->setType('examen_note');
+            $notification->setTitre('Examen corrigé et noté');
+            $notification->setMessage(sprintf(
+                '%s a corrigé votre soumission (tentative n°%d) pour l\'examen « %s ». Note obtenue : %s/%s (%s).',
+                $medecinLabel,
+                $tentative->getNumero(),
+                $examen->getTitre() ?? 'Examen',
+                $noteAffichee,
+                $maxAffiche,
+                $statutResultat
+            ));
+            $notification->setLien('/dashboard/etudiant/examens');
+            $notification->setDestinataireUserId($candidatId);
+
+            $this->dm->persist($notification);
+        }
+
         $this->dm->flush();
 
         return $this->json([
             'message' => 'Note enregistrée',
-            'soumission' => $this->resumeTentative($tentative) + $this->infosParticipant((string) $tentative->getUserId()),
+            'soumission' => $this->resumeTentative($tentative) + $this->infosParticipant($candidatId),
         ]);
     }
 
