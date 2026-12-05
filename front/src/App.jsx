@@ -5,16 +5,13 @@ import Register from "./Components/auth/Register";
 import ProtectedRoute from "./Components/auth/ProtectedRoute";
 import RoleRedirect from "./Components/auth/RoleRedirect";
 
-// Imports Étudiant (déplacés dans dashboard/etudiant/)
 import DashboardEtudiant from "./Components/dashboard/etudiant/DashboardEtudiant";
 import CoursEtudiant from "./Components/dashboard/etudiant/CoursEtudiant";
 import ActivitesEtudiant from "./Components/dashboard/etudiant/ActiviteEtudiant";
 import ExamensEtudiant from "./Components/dashboard/etudiant/ExamensEtudiant";
-import PasserExamen from "./Components/dashboard/etudiant/PasserExamen";
 import FormationsEtudiant from "./Components/dashboard/etudiant/FormationsEtudiant";
 import EvenementsEtudiant from "./Components/dashboard/etudiant/EvenementEtudiant";
 
-// Imports Médecin (déplacés dans dashboard/medecin/)
 import DashboardMedecin from "./Components/dashboard/medecin/DashboardMedecin";
 import MesCours from "./Components/dashboard/medecin/MesCours";
 import MesActivites from "./Components/dashboard/medecin/MesActivites";
@@ -22,7 +19,6 @@ import MesExamens from "./Components/dashboard/medecin/MesExamens";
 import MesFormations from "./Components/dashboard/medecin/MesFormations";
 import MesEvenements from "./Components/dashboard/medecin/MesEvenements";
 
-// Imports Formulaires & Détails Médecin (restés dans Components/medecin/)
 import AjouterCours from "./Components/medecin/AjouterCours";
 import AjouterActivite from "./Components/medecin/AjouterActivite";
 import AjouterExamen from "./Components/medecin/AjouterExamen";
@@ -33,7 +29,6 @@ import AjouterEvenement from "./Components/medecin/AjouterEvenement";
 import ModifierEvenement from "./Components/medecin/ModifierEvenement";
 import DetailEvenement from "./Components/medecin/DetailEvenement";
 
-// Imports Admin (déplacés dans dashboard/admin/ + restés dans dashboard/)
 import AdminExamens from "./Components/dashboard/admin/AdminExamens";
 import AdminFormations from "./Components/dashboard/admin/AdminFormations";
 import AdminEvenements from "./Components/dashboard/admin/AdminEvenements";
@@ -42,6 +37,7 @@ import AdminActivites from "./Components/dashboard/admin/AdminActivites";
 import AdminDetailFormation from "./Components/dashboard/admin/AdminDetailFormation";
 
 import Profile from "./Components/profile/Profile";
+import PasserExamen from "./Components/dashboard/shared/PasserExamen";
 
 import {
   BookOpen,
@@ -363,7 +359,6 @@ function App() {
 
           <Route path="/dashboard" element={<RoleRedirect />} />
 
-          {/* Routes Étudiant */}
           <Route
             path="/dashboard/etudiant"
             element={
@@ -404,7 +399,7 @@ function App() {
             path="/dashboard/etudiant/examens/:id"
             element={
               <ProtectedRoute allowedRoles={["ROLE_ETUDIANT"]}>
-                <PasserExamen />
+                <PasserExamen role="etudiant" />
               </ProtectedRoute>
             }
           />
@@ -427,7 +422,6 @@ function App() {
             }
           />
 
-          {/* Routes Médecin */}
           <Route
             path="/dashboard/medecin"
             element={
@@ -487,6 +481,15 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={["ROLE_MEDECIN"]}>
                 <AjouterExamen />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/dashboard/medecin/examens/:id/passer"
+            element={
+              <ProtectedRoute allowedRoles={["ROLE_MEDECIN"]}>
+                <PasserExamen role="medecin" />
               </ProtectedRoute>
             }
           />
@@ -563,7 +566,6 @@ function App() {
             }
           />
 
-          {/* Routes Admin */}
           <Route
             path="/dashboard/admin"
             element={
