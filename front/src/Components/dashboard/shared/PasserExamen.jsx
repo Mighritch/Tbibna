@@ -21,10 +21,6 @@ import {
   XCircle,
 } from "lucide-react";
 
-/* ------------------------------------------------------------------ */
-/* Utilitaires                                                        */
-/* ------------------------------------------------------------------ */
-
 async function api(url, options = {}) {
   const token = localStorage.getItem("token");
   const res = await fetch(url, {
@@ -36,12 +32,7 @@ async function api(url, options = {}) {
     },
   });
 
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    /* réponse vide */
-  }
+  const data = await res.json().catch(() => null);
 
   if (!res.ok) {
     throw new Error(data?.error || "Une erreur est survenue");
@@ -72,7 +63,7 @@ const saveDraft = (key, answers) => {
   try {
     sessionStorage.setItem(key, JSON.stringify(answers));
   } catch {
-    /* stockage indisponible */
+    return;
   }
 };
 
@@ -89,11 +80,10 @@ const clearDraft = (key) => {
   try {
     sessionStorage.removeItem(key);
   } catch {
-    /* ignore */
+    return;
   }
 };
 
-/** Texte lisible d'une réponse (candidat ou correction) */
 const describeAnswer = (question, value) => {
   if (
     value === null ||
@@ -105,9 +95,7 @@ const describeAnswer = (question, value) => {
   }
   if (question.type === "vf") {
     if (typeof value === "boolean") return value ? "Vrai" : "Faux";
-    return String(value).toLowerCase() === "vrai" || String(value) === "true"
-      ? "Vrai"
-      : "Faux";
+    return String(value).toLowerCase() === "vrai" || String(value) === "true" ? "Vrai" : "Faux";
   }
   if (question.type === "choix") {
     const list = Array.isArray(value) ? value : [value];
@@ -121,10 +109,6 @@ const describeAnswer = (question, value) => {
   return String(value);
 };
 
-/* ------------------------------------------------------------------ */
-/* Composant principal                                                */
-/* ------------------------------------------------------------------ */
-
 export default function PasserExamen({ role = "etudiant" }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -132,13 +116,13 @@ export default function PasserExamen({ role = "etudiant" }) {
   const backPath =
     role === "medecin" ? "/dashboard/medecin/examens" : "/dashboard/etudiant/examens";
 
-  const [phase, setPhase] = useState("loading"); // loading | intro | running | result | error
+  const [phase, setPhase] = useState("loading");
   const [error, setError] = useState("");
   const [examen, setExamen] = useState(null);
   const [historique, setHistorique] = useState(null);
 
   const [starting, setStarting] = useState(false);
-  const [tentative, setTentative] = useState(null); // { tentativeId, numeroTentative }
+  const [tentative, setTentative] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
   const [current, setCurrent] = useState(0);
@@ -154,41 +138,11 @@ export default function PasserExamen({ role = "etudiant" }) {
   const submittingRef = useRef(false);
   const draftKeyRef = useRef("");
 
-  // Synchronisation de la ref hors de la phase de rendu
   useEffect(() => {
     answersRef.current = answers;
   }, [answers]);
 
-  /* ---------- Chargement initial ---------- */
-  useEffect(() => {
-    let active = true;
-
-    const fetchInitialData = async () => {
-      try {
-        const [fiche, hist] = await Promise.all([
-          api(`/api/examens/${id}/etudiant`),
-          api(`/api/examens/${id}/resultats`),
-        ]);
-        if (!active) return;
-        setExamen(fiche);
-        setHistorique(hist);
-        setPhase("intro");
-      } catch (err) {
-        if (!active) return;
-        setError(err.message || "Impossible de charger l'examen");
-        setPhase("error");
-      }
-    };
-
-    fetchInitialData();
-
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  /* ---------- Rechargement manuel (boutons Réessayer / Repasser) ---------- */
-  const reloadIntro = useCallback(async () => {
+  const loadIntro = useCallback(async () => {
     setPhase("loading");
     setError("");
     try {
@@ -205,7 +159,36 @@ export default function PasserExamen({ role = "etudiant" }) {
     }
   }, [id]);
 
-  /* ---------- Démarrage / reprise ---------- */
+  useEffect(() => {
+    let ignore = false;
+
+    const fetchIntro = async () => {
+      try {
+        const [fiche, hist] = await Promise.all([
+          api(`/api/examens/${id}/etudiant`),
+          api(`/api/examens/${id}/resultats`),
+        ]);
+        if (!ignore) {
+          setExamen(fiche);
+          setHistorique(hist);
+          setError("");
+          setPhase("intro");
+        }
+      } catch (err) {
+        if (!ignore) {
+          setError(err.message || "Impossible de charger l'examen");
+          setPhase("error");
+        }
+      }
+    };
+
+    fetchIntro();
+
+    return () => {
+      ignore = true;
+    };
+  }, [id]);
+
   const startExam = async () => {
     if (starting) return;
     setStarting(true);
@@ -232,7 +215,6 @@ export default function PasserExamen({ role = "etudiant" }) {
     }
   };
 
-  /* ---------- Soumission ---------- */
   const submitExam = useCallback(async () => {
     if (submittingRef.current || !tentative) return;
     submittingRef.current = true;
@@ -259,7 +241,6 @@ export default function PasserExamen({ role = "etudiant" }) {
     }
   }, [id, tentative]);
 
-  /* ---------- Chronomètre ---------- */
   useEffect(() => {
     if (phase !== "running") return undefined;
 
@@ -267,7 +248,7 @@ export default function PasserExamen({ role = "etudiant" }) {
       const left = Math.max(0, Math.round((deadlineRef.current - Date.now()) / 1000));
       setSecondsLeft(left);
       if (left <= 0) {
-        submitExam(); // soumission automatique à la fin du temps
+        submitExam();
       }
     };
 
@@ -276,14 +257,12 @@ export default function PasserExamen({ role = "etudiant" }) {
     return () => clearInterval(timer);
   }, [phase, submitExam]);
 
-  /* ---------- Sauvegarde locale des réponses ---------- */
   useEffect(() => {
     if (phase === "running" && draftKeyRef.current) {
       saveDraft(draftKeyRef.current, answers);
     }
   }, [answers, phase]);
 
-  /* ---------- Avertissement avant de quitter ---------- */
   useEffect(() => {
     if (phase !== "running") return undefined;
     const handler = (e) => {
@@ -294,7 +273,6 @@ export default function PasserExamen({ role = "etudiant" }) {
     return () => window.removeEventListener("beforeunload", handler);
   }, [phase]);
 
-  /* ---------- Réponses ---------- */
   const setAnswer = (key, value) => setAnswers((prev) => ({ ...prev, [key]: value }));
 
   const toggleChoice = (question, index) => {
@@ -313,10 +291,6 @@ export default function PasserExamen({ role = "etudiant" }) {
     () => questions.filter((q) => isAnswered(q, answers[q.key])).length,
     [questions, answers]
   );
-
-  /* ================================================================ */
-  /* Rendu                                                            */
-  /* ================================================================ */
 
   if (phase === "loading") {
     return (
@@ -345,7 +319,7 @@ export default function PasserExamen({ role = "etudiant" }) {
             </button>
             <button
               type="button"
-              onClick={reloadIntro}
+              onClick={loadIntro}
               className="rounded-xl bg-[#0F3D3E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#082829]"
             >
               Réessayer
@@ -356,7 +330,6 @@ export default function PasserExamen({ role = "etudiant" }) {
     );
   }
 
-  /* ---------------------------- INTRO ---------------------------- */
   if (phase === "intro" && examen) {
     const restantes = historique?.tentativesRestantes ?? examen.tentativeMax ?? 1;
     const peutCommencer = restantes > 0 || historique?.enCours;
@@ -452,6 +425,12 @@ export default function PasserExamen({ role = "etudiant" }) {
                           {t.note === null ? "En attente" : t.reussi ? "Réussi" : "Échoué"}
                         </span>
                       </span>
+                      {t.commentaire && (
+                        <p className="w-full rounded-lg bg-[#FAF8F5] px-3 py-2 text-xs text-[#5c5a54]">
+                          <span className="font-semibold text-[#0F3D3E]">Commentaire du correcteur :</span>{" "}
+                          {t.commentaire}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -481,14 +460,12 @@ export default function PasserExamen({ role = "etudiant" }) {
     );
   }
 
-  /* --------------------------- PASSAGE --------------------------- */
   if (phase === "running" && questions.length > 0) {
     const q = questions[current];
     const lowTime = secondsLeft <= 60;
 
     return (
       <Shell wide>
-        {/* Barre du haut */}
         <div className="sticky top-0 z-20 -mx-4 mb-6 border-b border-[#E6E1D5] bg-[#FAF8F5]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
@@ -523,7 +500,6 @@ export default function PasserExamen({ role = "etudiant" }) {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
-          {/* Question */}
           <div className="rounded-3xl border border-[#E6E1D5] bg-white p-6 shadow-sm sm:p-8">
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-bold uppercase tracking-widest text-[#2A6B59]">
@@ -641,7 +617,6 @@ export default function PasserExamen({ role = "etudiant" }) {
             </div>
           </div>
 
-          {/* Navigation entre questions */}
           <aside className="h-fit rounded-3xl border border-[#E6E1D5] bg-white p-5 shadow-sm lg:sticky lg:top-28">
             <h3 className="text-sm font-semibold text-[#0F3D3E]">Navigation</h3>
             <div className="mt-3 grid grid-cols-5 gap-2">
@@ -678,7 +653,6 @@ export default function PasserExamen({ role = "etudiant" }) {
           </aside>
         </div>
 
-        {/* Erreur d'envoi (ex. soumission automatique échouée) */}
         {submitError && !confirmOpen && (
           <div className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 shadow-lg">
             <span>{submitError}</span>
@@ -692,7 +666,6 @@ export default function PasserExamen({ role = "etudiant" }) {
           </div>
         )}
 
-        {/* Confirmation */}
         {confirmOpen && (
           <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
             <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
@@ -740,7 +713,6 @@ export default function PasserExamen({ role = "etudiant" }) {
           </div>
         )}
 
-        {/* Soumission automatique en cours */}
         {submitting && !confirmOpen && (
           <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm">
             <Loader2 size={40} className="animate-spin text-[#0F3D3E]" />
@@ -753,7 +725,6 @@ export default function PasserExamen({ role = "etudiant" }) {
     );
   }
 
-  /* --------------------------- RÉSULTAT -------------------------- */
   if (phase === "result" && result) {
     const sansNote = result.note === null || result.note === undefined;
     const pct =
@@ -841,7 +812,7 @@ export default function PasserExamen({ role = "etudiant" }) {
                   type="button"
                   onClick={() => {
                     setResult(null);
-                    reloadIntro();
+                    loadIntro();
                   }}
                   className="inline-flex items-center gap-2 rounded-xl border border-[#E6E1D5] bg-white px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]"
                 >
@@ -924,10 +895,6 @@ export default function PasserExamen({ role = "etudiant" }) {
 
   return null;
 }
-
-/* ------------------------------------------------------------------ */
-/* Petits composants                                                  */
-/* ------------------------------------------------------------------ */
 
 function Shell({ children, wide = false }) {
   return (

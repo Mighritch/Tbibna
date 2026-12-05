@@ -1,16 +1,16 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite' // <-- 1. Import ajouté
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [
     react(),
-    tailwindcss(), // <-- 2. Plugin ajouté
+    tailwindcss(),
   ],
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         secure: false,
         cookieDomainRewrite: 'localhost',
@@ -25,10 +25,8 @@ export default defineConfig({
           })
         },
       },
-      // Sert les fichiers uploadés (PDF, Word, vidéo des cours) via le même
-      // domaine que le frontend, pour éviter tout souci de CORS/port.
       '/uploads': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         secure: false,
       },

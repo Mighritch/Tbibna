@@ -12,12 +12,10 @@ use App\Repository\InscriptionExamenRepository;
 use App\Service\ExamenCorrecteur;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/examens')]
 class ExamenController extends AbstractController
@@ -29,7 +27,7 @@ class ExamenController extends AbstractController
         private readonly ExamenCorrecteur $correcteur
     ) {}
 
-    #[Route('/referentiels', name: 'examen_referentiels', methods: ['GET'])]
+    #[Route('/referentiels', name: 'api_examens_referentiels', methods: ['GET'])]
     public function referentiels(): JsonResponse
     {
         return $this->json([
@@ -39,8 +37,7 @@ class ExamenController extends AbstractController
         ]);
     }
 
-    #[Route('/publies', name: 'examen_list_publies', methods: ['GET'])]
-    #[IsGranted('ROLE_ETUDIANT')]
+    #[Route('/publies', name: 'api_examens_publies', methods: ['GET'])]
     public function listPublished(Request $request): JsonResponse
     {
         $user = $this->getUser();
@@ -87,577 +84,7 @@ class ExamenController extends AbstractController
         return $this->json($data);
     }
 
-    #[Route('/{id}/favori', name: 'examen_toggle_favori', methods: ['POST'])]
-    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
-    public function toggleFavori(string $id): JsonResponse
-    {
-        $user = $this->getUser();
-        if (!$user instanceof User || !$user->getId()) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        $examen = $this->examenRepository->find($id);
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        if ($examen->getStatut() !== 'publié') {
-            return $this->json([
-                'error' => 'Cet examen ne peut pas être ajouté aux favoris'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        if ($examen->getMedecinId() === $user->getId()) {
-            return $this->json([
-                'error' => 'Vous ne pouvez pas ajouter votre propre examen aux favoris'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        $isFavori = $examen->toggleFavori($user->getId());
-        $this->dm->flush();
-
-        return $this->json([
-            'isFavori' => $isFavori,
-            'message' => $isFavori ? 'Examen ajouté aux favoris.' : 'Examen retiré des favoris.',
-        ]);
-    }
-
-    /**
-     * Marquer / démarquer un examen comme terminé (étudiants et médecins).
-     */
-    #[Route('/{id}/termine', name: 'examen_toggle_termine', methods: ['POST'])]
-    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
-    public function toggleTermine(string $id): JsonResponse
-    {
-        $user = $this->getUser();
-        if (!$user instanceof User || !$user->getId()) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        $examen = $this->examenRepository->find($id);
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        if ($examen->getStatut() !== 'publié') {
-            return $this->json([
-                'error' => 'Seul un examen publié peut être marqué comme terminé'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
-            return $this->json([
-                'error' => 'Vous ne pouvez pas marquer votre propre examen comme terminé'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        if (!$this->inscriptionRepository->isInscrit($id, $user->getId())) {
-            return $this->json([
-                'error' => 'Vous devez être inscrit à cet examen'
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        $isTermine = $examen->toggleTermine((string) $user->getId());
-        $this->dm->flush();
-
-        return $this->json([
-            'isTermine' => $isTermine,
-            'message' => $isTermine
-                ? 'Examen marqué comme terminé.'
-                : 'Examen remis en cours.',
-        ]);
-    }
-
-    /**
-     * Inscription à un examen publié : étudiants et médecins.
-     */
-    #[Route('/{id}/inscrire', name: 'examen_inscrire', methods: ['POST'])]
-    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
-    public function inscrire(string $id): JsonResponse
-    {
-        $examen = $this->examenRepository->find($id);
-
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        if ($examen->getStatut() !== 'publié') {
-            return $this->json([
-                'error' => 'Cet examen n\'est pas encore publié'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
-            return $this->json([
-                'error' => 'Vous ne pouvez pas vous inscrire à votre propre examen'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        if ($this->inscriptionRepository->isInscrit($id, $user->getId())) {
-            return $this->json([
-                'error' => 'Vous êtes déjà inscrit à cet examen'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        $inscription = new InscriptionExamen();
-        $inscription->setExamenId($id);
-        $inscription->setEtudiantId($user->getId());
-
-        $this->dm->persist($inscription);
-        $this->dm->flush();
-
-        return $this->json([
-            'message' => 'Inscription réussie. Vous pouvez maintenant passer l\'examen.',
-            'inscriptionId' => $inscription->getId(),
-        ], Response::HTTP_CREATED);
-    }
-
-    /**
-     * Récupère la liste des inscrits à un examen (réservé au médecin propriétaire de l'examen).
-     */
-    #[Route('/{id}/inscrits', name: 'examen_list_inscrits', methods: ['GET'])]
-    #[IsGranted('ROLE_MEDECIN')]
-    public function getInscrits(string $id): JsonResponse
-    {
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        $examen = $this->examenRepository->find($id);
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        if ((string) $examen->getMedecinId() !== (string) $user->getId()) {
-            return $this->json(
-                ['error' => 'Vous ne pouvez consulter les inscrits que de vos propres examens'],
-                Response::HTTP_FORBIDDEN
-            );
-        }
-
-        $inscriptions = $this->dm->createQueryBuilder(InscriptionExamen::class)
-            ->field('examenId')->equals((string) $id)
-            ->sort('dateInscription', 'desc')
-            ->getQuery()
-            ->execute()
-            ->toArray();
-
-        $userRepo = $this->dm->getRepository(User::class);
-
-        $inscritsData = array_map(function (InscriptionExamen $inscription) use ($userRepo, $examen) {
-            $participantId = $inscription->getEtudiantId();
-            $participant = $participantId ? $userRepo->find($participantId) : null;
-
-            $nomComplet = 'Utilisateur inconnu';
-            $email = null;
-            $typeParticipant = 'Étudiant';
-
-            if ($participant instanceof User) {
-                $nom = method_exists($participant, 'getNomComplet')
-                    ? $participant->getNomComplet()
-                    : trim(($participant->getPrenom() ?? '') . ' ' . ($participant->getNom() ?? ''));
-
-                $email = method_exists($participant, 'getEmail') ? $participant->getEmail() : null;
-                $nomComplet = $nom !== '' ? $nom : ($email ?? 'Utilisateur');
-
-                $roles = method_exists($participant, 'getRoles') ? $participant->getRoles() : [];
-                if (in_array('ROLE_MEDECIN', $roles, true)) {
-                    $typeParticipant = 'Médecin';
-                }
-            }
-
-            $dateInscription = method_exists($inscription, 'getDateInscription')
-                ? $inscription->getDateInscription()?->format('Y-m-d H:i')
-                : null;
-
-            $dateSoumission = method_exists($inscription, 'getDateSoumission')
-                ? $inscription->getDateSoumission()?->format('Y-m-d H:i')
-                : null;
-
-            return [
-                'inscriptionId' => $inscription->getId(),
-                'userId' => $participantId,
-                'nomComplet' => $nomComplet,
-                'email' => $email,
-                'typeParticipant' => $typeParticipant,
-                'statut' => $inscription->getStatut() ?? 'inscrit',
-                'isTermine' => $participantId ? $examen->isTermineByUser((string) $participantId) : false,
-                'dateInscription' => $dateInscription,
-                'dateSoumission' => $dateSoumission,
-            ];
-        }, $inscriptions);
-
-        return $this->json([
-            'examenId' => $examen->getId(),
-            'examenTitre' => $examen->getTitre(),
-            'total' => count($inscritsData),
-            'inscrits' => $inscritsData,
-        ]);
-    }
-
-    /**
-     * Fiche d'un examen pour le candidat (étudiant ou médecin inscrit).
-     * Les questions ne sont PAS renvoyées ici : elles sont délivrées par /demarrer
-     * afin que le chronomètre soit contrôlé côté serveur.
-     */
-    #[Route('/{id}/etudiant', name: 'examen_show_etudiant', methods: ['GET'])]
-    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
-    public function showForEtudiant(string $id): JsonResponse
-    {
-        $examen = $this->examenRepository->find($id);
-
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        if ($examen->getStatut() !== 'publié') {
-            return $this->json(['error' => 'Cet examen n\'est pas publié'], Response::HTTP_FORBIDDEN);
-        }
-
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
-            return $this->json([
-                'error' => 'Vous ne pouvez pas passer votre propre examen'
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        if (!$this->inscriptionRepository->isInscrit($id, $user->getId())) {
-            return $this->json([
-                'error' => 'Vous devez vous inscrire à cet examen avant de le consulter'
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        return $this->json([
-            'id' => $examen->getId(),
-            'titre' => $examen->getTitre(),
-            'specialite' => $examen->getSpecialite(),
-            'niveau' => $examen->getNiveau(),
-            'typeExamen' => $examen->getTypeExamen(),
-            'instructions' => $this->questionsDansInstructions($examen) ? null : $examen->getInstructions(),
-            'duree' => $examen->getDuree(),
-            'pointsTotaux' => $examen->getPointsTotaux(),
-            'pointsDePassage' => $examen->getPointsDePassage(),
-            'tentativeMax' => $examen->getTentativeMax(),
-            'noteMinimaleObtenue' => $examen->getNoteMinimaleObtenue(),
-            'meilleureNote' => $examen->getMeilleureNote(),
-            'statut' => $examen->getStatut(),
-            'questionsCount' => count($this->questionsNormalisees($examen)),
-            'dateCreation' => $examen->getDateCreation()?->format('Y-m-d H:i'),
-        ]);
-    }
-
-    /**
-     * Démarre (ou reprend) une tentative. Renvoie les questions sans les corrections.
-     */
-    #[Route('/{id}/demarrer', name: 'examen_demarrer', methods: ['POST'])]
-    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
-    public function demarrer(string $id): JsonResponse
-    {
-        $examen = $this->examenRepository->find($id);
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-        $userId = (string) $user->getId();
-
-        if ($examen->getStatut() !== 'publié') {
-            return $this->json(['error' => 'Cet examen n\'est pas publié'], Response::HTTP_FORBIDDEN);
-        }
-
-        if ((string) $examen->getMedecinId() === $userId) {
-            return $this->json(['error' => 'Vous ne pouvez pas passer votre propre examen'], Response::HTTP_FORBIDDEN);
-        }
-
-        if (!$this->inscriptionRepository->isInscrit($id, $userId)) {
-            return $this->json(['error' => 'Vous devez être inscrit pour passer cet examen'], Response::HTTP_FORBIDDEN);
-        }
-
-        $questions = $this->questionsNormalisees($examen);
-        if (count($questions) === 0) {
-            return $this->json(['error' => 'Cet examen ne contient aucune question'], Response::HTTP_BAD_REQUEST);
-        }
-
-        // Tentative en cours ?
-        $tentative = $this->trouverTentativeEnCours($id, $userId);
-
-        // Si elle a expiré : on la clôture automatiquement (elle compte comme tentative utilisée)
-        if ($tentative && $tentative->getSecondesRestantes() <= 0) {
-            $this->cloturer($tentative, $examen, $questions, [], true);
-            $tentative = null;
-        }
-
-        if (!$tentative) {
-            $utilisees = $this->compterTentativesSoumises($id, $userId);
-            if ($utilisees >= $examen->getTentativeMax()) {
-                return $this->json([
-                    'error' => 'Vous avez utilisé toutes vos tentatives pour cet examen'
-                ], Response::HTTP_FORBIDDEN);
-            }
-
-            $tentative = new TentativeExamen();
-            $tentative->setExamenId((string) $id);
-            $tentative->setUserId($userId);
-            $tentative->setNumero($utilisees + 1);
-            $tentative->setDureeSecondes(((int) $examen->getDuree()) * 60);
-            $this->dm->persist($tentative);
-            $this->dm->flush();
-        }
-
-        return $this->json([
-            'tentativeId' => $tentative->getId(),
-            'numeroTentative' => $tentative->getNumero(),
-            'tentativeMax' => $examen->getTentativeMax(),
-            'dateDebut' => $tentative->getDateDebut()?->format(\DATE_ATOM),
-            'secondesRestantes' => $tentative->getSecondesRestantes(),
-            'questions' => $this->correcteur->pourCandidat($questions),
-        ]);
-    }
-
-    /**
-     * Soumet les réponses de la tentative en cours. La note est calculée côté serveur.
-     */
-    #[Route('/{id}/soumettre', name: 'examen_soumettre', methods: ['POST'])]
-    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
-    public function soumettre(string $id, Request $request): JsonResponse
-    {
-        $examen = $this->examenRepository->find($id);
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-        $userId = (string) $user->getId();
-
-        if (!$this->inscriptionRepository->isInscrit($id, $userId)) {
-            return $this->json([
-                'error' => 'Vous devez être inscrit pour soumettre cet examen'
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        try {
-            $data = $request->toArray();
-        } catch (\Throwable) {
-            return $this->json(['error' => 'Format JSON invalide'], Response::HTTP_BAD_REQUEST);
-        }
-
-        if (!isset($data['reponses']) || !is_array($data['reponses'])) {
-            return $this->json([
-                'error' => 'Les réponses sont obligatoires et doivent être envoyées sous forme d\'objet'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        $tentative = $this->trouverTentativeEnCours($id, $userId);
-        if (!$tentative) {
-            return $this->json([
-                'error' => 'Aucune tentative en cours. Démarrez l\'examen avant de le soumettre.'
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
-        // Tolérance de 60 s (latence réseau / soumission automatique à 0:00)
-        $tempsEcoule = $tentative->getSecondesRestantes() <= 0;
-        $depassement = (new \DateTimeImmutable())->getTimestamp() - $tentative->getDateLimite()->getTimestamp();
-        $reponses = $depassement > 60 ? [] : $data['reponses'];
-
-        $questions = $this->questionsNormalisees($examen);
-        $resultat = $this->cloturer($tentative, $examen, $questions, $reponses, $tempsEcoule);
-
-        return $this->json($resultat);
-    }
-
-    /**
-     * Historique des tentatives de l'utilisateur pour un examen.
-     */
-    #[Route('/{id}/resultats', name: 'examen_resultats', methods: ['GET'])]
-    #[IsGranted(new Expression("is_granted('ROLE_ETUDIANT') or is_granted('ROLE_MEDECIN')"))]
-    public function resultats(string $id): JsonResponse
-    {
-        $examen = $this->examenRepository->find($id);
-        if (!$examen) {
-            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
-        }
-        $userId = (string) $user->getId();
-
-        /** @var TentativeExamen[] $tentatives */
-        $tentatives = $this->dm->createQueryBuilder(TentativeExamen::class)
-            ->field('examenId')->equals((string) $id)
-            ->field('userId')->equals($userId)
-            ->sort('numero', 'asc')
-            ->getQuery()
-            ->execute()
-            ->toArray();
-
-        $soumises = array_values(array_filter(
-            $tentatives,
-            static fn(TentativeExamen $t) => $t->getStatut() === TentativeExamen::STATUT_SOUMIS
-        ));
-        $enCours = null;
-        foreach ($tentatives as $t) {
-            if ($t->getStatut() === TentativeExamen::STATUT_EN_COURS) {
-                $enCours = $t;
-            }
-        }
-
-        return $this->json([
-            'tentativeMax' => $examen->getTentativeMax(),
-            'tentativesUtilisees' => count($soumises),
-            'tentativesRestantes' => max(0, $examen->getTentativeMax() - count($soumises)),
-            'enCours' => $enCours !== null && $enCours->getSecondesRestantes() > 0,
-            'tentatives' => array_map(static fn(TentativeExamen $t) => [
-                'id' => $t->getId(),
-                'numero' => $t->getNumero(),
-                'note' => $t->getNote(),
-                'reussi' => $t->isReussi(),
-                'enAttenteCorrection' => $t->isEnAttenteCorrection(),
-                'tempsEcoule' => $t->isTempsEcoule(),
-                'dateSoumission' => $t->getDateSoumission()?->format('Y-m-d H:i'),
-            ], $soumises),
-        ]);
-    }
-
-    // ------------------------------------------------------------------
-    // Helpers privés (passage d'examen)
-    // ------------------------------------------------------------------
-
-    /** Vrai si l'examen n'a pas de questions structurées : le texte des instructions tient lieu de questions. */
-    private function questionsDansInstructions(Examen $examen): bool
-    {
-        $q = $examen->getQuestions();
-        $vide = !is_countable($q) || count($q) === 0;
-        return $vide && trim((string) $examen->getInstructions()) !== '';
-    }
-
-    /** Questions de l'examen, ou à défaut celles extraites du champ « instructions ». */
-    private function questionsNormalisees(Examen $examen): array
-    {
-        $questions = $this->correcteur->normaliser((array) $examen->getQuestions());
-        if ($questions === [] && $this->questionsDansInstructions($examen)) {
-            return $this->correcteur->depuisInstructions($examen->getInstructions());
-        }
-        return $questions;
-    }
-
-    private function trouverTentativeEnCours(string $examenId, string $userId): ?TentativeExamen
-    {
-        $t = $this->dm->createQueryBuilder(TentativeExamen::class)
-            ->field('examenId')->equals((string) $examenId)
-            ->field('userId')->equals($userId)
-            ->field('statut')->equals(TentativeExamen::STATUT_EN_COURS)
-            ->sort('dateDebut', 'desc')
-            ->getQuery()
-            ->getSingleResult();
-
-        return $t instanceof TentativeExamen ? $t : null;
-    }
-
-    private function compterTentativesSoumises(string $examenId, string $userId): int
-    {
-        return (int) $this->dm->createQueryBuilder(TentativeExamen::class)
-            ->field('examenId')->equals((string) $examenId)
-            ->field('userId')->equals($userId)
-            ->field('statut')->equals(TentativeExamen::STATUT_SOUMIS)
-            ->count()
-            ->getQuery()
-            ->execute();
-    }
-
-    /**
-     * Corrige, enregistre la tentative et met à jour inscription / statistiques de l'examen.
-     */
-    private function cloturer(
-        TentativeExamen $tentative,
-        Examen $examen,
-        array $questions,
-        array $reponses,
-        bool $tempsEcoule
-    ): array {
-        $pointsTotaux = (float) ($examen->getPointsTotaux() ?? 20);
-        $seuil = (float) ($examen->getPointsDePassage() ?? 0);
-
-        $correction = $this->correcteur->corriger($questions, $reponses, $pointsTotaux);
-        $note = $correction['note']; // null si aucune question corrigeable automatiquement
-        $reussi = $note !== null && $note >= $seuil;
-
-        $tentative->setReponses($reponses);
-        $tentative->setNote($note);
-        $tentative->setReussi($reussi);
-        $tentative->setEnAttenteCorrection($correction['enAttente']);
-        $tentative->setTempsEcoule($tempsEcoule);
-        $tentative->setDetails($correction['details']);
-        $tentative->setStatut(TentativeExamen::STATUT_SOUMIS);
-        $tentative->setDateSoumission(new \DateTimeImmutable());
-
-        if ($note !== null) {
-            $examen->enregistrerNote($note);
-        }
-
-        $userId = (string) $tentative->getUserId();
-
-        // Inscription : statut « soumis » (utilisé par la liste des inscrits du médecin)
-        $inscription = $this->inscriptionRepository->findByExamenAndEtudiant((string) $examen->getId(), $userId);
-        if ($inscription) {
-            $inscription->setStatut('soumis');
-            $inscription->setDateSoumission(new \DateTimeImmutable());
-        }
-
-        // Marque automatiquement l'examen comme terminé (sans « toggle »)
-        if (!$examen->isTermineByUser($userId)) {
-            $examen->toggleTermine($userId);
-        }
-
-        $this->dm->flush();
-
-        $utilisees = $this->compterTentativesSoumises((string) $examen->getId(), $userId);
-        $restantes = max(0, $examen->getTentativeMax() - $utilisees);
-        $correctionVisible = $restantes === 0 || $reussi;
-
-        $details = array_map(static function (array $d) use ($correctionVisible) {
-            if (!$correctionVisible) {
-                // On ne révèle pas les bonnes réponses tant que le candidat peut encore repasser
-                unset($d['bonneReponse'], $d['explication']);
-            }
-            return $d;
-        }, $correction['details']);
-
-        return [
-            'message' => 'Examen soumis avec succès',
-            'tentativeId' => $tentative->getId(),
-            'numero' => $tentative->getNumero(),
-            'note' => $note,
-            'pointsTotaux' => $pointsTotaux,
-            'pointsDePassage' => $seuil,
-            'reussi' => $reussi,
-            'enAttenteCorrection' => $correction['enAttente'],
-            'tempsEcoule' => $tempsEcoule,
-            'tentativesRestantes' => $restantes,
-            'correctionVisible' => $correctionVisible,
-            'details' => $details,
-        ];
-    }
-
-    #[Route('', name: 'examen_list_medecin', methods: ['GET'])]
-    #[IsGranted('ROLE_MEDECIN')]
+    #[Route('', name: 'api_examens_list', methods: ['GET'])]
     public function listForMedecin(): JsonResponse
     {
         $user = $this->getUser();
@@ -681,7 +108,6 @@ class ExamenController extends AbstractController
                 }
             }
 
-            // Compter le nombre d'inscrits si le médecin est propriétaire de l'examen
             $inscritsCount = 0;
             if ($estProprietaire && $e->getId()) {
                 $inscritsCount = (int) $this->dm->createQueryBuilder(InscriptionExamen::class)
@@ -719,8 +145,7 @@ class ExamenController extends AbstractController
         return $this->json($data);
     }
 
-    #[Route('', name: 'examen_create', methods: ['POST'])]
-    #[IsGranted('ROLE_MEDECIN')]
+    #[Route('', name: 'api_examens_create', methods: ['POST'])]
     public function create(Request $request): JsonResponse
     {
         try {
@@ -806,8 +231,566 @@ class ExamenController extends AbstractController
         ], Response::HTTP_CREATED);
     }
 
-    #[Route('/{id}', name: 'examen_show', methods: ['GET'])]
-    #[IsGranted('ROLE_MEDECIN')]
+    #[Route('/{id}/favori', name: 'api_examens_toggle_favori', methods: ['POST'])]
+    public function toggleFavori(string $id): JsonResponse
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User || !$user->getId()) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($examen->getStatut() !== 'publié') {
+            return $this->json([
+                'error' => 'Cet examen ne peut pas être ajouté aux favoris'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($examen->getMedecinId() === $user->getId()) {
+            return $this->json([
+                'error' => 'Vous ne pouvez pas ajouter votre propre examen aux favoris'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $isFavori = $examen->toggleFavori($user->getId());
+        $this->dm->flush();
+
+        return $this->json([
+            'isFavori' => $isFavori,
+            'message' => $isFavori ? 'Examen ajouté aux favoris.' : 'Examen retiré des favoris.',
+        ]);
+    }
+
+    #[Route('/{id}/termine', name: 'api_examens_toggle_termine', methods: ['POST'])]
+    public function toggleTermine(string $id): JsonResponse
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User || !$user->getId()) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($examen->getStatut() !== 'publié') {
+            return $this->json([
+                'error' => 'Seul un examen publié peut être marqué comme terminé'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
+            return $this->json([
+                'error' => 'Vous ne pouvez pas marquer votre propre examen comme terminé'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!$this->inscriptionRepository->isInscrit($id, $user->getId())) {
+            return $this->json([
+                'error' => 'Vous devez être inscrit à cet examen'
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $isTermine = $examen->toggleTermine((string) $user->getId());
+        $this->dm->flush();
+
+        return $this->json([
+            'isTermine' => $isTermine,
+            'message' => $isTermine
+                ? 'Examen marqué comme terminé.'
+                : 'Examen remis en cours.',
+        ]);
+    }
+
+    #[Route('/{id}/inscrire', name: 'api_examens_inscrire', methods: ['POST'])]
+    public function inscrire(string $id): JsonResponse
+    {
+        $examen = $this->examenRepository->find($id);
+
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($examen->getStatut() !== 'publié') {
+            return $this->json([
+                'error' => 'Cet examen n\'est pas encore publié'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
+            return $this->json([
+                'error' => 'Vous ne pouvez pas vous inscrire à votre propre examen'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($this->inscriptionRepository->isInscrit($id, $user->getId())) {
+            return $this->json([
+                'error' => 'Vous êtes déjà inscrit à cet examen'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $inscription = new InscriptionExamen();
+        $inscription->setExamenId($id);
+        $inscription->setEtudiantId($user->getId());
+
+        $this->dm->persist($inscription);
+        $this->dm->flush();
+
+        return $this->json([
+            'message' => 'Inscription réussie. Vous pouvez maintenant passer l\'examen.',
+            'inscriptionId' => $inscription->getId(),
+        ], Response::HTTP_CREATED);
+    }
+
+    #[Route('/{id}/inscrits', name: 'api_examens_inscrits', methods: ['GET'])]
+    public function getInscrits(string $id): JsonResponse
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ((string) $examen->getMedecinId() !== (string) $user->getId()) {
+            return $this->json(
+                ['error' => 'Vous ne pouvez consulter les inscrits que de vos propres examens'],
+                Response::HTTP_FORBIDDEN
+            );
+        }
+
+        $inscriptions = $this->dm->createQueryBuilder(InscriptionExamen::class)
+            ->field('examenId')->equals((string) $id)
+            ->sort('dateInscription', 'desc')
+            ->getQuery()
+            ->execute()
+            ->toArray();
+
+        $userRepo = $this->dm->getRepository(User::class);
+
+        $inscritsData = array_map(function (InscriptionExamen $inscription) use ($userRepo, $examen) {
+            $participantId = $inscription->getEtudiantId();
+            $participant = $participantId ? $userRepo->find($participantId) : null;
+
+            $nomComplet = 'Utilisateur inconnu';
+            $email = null;
+            $typeParticipant = 'Étudiant';
+
+            if ($participant instanceof User) {
+                $nom = method_exists($participant, 'getNomComplet')
+                    ? $participant->getNomComplet()
+                    : trim(($participant->getPrenom() ?? '') . ' ' . ($participant->getNom() ?? ''));
+
+                $email = method_exists($participant, 'getEmail') ? $participant->getEmail() : null;
+                $nomComplet = $nom !== '' ? $nom : ($email ?? 'Utilisateur');
+
+                $roles = method_exists($participant, 'getRoles') ? $participant->getRoles() : [];
+                if (in_array('ROLE_MEDECIN', $roles, true)) {
+                    $typeParticipant = 'Médecin';
+                }
+            }
+
+            $dateInscription = method_exists($inscription, 'getDateInscription')
+                ? $inscription->getDateInscription()?->format('Y-m-d H:i')
+                : null;
+
+            $dateSoumission = method_exists($inscription, 'getDateSoumission')
+                ? $inscription->getDateSoumission()?->format('Y-m-d H:i')
+                : null;
+
+            return [
+                'inscriptionId' => $inscription->getId(),
+                'userId' => $participantId,
+                'nomComplet' => $nomComplet,
+                'email' => $email,
+                'typeParticipant' => $typeParticipant,
+                'statut' => $inscription->getStatut() ?? 'inscrit',
+                'isTermine' => $participantId ? $examen->isTermineByUser((string) $participantId) : false,
+                'dateInscription' => $dateInscription,
+                'dateSoumission' => $dateSoumission,
+            ];
+        }, $inscriptions);
+
+        return $this->json([
+            'examenId' => $examen->getId(),
+            'examenTitre' => $examen->getTitre(),
+            'total' => count($inscritsData),
+            'inscrits' => $inscritsData,
+        ]);
+    }
+
+    #[Route('/{id}/etudiant', name: 'api_examens_show_etudiant', methods: ['GET'])]
+    public function showForEtudiant(string $id): JsonResponse
+    {
+        $examen = $this->examenRepository->find($id);
+
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($examen->getStatut() !== 'publié') {
+            return $this->json(['error' => 'Cet examen n\'est pas publié'], Response::HTTP_FORBIDDEN);
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ((string) $examen->getMedecinId() === (string) $user->getId()) {
+            return $this->json([
+                'error' => 'Vous ne pouvez pas passer votre propre examen'
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        if (!$this->inscriptionRepository->isInscrit($id, $user->getId())) {
+            return $this->json([
+                'error' => 'Vous devez vous inscrire à cet examen avant de le consulter'
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        return $this->json([
+            'id' => $examen->getId(),
+            'titre' => $examen->getTitre(),
+            'specialite' => $examen->getSpecialite(),
+            'niveau' => $examen->getNiveau(),
+            'typeExamen' => $examen->getTypeExamen(),
+            'instructions' => $this->questionsDansInstructions($examen) ? null : $examen->getInstructions(),
+            'duree' => $examen->getDuree(),
+            'pointsTotaux' => $examen->getPointsTotaux(),
+            'pointsDePassage' => $examen->getPointsDePassage(),
+            'tentativeMax' => $examen->getTentativeMax(),
+            'noteMinimaleObtenue' => $examen->getNoteMinimaleObtenue(),
+            'meilleureNote' => $examen->getMeilleureNote(),
+            'statut' => $examen->getStatut(),
+            'questionsCount' => count($this->questionsNormalisees($examen)),
+            'dateCreation' => $examen->getDateCreation()?->format('Y-m-d H:i'),
+        ]);
+    }
+
+    #[Route('/{id}/demarrer', name: 'api_examens_demarrer', methods: ['POST'])]
+    public function demarrer(string $id): JsonResponse
+    {
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+        $userId = (string) $user->getId();
+
+        if ($examen->getStatut() !== 'publié') {
+            return $this->json(['error' => 'Cet examen n\'est pas publié'], Response::HTTP_FORBIDDEN);
+        }
+
+        if ((string) $examen->getMedecinId() === $userId) {
+            return $this->json(['error' => 'Vous ne pouvez pas passer votre propre examen'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (!$this->inscriptionRepository->isInscrit($id, $userId)) {
+            return $this->json(['error' => 'Vous devez être inscrit pour passer cet examen'], Response::HTTP_FORBIDDEN);
+        }
+
+        $questions = $this->questionsNormalisees($examen);
+        if (count($questions) === 0) {
+            return $this->json(['error' => 'Cet examen ne contient aucune question'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $tentative = $this->trouverTentativeEnCours($id, $userId);
+
+        if ($tentative && $tentative->getSecondesRestantes() <= 0) {
+            $this->cloturer($tentative, $examen, $questions, [], true);
+            $tentative = null;
+        }
+
+        if (!$tentative) {
+            $utilisees = $this->compterTentativesSoumises($id, $userId);
+            if ($utilisees >= $examen->getTentativeMax()) {
+                return $this->json([
+                    'error' => 'Vous avez utilisé toutes vos tentatives pour cet examen'
+                ], Response::HTTP_FORBIDDEN);
+            }
+
+            $tentative = new TentativeExamen();
+            $tentative->setExamenId((string) $id);
+            $tentative->setUserId($userId);
+            $tentative->setNumero($utilisees + 1);
+            $tentative->setDureeSecondes(((int) $examen->getDuree()) * 60);
+            $this->dm->persist($tentative);
+            $this->dm->flush();
+        }
+
+        return $this->json([
+            'tentativeId' => $tentative->getId(),
+            'numeroTentative' => $tentative->getNumero(),
+            'tentativeMax' => $examen->getTentativeMax(),
+            'dateDebut' => $tentative->getDateDebut()?->format(\DATE_ATOM),
+            'secondesRestantes' => $tentative->getSecondesRestantes(),
+            'questions' => $this->correcteur->pourCandidat($questions),
+        ]);
+    }
+
+    #[Route('/{id}/soumettre', name: 'api_examens_soumettre', methods: ['POST'])]
+    public function soumettre(string $id, Request $request): JsonResponse
+    {
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+        $userId = (string) $user->getId();
+
+        if (!$this->inscriptionRepository->isInscrit($id, $userId)) {
+            return $this->json([
+                'error' => 'Vous devez être inscrit pour soumettre cet examen'
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        try {
+            $data = $request->toArray();
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Format JSON invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!isset($data['reponses']) || !is_array($data['reponses'])) {
+            return $this->json([
+                'error' => 'Les réponses sont obligatoires et doivent être envoyées sous forme d\'objet'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $tentative = $this->trouverTentativeEnCours($id, $userId);
+        if (!$tentative) {
+            return $this->json([
+                'error' => 'Aucune tentative en cours. Démarrez l\'examen avant de le soumettre.'
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $tempsEcoule = $tentative->getSecondesRestantes() <= 0;
+        $depassement = (new \DateTimeImmutable())->getTimestamp() - $tentative->getDateLimite()->getTimestamp();
+        $reponses = $depassement > 60 ? [] : $data['reponses'];
+
+        $questions = $this->questionsNormalisees($examen);
+        $resultat = $this->cloturer($tentative, $examen, $questions, $reponses, $tempsEcoule);
+
+        return $this->json($resultat);
+    }
+
+    #[Route('/{id}/resultats', name: 'api_examens_resultats', methods: ['GET'])]
+    public function resultats(string $id): JsonResponse
+    {
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+        $userId = (string) $user->getId();
+
+        $tentatives = $this->dm->createQueryBuilder(TentativeExamen::class)
+            ->field('examenId')->equals((string) $id)
+            ->field('userId')->equals($userId)
+            ->sort('numero', 'asc')
+            ->getQuery()
+            ->execute()
+            ->toArray();
+
+        $soumises = array_values(array_filter(
+            $tentatives,
+            static fn(TentativeExamen $t) => $t->getStatut() === TentativeExamen::STATUT_SOUMIS
+        ));
+        $enCours = null;
+        foreach ($tentatives as $t) {
+            if ($t->getStatut() === TentativeExamen::STATUT_EN_COURS) {
+                $enCours = $t;
+            }
+        }
+
+        return $this->json([
+            'tentativeMax' => $examen->getTentativeMax(),
+            'tentativesUtilisees' => count($soumises),
+            'tentativesRestantes' => max(0, $examen->getTentativeMax() - count($soumises)),
+            'enCours' => $enCours !== null && $enCours->getSecondesRestantes() > 0,
+            'tentatives' => array_map(static fn(TentativeExamen $t) => [
+                'id' => $t->getId(),
+                'numero' => $t->getNumero(),
+                'note' => $t->getNote(),
+                'reussi' => $t->isReussi(),
+                'enAttenteCorrection' => $t->isEnAttenteCorrection(),
+                'corrigee' => $t->isCorrigee(),
+                'commentaire' => $t->getCommentaire(),
+                'tempsEcoule' => $t->isTempsEcoule(),
+                'dateSoumission' => $t->getDateSoumission()?->format('Y-m-d H:i'),
+            ], $soumises),
+        ]);
+    }
+
+    #[Route('/{id}/soumissions', name: 'api_examens_soumissions', methods: ['GET'])]
+    public function soumissions(string $id): JsonResponse
+    {
+        [$examen, $erreur] = $this->examenDuMedecin($id);
+        if ($erreur) {
+            return $erreur;
+        }
+
+        $tentatives = $this->dm->createQueryBuilder(TentativeExamen::class)
+            ->field('examenId')->equals((string) $id)
+            ->field('statut')->equals(TentativeExamen::STATUT_SOUMIS)
+            ->sort('dateSoumission', 'desc')
+            ->getQuery()
+            ->execute()
+            ->toArray();
+
+        $cache = [];
+        $items = [];
+        foreach ($tentatives as $t) {
+            $uid = (string) $t->getUserId();
+            $cache[$uid] ??= $this->infosParticipant($uid);
+            $items[] = $this->resumeTentative($t) + $cache[$uid];
+        }
+
+        $aCorriger = count(array_filter($items, static fn(array $i) => !$i['corrigee'] && $i['enAttenteCorrection']));
+
+        return $this->json([
+            'examenId' => $examen->getId(),
+            'examenTitre' => $examen->getTitre(),
+            'pointsTotaux' => $examen->getPointsTotaux(),
+            'pointsDePassage' => $examen->getPointsDePassage(),
+            'total' => count($items),
+            'aCorriger' => $aCorriger,
+            'soumissions' => $items,
+        ]);
+    }
+
+    #[Route('/{id}/soumissions/{tentativeId}', name: 'api_examens_soumission_detail', methods: ['GET'])]
+    public function soumissionDetail(string $id, string $tentativeId): JsonResponse
+    {
+        [$examen, $erreur] = $this->examenDuMedecin($id);
+        if ($erreur) {
+            return $erreur;
+        }
+
+        $tentative = $this->trouverTentative($tentativeId, $id);
+        if (!$tentative) {
+            return $this->json(['error' => 'Soumission introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $reponses = $tentative->getReponses();
+        $detailsParCle = [];
+        foreach ($tentative->getDetails() as $d) {
+            if (is_array($d) && isset($d['key'])) {
+                $detailsParCle[(string) $d['key']] = $d;
+            }
+        }
+
+        $questions = array_map(function (array $q) use ($reponses, $detailsParCle) {
+            $d = $detailsParCle[$q['key']] ?? [];
+            return [
+                'key' => $q['key'],
+                'enonce' => $q['enonce'],
+                'type' => $q['type'],
+                'options' => $q['options'],
+                'points' => $q['points'],
+                'reponse' => $reponses[$q['key']] ?? null,
+                'bonneReponse' => $q['correct'],
+                'explication' => $q['explication'],
+                'correct' => $d['correct'] ?? null,
+                'obtenus' => $d['obtenus'] ?? 0,
+                'enAttente' => (bool) ($d['enAttente'] ?? ($q['type'] === 'ouverte')),
+            ];
+        }, $this->questionsNormalisees($examen));
+
+        return $this->json([
+            'examenId' => $examen->getId(),
+            'examenTitre' => $examen->getTitre(),
+            'pointsTotaux' => $examen->getPointsTotaux(),
+            'pointsDePassage' => $examen->getPointsDePassage(),
+            'soumission' => $this->resumeTentative($tentative) + $this->infosParticipant((string) $tentative->getUserId()),
+            'questions' => $questions,
+        ]);
+    }
+
+    #[Route('/{id}/soumissions/{tentativeId}/noter', name: 'api_examens_soumission_noter', methods: ['POST'])]
+    public function noter(string $id, string $tentativeId, Request $request): JsonResponse
+    {
+        [$examen, $erreur] = $this->examenDuMedecin($id);
+        if ($erreur) {
+            return $erreur;
+        }
+
+        $tentative = $this->trouverTentative($tentativeId, $id);
+        if (!$tentative) {
+            return $this->json(['error' => 'Soumission introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        try {
+            $data = $request->toArray();
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Format JSON invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $noteBrute = $data['note'] ?? null;
+        if (is_string($noteBrute)) {
+            $noteBrute = str_replace(',', '.', trim($noteBrute));
+        }
+        if ($noteBrute === null || $noteBrute === '' || !is_numeric($noteBrute)) {
+            return $this->json(['error' => 'La note est obligatoire et doit être un nombre'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $note = round((float) $noteBrute, 2);
+        $max = (float) ($examen->getPointsTotaux() ?? 20);
+        if ($note < 0 || $note > $max) {
+            return $this->json([
+                'error' => sprintf('La note doit être comprise entre 0 et %s', rtrim(rtrim(number_format($max, 2, '.', ''), '0'), '.'))
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $commentaire = isset($data['commentaire']) && is_string($data['commentaire'])
+            ? mb_substr(trim($data['commentaire']), 0, 2000)
+            : null;
+
+        $user = $this->getUser();
+
+        $tentative->setNote($note);
+        $tentative->setReussi($note >= (float) ($examen->getPointsDePassage() ?? 0));
+        $tentative->setEnAttenteCorrection(false);
+        $tentative->setCorrigee(true);
+        $tentative->setCommentaire($commentaire !== '' ? $commentaire : null);
+        $tentative->setCorrecteurId($user instanceof User ? (string) $user->getId() : null);
+        $tentative->setDateCorrection(new \DateTimeImmutable());
+
+        $this->recalculerStatsExamen($examen);
+        $this->dm->flush();
+
+        return $this->json([
+            'message' => 'Note enregistrée',
+            'soumission' => $this->resumeTentative($tentative) + $this->infosParticipant((string) $tentative->getUserId()),
+        ]);
+    }
+
+    #[Route('/{id}', name: 'api_examens_show', methods: ['GET'])]
     public function show(string $id): JsonResponse
     {
         $examen = $this->examenRepository->find($id);
@@ -821,7 +804,7 @@ class ExamenController extends AbstractController
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $estProprietaire = $examen->getMedecinId() === $user->getId();
+        $estProprietaire = (string) $examen->getMedecinId() === (string) $user->getId();
 
         if (!$estProprietaire && $examen->getStatut() !== 'publié') {
             return $this->json(['error' => 'Accès refusé'], Response::HTTP_FORBIDDEN);
@@ -850,11 +833,7 @@ class ExamenController extends AbstractController
         ]);
     }
 
-    /**
-     * Modifier un examen (propriétaire uniquement, même après publication).
-     */
-    #[Route('/{id}', name: 'examen_update', methods: ['PUT', 'PATCH'])]
-    #[IsGranted('ROLE_MEDECIN')]
+    #[Route('/{id}', name: 'api_examens_update', methods: ['PUT'])]
     public function update(string $id, Request $request): JsonResponse
     {
         $examen = $this->examenRepository->find($id);
@@ -1003,11 +982,7 @@ class ExamenController extends AbstractController
         ]);
     }
 
-    /**
-     * Supprimer un examen (propriétaire uniquement, même après publication).
-     */
-    #[Route('/{id}', name: 'examen_delete', methods: ['DELETE'])]
-    #[IsGranted('ROLE_MEDECIN')]
+    #[Route('/{id}', name: 'api_examens_delete', methods: ['DELETE'])]
     public function delete(string $id): JsonResponse
     {
         $examen = $this->examenRepository->find($id);
@@ -1062,5 +1037,228 @@ class ExamenController extends AbstractController
         $this->dm->flush();
 
         return $this->json(['message' => 'Examen supprimé avec succès.']);
+    }
+
+    private function questionsDansInstructions(Examen $examen): bool
+    {
+        $q = $examen->getQuestions();
+        $vide = !is_countable($q) || count($q) === 0;
+        return $vide && trim((string) $examen->getInstructions()) !== '';
+    }
+
+    private function questionsNormalisees(Examen $examen): array
+    {
+        $questions = $this->correcteur->normaliser((array) $examen->getQuestions());
+        if ($questions === [] && $this->questionsDansInstructions($examen)) {
+            return $this->correcteur->depuisInstructions($examen->getInstructions());
+        }
+        return $questions;
+    }
+
+    private function examenDuMedecin(string $id): array
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return [null, $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED)];
+        }
+
+        $examen = $this->examenRepository->find($id);
+        if (!$examen) {
+            return [null, $this->json(['error' => 'Examen introuvable'], Response::HTTP_NOT_FOUND)];
+        }
+
+        if ((string) $examen->getMedecinId() !== (string) $user->getId()) {
+            return [null, $this->json(
+                ['error' => 'Vous ne pouvez consulter que les soumissions de vos propres examens'],
+                Response::HTTP_FORBIDDEN
+            )];
+        }
+
+        return [$examen, null];
+    }
+
+    private function trouverTentative(string $tentativeId, string $examenId): ?TentativeExamen
+    {
+        try {
+            $t = $this->dm->find(TentativeExamen::class, $tentativeId);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if (
+            !$t instanceof TentativeExamen
+            || $t->getExamenId() !== (string) $examenId
+            || $t->getStatut() !== TentativeExamen::STATUT_SOUMIS
+        ) {
+            return null;
+        }
+
+        return $t;
+    }
+
+    private function resumeTentative(TentativeExamen $t): array
+    {
+        return [
+            'tentativeId' => $t->getId(),
+            'userId' => $t->getUserId(),
+            'numero' => $t->getNumero(),
+            'note' => $t->getNote(),
+            'noteAuto' => $t->getNoteAuto(),
+            'reussi' => $t->isReussi(),
+            'corrigee' => $t->isCorrigee(),
+            'enAttenteCorrection' => $t->isEnAttenteCorrection(),
+            'tempsEcoule' => $t->isTempsEcoule(),
+            'commentaire' => $t->getCommentaire(),
+            'dateSoumission' => $t->getDateSoumission()?->format('Y-m-d H:i'),
+            'dateCorrection' => $t->getDateCorrection()?->format('Y-m-d H:i'),
+        ];
+    }
+
+    private function infosParticipant(?string $userId): array
+    {
+        $nomComplet = 'Utilisateur inconnu';
+        $email = null;
+        $type = 'Étudiant';
+
+        $participant = null;
+        if ($userId) {
+            try {
+                $participant = $this->dm->getRepository(User::class)->find($userId);
+            } catch (\Throwable) {
+                $participant = null;
+            }
+        }
+
+        if ($participant instanceof User) {
+            $nom = method_exists($participant, 'getNomComplet')
+                ? $participant->getNomComplet()
+                : trim(($participant->getPrenom() ?? '') . ' ' . ($participant->getNom() ?? ''));
+
+            $email = method_exists($participant, 'getEmail') ? $participant->getEmail() : null;
+            $nomComplet = $nom !== '' ? $nom : ($email ?? 'Utilisateur');
+
+            $roles = method_exists($participant, 'getRoles') ? $participant->getRoles() : [];
+            if (in_array('ROLE_MEDECIN', $roles, true)) {
+                $type = 'Médecin';
+            }
+        }
+
+        return ['nomComplet' => $nomComplet, 'email' => $email, 'typeParticipant' => $type];
+    }
+
+    private function recalculerStatsExamen(Examen $examen): void
+    {
+        $tentatives = $this->dm->createQueryBuilder(TentativeExamen::class)
+            ->field('examenId')->equals((string) $examen->getId())
+            ->field('statut')->equals(TentativeExamen::STATUT_SOUMIS)
+            ->getQuery()
+            ->execute();
+
+        $min = null;
+        $max = null;
+        foreach ($tentatives as $t) {
+            $n = $t->getNote();
+            if ($n === null) {
+                continue;
+            }
+            $min = $min === null ? $n : min($min, $n);
+            $max = $max === null ? $n : max($max, $n);
+        }
+
+        $examen->setNoteMinimaleObtenue($min);
+        $examen->setMeilleureNote($max);
+    }
+
+    private function trouverTentativeEnCours(string $examenId, string $userId): ?TentativeExamen
+    {
+        $t = $this->dm->createQueryBuilder(TentativeExamen::class)
+            ->field('examenId')->equals((string) $examenId)
+            ->field('userId')->equals($userId)
+            ->field('statut')->equals(TentativeExamen::STATUT_EN_COURS)
+            ->sort('dateDebut', 'desc')
+            ->getQuery()
+            ->getSingleResult();
+
+        return $t instanceof TentativeExamen ? $t : null;
+    }
+
+    private function compterTentativesSoumises(string $examenId, string $userId): int
+    {
+        return (int) $this->dm->createQueryBuilder(TentativeExamen::class)
+            ->field('examenId')->equals((string) $examenId)
+            ->field('userId')->equals($userId)
+            ->field('statut')->equals(TentativeExamen::STATUT_SOUMIS)
+            ->count()
+            ->getQuery()
+            ->execute();
+    }
+
+    private function cloturer(
+        TentativeExamen $tentative,
+        Examen $examen,
+        array $questions,
+        array $reponses,
+        bool $tempsEcoule
+    ): array {
+        $pointsTotaux = (float) ($examen->getPointsTotaux() ?? 20);
+        $seuil = (float) ($examen->getPointsDePassage() ?? 0);
+
+        $correction = $this->correcteur->corriger($questions, $reponses, $pointsTotaux);
+        $note = $correction['note'];
+        $reussi = $note !== null && $note >= $seuil;
+
+        $tentative->setReponses($reponses);
+        $tentative->setNote($note);
+        $tentative->setNoteAuto($note);
+        $tentative->setReussi($reussi);
+        $tentative->setEnAttenteCorrection($correction['enAttente']);
+        $tentative->setTempsEcoule($tempsEcoule);
+        $tentative->setDetails($correction['details']);
+        $tentative->setStatut(TentativeExamen::STATUT_SOUMIS);
+        $tentative->setDateSoumission(new \DateTimeImmutable());
+
+        if ($note !== null) {
+            $examen->enregistrerNote($note);
+        }
+
+        $userId = (string) $tentative->getUserId();
+
+        $inscription = $this->inscriptionRepository->findByExamenAndEtudiant((string) $examen->getId(), $userId);
+        if ($inscription) {
+            $inscription->setStatut('soumis');
+            $inscription->setDateSoumission(new \DateTimeImmutable());
+        }
+
+        if (!$examen->isTermineByUser($userId)) {
+            $examen->toggleTermine($userId);
+        }
+
+        $this->dm->flush();
+
+        $utilisees = $this->compterTentativesSoumises((string) $examen->getId(), $userId);
+        $restantes = max(0, $examen->getTentativeMax() - $utilisees);
+        $correctionVisible = $restantes === 0 || $reussi;
+
+        $details = array_map(static function (array $d) use ($correctionVisible) {
+            if (!$correctionVisible) {
+                unset($d['bonneReponse'], $d['explication']);
+            }
+            return $d;
+        }, $correction['details']);
+
+        return [
+            'message' => 'Examen soumis avec succès',
+            'tentativeId' => $tentative->getId(),
+            'numero' => $tentative->getNumero(),
+            'note' => $note,
+            'pointsTotaux' => $pointsTotaux,
+            'pointsDePassage' => $seuil,
+            'reussi' => $reussi,
+            'enAttenteCorrection' => $correction['enAttente'],
+            'tempsEcoule' => $tempsEcoule,
+            'tentativesRestantes' => $restantes,
+            'correctionVisible' => $correctionVisible,
+            'details' => $details,
+        ];
     }
 }

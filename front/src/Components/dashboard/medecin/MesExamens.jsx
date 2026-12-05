@@ -1,33 +1,8 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Plus,
-  Clock,
-  Award,
-  FileText,
-  Search,
-  UserCheck,
-  Users,
-  Heart,
-  ChevronLeft,
-  ChevronRight,
-  Stethoscope,
-  Layers,
-  ListChecks,
-  RotateCcw,
-  TrendingUp,
-  Pencil,
-  Trash2,
-  X,
-  Save,
-  CheckCheck,
-  UserPlus,
-  Loader2,
-  PlayCircle,
-  Mail,
-  Calendar,
-} from "lucide-react";
+import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
+import SoumissionsExamen from "../medecin/SoumssionsExamen";
 import {
   SPECIALITES_EXAMEN,
   NIVEAUX_EXAMEN,
@@ -55,13 +30,13 @@ export default function MesExamens() {
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
-
-  // États pour la modale de liste des inscrits
   const [inscritsModalExamen, setInscritsModalExamen] = useState(null);
   const [inscritsList, setInscritsList] = useState([]);
   const [loadingInscrits, setLoadingInscrits] = useState(false);
   const [inscritsError, setInscritsError] = useState("");
   const [searchInscrit, setSearchInscrit] = useState("");
+
+  const [soumissionsExamen, setSoumissionsExamen] = useState(null);
 
   const [referentiels, setReferentiels] = useState({
     specialites: SPECIALITES_EXAMEN,
@@ -828,6 +803,15 @@ export default function MesExamens() {
                         Voir les inscrits ({examen.inscritsCount ?? 0})
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => setSoumissionsExamen(examen)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#D4AF37] transition"
+                      >
+                        <ClipboardCheck size={14} />
+                        Voir les soumissions &amp; noter
+                      </button>
+
                       <div className="flex gap-2">
                         <button
                           type="button"
@@ -1127,6 +1111,15 @@ export default function MesExamens() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal des soumissions (étudiants + médecins) */}
+      {soumissionsExamen && (
+        <SoumissionsExamen
+          examen={soumissionsExamen}
+          token={token}
+          onClose={() => setSoumissionsExamen(null)}
+        />
       )}
 
       {/* Modal de modification */}

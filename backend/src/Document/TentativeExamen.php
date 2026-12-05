@@ -58,6 +58,23 @@ class TentativeExamen
     #[ODM\Field(type: "collection")]
     private array $details = [];
 
+    /** Note calculée automatiquement (questions corrigeables) avant correction du médecin */
+    #[ODM\Field(type: "float")]
+    private ?float $noteAuto = null;
+
+    /** true une fois que le médecin a noté la copie */
+    #[ODM\Field(type: "bool")]
+    private bool $corrigee = false;
+
+    #[ODM\Field(type: "string")]
+    private ?string $commentaire = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $correcteurId = null;
+
+    #[ODM\Field(type: "date_immutable")]
+    private ?\DateTimeImmutable $dateCorrection = null;
+
     public function __construct()
     {
         $this->dateDebut = new \DateTimeImmutable();
@@ -103,6 +120,21 @@ class TentativeExamen
 
     public function getDetails(): array { return $this->details; }
     public function setDetails(array $d): static { $this->details = $d; return $this; }
+
+    public function getNoteAuto(): ?float { return $this->noteAuto; }
+    public function setNoteAuto(?float $n): static { $this->noteAuto = $n; return $this; }
+
+    public function isCorrigee(): bool { return $this->corrigee; }
+    public function setCorrigee(bool $b): static { $this->corrigee = $b; return $this; }
+
+    public function getCommentaire(): ?string { return $this->commentaire; }
+    public function setCommentaire(?string $c): static { $this->commentaire = $c; return $this; }
+
+    public function getCorrecteurId(): ?string { return $this->correcteurId; }
+    public function setCorrecteurId(?string $id): static { $this->correcteurId = $id; return $this; }
+
+    public function getDateCorrection(): ?\DateTimeImmutable { return $this->dateCorrection; }
+    public function setDateCorrection(?\DateTimeImmutable $d): static { $this->dateCorrection = $d; return $this; }
 
     public function getDateLimite(): \DateTimeImmutable
     {
