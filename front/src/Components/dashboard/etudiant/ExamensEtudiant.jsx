@@ -486,6 +486,9 @@ export default function ExamensEtudiant() {
                 const isTogglingFav = Boolean(favoriLoading[examen.id]);
                 const aUneTentative = examen.maTentativeNumero !== null && examen.maTentativeNumero !== undefined;
                 const estEnAttenteCorrection = aUneTentative && !examen.monCorrigee && examen.monEnAttenteCorrection;
+                const tentativeMax = examen.tentativeMax ?? 1;
+                const tentativesRestantes = examen.mesTentativesRestantes ?? tentativeMax;
+                const maxTentativesAtteint = Boolean(examen.monMaxTentativesAtteint);
 
                 return (
                   <div
@@ -578,7 +581,13 @@ export default function ExamensEtudiant() {
                         </div>
                         <div className="flex items-center gap-1.5">
                           <RotateCcw size={14} />
-                          <span>{examen.tentativeMax ?? 1} tentative(s) max</span>
+                          <span>
+                            {aUneTentative
+                              ? maxTentativesAtteint
+                                ? `Tentatives max atteintes (${tentativeMax}/${tentativeMax})`
+                                : `${tentativesRestantes}/${tentativeMax} tentative(s) restante(s)`
+                              : `${tentativeMax} tentative(s) max`}
+                          </span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <FileQuestion size={14} />
@@ -615,6 +624,11 @@ export default function ExamensEtudiant() {
                               </span>
                             )}
                           </div>
+                          <p className="mt-1.5 text-[11px] font-medium opacity-90">
+                            {maxTentativesAtteint
+                              ? `Nombre maximal de tentatives atteint (${examen.mesTentativesUtilisees ?? examen.maTentativeNumero}/${tentativeMax}).`
+                              : `Il vous reste ${tentativesRestantes} tentative${tentativesRestantes > 1 ? "s" : ""} sur ${tentativeMax}.`}
+                          </p>
                           {examen.monCommentaire && (
                             <p className="mt-1.5 flex items-start gap-1.5 text-xs opacity-90">
                               <MessageSquare size={13} className="mt-0.5 shrink-0" />
@@ -652,7 +666,11 @@ export default function ExamensEtudiant() {
                           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/25 transition-all duration-200 hover:scale-[1.01] hover:from-emerald-500 hover:to-teal-500 hover:shadow-lg"
                         >
                           <CheckCircle2 size={18} />
-                          {aUneTentative ? "Voir mes résultats / Repasser" : "Commencer l’examen"}
+                          {aUneTentative
+                            ? maxTentativesAtteint
+                              ? "Voir mes résultats"
+                              : `Voir mes résultats / Repasser (${tentativesRestantes} restante${tentativesRestantes > 1 ? "s" : ""})`
+                            : "Commencer l’examen"}
                         </button>
                       ) : (
                         <button

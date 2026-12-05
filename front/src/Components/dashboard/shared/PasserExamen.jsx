@@ -731,6 +731,10 @@ export default function PasserExamen({ role = "etudiant" }) {
       !sansNote && result.pointsTotaux > 0
         ? Math.round((result.note / result.pointsTotaux) * 100)
         : 0;
+    const tentativeMax = result.tentativeMax ?? examen?.tentativeMax ?? 1;
+    const tentativesUtilisees = result.tentativesUtilisees ?? result.numero ?? 1;
+    const tentativesRestantes = Math.max(0, result.tentativesRestantes ?? 0);
+    const maxAtteint = Boolean(result.maxTentativesAtteint ?? tentativesRestantes === 0);
 
     return (
       <Shell>
@@ -780,6 +784,12 @@ export default function PasserExamen({ role = "etudiant" }) {
           </div>
 
           <div className="space-y-4 p-8">
+            <Notice tone={maxAtteint ? "amber" : "blue"}>
+              {maxAtteint
+                ? `Vous avez atteint le nombre maximal de tentatives (${tentativesUtilisees}/${tentativeMax}) pour cet examen. Aucune nouvelle tentative n'est disponible.`
+                : `Vous n'avez pas encore atteint le nombre maximal de tentatives (${tentativesUtilisees}/${tentativeMax}). Il vous reste ${tentativesRestantes} tentative${tentativesRestantes > 1 ? "s" : ""}.`}
+            </Notice>
+
             {result.tempsEcoule && (
               <Notice tone="amber">
                 Le temps imparti était écoulé : vos réponses ont été envoyées automatiquement.
@@ -791,11 +801,9 @@ export default function PasserExamen({ role = "etudiant" }) {
                 affichée ne tient compte que des questions corrigées automatiquement.
               </Notice>
             )}
-            {!result.correctionVisible && result.tentativesRestantes > 0 && (
+            {!result.correctionVisible && tentativesRestantes > 0 && (
               <Notice tone="blue">
-                Il vous reste {result.tentativesRestantes} tentative
-                {result.tentativesRestantes > 1 ? "s" : ""}. La correction détaillée sera
-                disponible après votre réussite ou votre dernière tentative.
+                La correction détaillée sera disponible après votre réussite ou votre dernière tentative.
               </Notice>
             )}
 
@@ -807,7 +815,7 @@ export default function PasserExamen({ role = "etudiant" }) {
               >
                 Retour aux examens
               </button>
-              {result.tentativesRestantes > 0 && (
+              {!maxAtteint && (
                 <button
                   type="button"
                   onClick={() => {
@@ -816,7 +824,8 @@ export default function PasserExamen({ role = "etudiant" }) {
                   }}
                   className="inline-flex items-center gap-2 rounded-xl border border-[#E6E1D5] bg-white px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]"
                 >
-                  <RotateCcw size={16} /> Repasser l'examen
+                  <RotateCcw size={16} /> Repasser l'examen ({tentativesRestantes} restante
+                  {tentativesRestantes > 1 ? "s" : ""})
                 </button>
               )}
             </div>
