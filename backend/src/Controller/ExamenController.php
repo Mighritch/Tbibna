@@ -1281,6 +1281,34 @@ class ExamenController extends AbstractController
             $examen->toggleTermine($userId);
         }
 
+        $medecinCreateurId = $examen->getMedecinId();
+        if ($medecinCreateurId !== null && $medecinCreateurId !== '' && $medecinCreateurId !== $userId) {
+            $participant = $this->infosParticipant($userId);
+            $participantLabel = $participant['typeParticipant'] === 'Médecin'
+                ? 'Dr. ' . $participant['nomComplet']
+                : $participant['nomComplet'];
+
+            $statutCorrection = $correction['enAttente']
+                ? 'En attente de correction manuelle.'
+                : sprintf('Note automatique : %s/%s.', (string) $note, (string) $pointsTotaux);
+
+            $notification = new Notification();
+            $notification->setType('examen_soumis');
+            $notification->setTitre('Nouvelle soumission d\'examen');
+            $notification->setMessage(sprintf(
+                '%s (%s) a soumis ses réponses pour l\'examen « %s » (tentative n°%d). %s',
+                $participantLabel,
+                $participant['typeParticipant'],
+                $examen->getTitre() ?? 'Examen',
+                $tentative->getNumero(),
+                $statutCorrection
+            ));
+            $notification->setLien('/dashboard/medecin/examens');
+            $notification->setDestinataireUserId((string) $medecinCreateurId);
+
+            $this->dm->persist($notification);
+        }
+
         $this->dm->flush();
 
         $utilisees = $this->compterTentativesSoumises((string) $examen->getId(), $userId);

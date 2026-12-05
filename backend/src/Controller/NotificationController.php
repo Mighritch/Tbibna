@@ -33,7 +33,6 @@ class NotificationController extends AbstractController
         ]);
     }
 
-    /** Appelé toutes les ~5 s par la Navbar */
     #[Route('/unread-count', name: 'app_notification_unread_count', methods: ['GET'])]
     public function unreadCount(NotificationRepository $repo): JsonResponse
     {
@@ -130,7 +129,7 @@ class NotificationController extends AbstractController
             }
         } elseif ($n->getType() === 'nouvel_examen' && in_array('ROLE_ADMIN', $roles, true)) {
             $lien = '/dashboard/admin/examens';
-        } elseif (in_array($n->getType(), ['examen_accepte', 'examen_refuse'], true) && in_array('ROLE_MEDECIN', $roles, true)) {
+        } elseif (in_array($n->getType(), ['examen_accepte', 'examen_refuse', 'examen_soumis'], true) && in_array('ROLE_MEDECIN', $roles, true)) {
             $lien = '/dashboard/medecin/examens';
         }
 
