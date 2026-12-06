@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck, MessageSquare } from "lucide-react";
+import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck, MessageSquare, BarChart3, CheckCircle2, XCircle } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import SoumissionsExamen from "../medecin/SoumssionsExamen";
 import { SPECIALITES_EXAMEN, NIVEAUX_EXAMEN, TYPES_EXAMEN } from "../../../constants/examenConstants";
@@ -20,6 +20,7 @@ export default function MesExamens() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [inscritsModal, setInscritsModal] = useState({ examen: null, list: [], loading: false, error: "", search: "" });
+  const [notesModal, setNotesModal] = useState({ examen: null, data: null, loading: false, error: "", search: "", statut: "tous" });
   const [soumissionsExamen, setSoumissionsExamen] = useState(null);
   const [referentiels, setReferentiels] = useState({ specialites: SPECIALITES_EXAMEN, niveaux: NIVEAUX_EXAMEN, typesExamen: TYPES_EXAMEN });
 
@@ -70,6 +71,44 @@ export default function MesExamens() {
   };
 
   const closeInscritsModal = () => setInscritsModal({ examen: null, list: [], loading: false, error: "", search: "" });
+
+  const openNotesModal = async (examen) => {
+    setNotesModal({ examen, data: null, loading: true, error: "", search: "", statut: "tous" });
+    try {
+      const res = await fetch(`/api/examens/${examen.id}/notes`, { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setNotesModal((prev) => ({ ...prev, data, loading: false }));
+        setExamens((prev) =>
+          prev.map((ex) =>
+            ex.id === examen.id
+              ? { ...ex, noteMinimaleObtenue: data.noteMin ?? ex.noteMinimaleObtenue, meilleureNote: data.noteMax ?? ex.meilleureNote }
+              : ex
+          )
+        );
+      } else {
+        setNotesModal((prev) => ({ ...prev, loading: false, error: data.error || "Impossible de charger la liste des notes." }));
+      }
+    } catch (err) {
+      console.error(err);
+      setNotesModal((prev) => ({ ...prev, loading: false, error: "Erreur réseau lors du chargement des notes." }));
+    }
+  };
+
+  const closeNotesModal = () => setNotesModal({ examen: null, data: null, loading: false, error: "", search: "", statut: "tous" });
+
+  const filteredNotes = useMemo(() => {
+    const list = notesModal.data?.notes ?? [];
+    const q = notesModal.search.trim().toLowerCase();
+    return list.filter((item) => {
+      if (notesModal.statut === "reussi" && !item.reussi) return false;
+      if (notesModal.statut === "echoue" && (item.reussi || item.meilleureNote === null)) return false;
+      if (notesModal.statut === "en_attente" && !item.enAttenteCorrection) return false;
+      if (notesModal.statut === "non_passe" && item.tentativesCount > 0) return false;
+      if (!q) return true;
+      return [item.nomComplet, item.email, item.typeParticipant].some((v) => v?.toLowerCase().includes(q));
+    });
+  }, [notesModal.data, notesModal.search, notesModal.statut]);
 
   const filteredInscrits = useMemo(() => {
     const q = inscritsModal.search.trim().toLowerCase();
@@ -510,13 +549,22 @@ export default function MesExamens() {
 
                     {examen.estProprietaire && (
                       <div className="mt-3 space-y-2">
-                        <button
-                          type="button"
-                          onClick={() => openInscritsModal(examen)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#0F3D3E] hover:text-white transition"
-                        >
-                          <Users size={14} /> Voir les inscrits ({examen.inscritsCount ?? 0})
-                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openInscritsModal(examen)}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F3D3E]/20 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#0F3D3E] hover:text-white transition"
+                          >
+                            <Users size={14} /> Inscrits ({examen.inscritsCount ?? 0})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openNotesModal(examen)}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-600/25 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white transition"
+                          >
+                            <BarChart3 size={14} /> Voir les notes
+                          </button>
+                        </div>
                         <button
                           type="button"
                           onClick={() => setSoumissionsExamen(examen)}
@@ -636,6 +684,197 @@ export default function MesExamens() {
             </div>
           )}
         </>
+      )}
+
+      {notesModal.examen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={closeNotesModal}>
+          <div onClick={(ev) => ev.stopPropagation()} className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-4 border-b border-[#E6E1D5] pb-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                  <BarChart3 size={13} /> Relevé des notes
+                </span>
+                <h2 className="mt-2 font-serif text-xl font-semibold text-[#0F3D3E]">Notes des participants</h2>
+                <p className="mt-0.5 text-xs text-[#737873] line-clamp-1">
+                  Examen : <span className="font-medium text-[#0F3D3E]">{notesModal.examen.titre}</span> (seuil de passage : {notesModal.examen.pointsDePassage}/{notesModal.examen.pointsTotaux})
+                </p>
+              </div>
+              <button type="button" onClick={closeNotesModal} className="rounded-full p-1.5 text-[#737873] hover:bg-[#FAF8F5]">
+                <X size={18} />
+              </button>
+            </div>
+
+            {!notesModal.loading && !notesModal.error && notesModal.data && (
+              <>
+                <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-3">
+                    <p className="text-[11px] font-medium text-[#737873]">Copies notées</p>
+                    <p className="mt-1 text-lg font-bold text-[#0F3D3E]">
+                      {notesModal.data.notesCount}/{notesModal.data.totalParticipants}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-3">
+                    <p className="text-[11px] font-medium text-[#737873]">Moyenne</p>
+                    <p className="mt-1 text-lg font-bold text-[#0F3D3E]">
+                      {notesModal.data.moyenne !== null ? `${notesModal.data.moyenne}/${notesModal.data.pointsTotaux}` : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-3">
+                    <p className="text-[11px] font-medium text-[#737873]">Min / Max</p>
+                    <p className="mt-1 text-lg font-bold text-[#0F3D3E]">
+                      {notesModal.data.noteMin !== null && notesModal.data.noteMax !== null
+                        ? `${notesModal.data.noteMin} / ${notesModal.data.noteMax}`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                    <p className="text-[11px] font-medium text-emerald-700">Réussites</p>
+                    <p className="mt-1 text-lg font-bold text-emerald-800">
+                      {notesModal.data.reussisCount}/{notesModal.data.totalParticipants}
+                    </p>
+                  </div>
+                </div>
+
+                {notesModal.data.notes?.length > 0 && (
+                  <div className="mb-4 flex flex-col sm:flex-row gap-2.5">
+                    <div className="relative flex-1">
+                      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]" />
+                      <input
+                        type="text"
+                        placeholder="Rechercher par nom, email ou rôle..."
+                        value={notesModal.search}
+                        onChange={(e) => setNotesModal((prev) => ({ ...prev, search: e.target.value }))}
+                        className="w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2 pl-9 pr-4 text-sm text-[#0F3D3E] placeholder:text-[#A0A0A0] focus:border-[#0F3D3E] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <select
+                      value={notesModal.statut}
+                      onChange={(e) => setNotesModal((prev) => ({ ...prev, statut: e.target.value }))}
+                      className="rounded-xl border border-[#E6E1D5] bg-white px-3 py-2 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none"
+                    >
+                      <option value="tous">Tous ({notesModal.data.notes.length})</option>
+                      <option value="reussi">Réussis</option>
+                      <option value="echoue">Échoués</option>
+                      <option value="en_attente">En attente de correction</option>
+                      <option value="non_passe">Non passés</option>
+                    </select>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex-1 overflow-y-auto pr-1">
+              {notesModal.loading ? (
+                <div className="flex flex-col items-center justify-center py-12">
+                  <Loader2 size={32} className="animate-spin text-[#0F3D3E]" />
+                  <p className="mt-3 text-sm text-[#737873]">Chargement des notes...</p>
+                </div>
+              ) : notesModal.error ? (
+                <div className="rounded-xl bg-red-50 p-4 text-center text-sm text-red-700">{notesModal.error}</div>
+              ) : !notesModal.data?.notes?.length ? (
+                <div className="rounded-xl border border-dashed border-[#E6E1D5] bg-[#FAF8F5] py-12 text-center">
+                  <Award size={36} className="mx-auto mb-3 text-[#D4AF37]" />
+                  <p className="font-medium text-[#0F3D3E]">Aucune note enregistrée pour le moment</p>
+                  <p className="mt-1 text-xs text-[#737873]">Les notes des étudiants et confrères inscrits apparaîtront ici dès qu'ils auront passé l'examen.</p>
+                </div>
+              ) : filteredNotes.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[#737873]">Aucun participant ne correspond à votre filtre.</p>
+              ) : (
+                <div className="space-y-3">
+                  {filteredNotes.map((item) => (
+                    <div key={item.userId} className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5]/60 p-4 hover:bg-white transition">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F3D3E] text-sm font-semibold text-[#D4AF37]">
+                            {item.nomComplet?.charAt(0)?.toUpperCase() || "U"}
+                          </div>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-semibold text-sm text-[#0F3D3E]">
+                                {item.typeParticipant === "Médecin" ? `Dr. ${item.nomComplet}` : item.nomComplet}
+                              </p>
+                              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                item.typeParticipant === "Médecin" ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"
+                              }`}>
+                                {item.typeParticipant}
+                              </span>
+                            </div>
+                            {item.email && (
+                              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#737873]"><Mail size={12} /> {item.email}</p>
+                            )}
+                            <p className="mt-1 text-[11px] text-[#A0A0A0]">
+                              {item.tentativesCount > 0
+                                ? `${item.tentativesCount} tentative${item.tentativesCount > 1 ? "s" : ""}${item.dateDerniereSoumission ? ` • Dernière soumission le ${item.dateDerniereSoumission}` : ""}`
+                                : "Aucune tentative soumise"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 self-start sm:self-center">
+                          {item.meilleureNote !== null ? (
+                            <div className="text-right">
+                              <p className="text-base font-bold tabular-nums text-[#0F3D3E]">
+                                {item.meilleureNote}/{notesModal.data.pointsTotaux}
+                              </p>
+                              {item.tentativesCount > 1 && item.derniereNote !== null && item.derniereNote !== item.meilleureNote && (
+                                <p className="text-[11px] text-[#737873]">Dernière : {item.derniereNote}/{notesModal.data.pointsTotaux}</p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-sm font-semibold text-[#A0A0A0]">—</span>
+                          )}
+
+                          {item.tentativesCount === 0 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">
+                              Non passé
+                            </span>
+                          ) : item.enAttenteCorrection && item.meilleureNote === null ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                              À corriger
+                            </span>
+                          ) : item.reussi ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                              <CheckCircle2 size={13} /> Réussi
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
+                              <XCircle size={13} /> Échoué
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {item.tentatives?.length > 1 && (
+                        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#E6E1D5]/70 pt-2.5">
+                          {item.tentatives.map((t) => (
+                            <span
+                              key={t.tentativeId}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium ${
+                                t.note === null
+                                  ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                  : t.reussi
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : "bg-red-50 text-red-700 border border-red-200"
+                              }`}
+                            >
+                              Tentative {t.numero} : {t.note !== null ? `${t.note}/${notesModal.data.pointsTotaux}` : "En attente"}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-end border-t border-[#E6E1D5] pt-4">
+              <button type="button" onClick={closeNotesModal} className="rounded-xl bg-[#0F3D3E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0F3D3E]/90 transition">
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {inscritsModal.examen && (

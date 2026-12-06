@@ -23,9 +23,6 @@ class ExamenRepository extends ServiceDocumentRepository
             ->toArray();
     }
 
-    /**
-     * Récupère les examens du médecin (tous statuts) + les examens publiés par d'autres médecins
-     */
     public function findForMedecin(string $medecinId): array
     {
         $qb = $this->createQueryBuilder();
@@ -39,7 +36,6 @@ class ExamenRepository extends ServiceDocumentRepository
             ->toArray();
     }
 
-    /** Tous les examens (pour l'admin), triés du plus récent */
     public function findAllOrdered(): array
     {
         return $this->createQueryBuilder()
@@ -49,7 +45,6 @@ class ExamenRepository extends ServiceDocumentRepository
             ->toArray();
     }
 
-    /** Examens en attente d'approbation (brouillon) */
     public function findPending(): array
     {
         return $this->createQueryBuilder()
@@ -60,7 +55,6 @@ class ExamenRepository extends ServiceDocumentRepository
             ->toArray();
     }
 
-    /** Examens publiés (acceptés par l'admin) – pour les étudiants */
     public function findPublished(?string $specialite = null, ?string $niveau = null, ?string $typeExamen = null): array
     {
         $qb = $this->createQueryBuilder()

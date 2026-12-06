@@ -64,7 +64,7 @@ class Examen
     private ?string $instructions = null;
 
     #[ODM\Field(type: "int")]
-    private ?int $duree = null; // en minutes
+    private ?int $duree = null;
 
     #[ODM\Field(type: "int")]
     private ?int $pointsTotaux = null;
@@ -85,7 +85,7 @@ class Examen
     private ?string $medecinId = null;
 
     #[ODM\Field(type: "string")]
-    private string $statut = "brouillon"; // brouillon | publié | archivé
+    private string $statut = "brouillon";
 
     #[ODM\Field(type: "date_immutable")]
     private ?\DateTimeImmutable $dateCreation = null;
@@ -99,7 +99,6 @@ class Examen
     #[ODM\Field(type: "collection")]
     private array $favorisUserIds = [];
 
-    /** IDs des utilisateurs (étudiants / médecins) ayant marqué l'examen comme terminé */
     #[ODM\Field(type: "collection")]
     private array $terminesUserIds = [];
 
@@ -111,8 +110,6 @@ class Examen
         $this->favorisUserIds = [];
         $this->terminesUserIds = [];
     }
-
-    // Getters & Setters
 
     public function getId(): ?string
     {
@@ -240,9 +237,6 @@ class Examen
         return $this;
     }
 
-    /**
-     * Met à jour automatiquement noteMinimaleObtenue et meilleureNote lorsqu'une note est enregistrée
-     */
     public function enregistrerNote(float $note): static
     {
         if ($this->noteMinimaleObtenue === null || $note < $this->noteMinimaleObtenue) {
@@ -355,10 +349,6 @@ class Examen
         return in_array($userId, $this->terminesUserIds, true);
     }
 
-    /**
-     * Marque / démarque l'examen comme terminé pour l'utilisateur.
-     * Retourne true si l'examen est désormais marqué comme terminé.
-     */
     public function toggleTermine(string $userId): bool
     {
         if ($this->isTermineByUser($userId)) {

@@ -264,6 +264,142 @@ class ExamenController extends AbstractController
         ]);
     }
 
+    #[Route('/{id}/notes', name: 'api_examens_notes', methods: ['GET'])]
+    public function getNotes(string $id): JsonResponse
+    {
+        [$examen, $erreur] = $this->examenDuMedecin($id, 'Vous ne pouvez consulter les notes que de vos propres examens');
+        if ($erreur) {
+            return $erreur;
+        }
+
+        $tentatives = $this->dm->createQueryBuilder(TentativeExamen::class)
+            ->field('examenId')->equals((string) $id)
+            ->field('statut')->equals(TentativeExamen::STATUT_SOUMIS)
+            ->sort('numero', 'asc')
+            ->getQuery()->execute()->toArray();
+
+        $inscriptions = $this->dm->createQueryBuilder(InscriptionExamen::class)
+            ->field('examenId')->equals((string) $id)
+            ->getQuery()->execute()->toArray();
+
+        $parUtilisateur = [];
+        $cacheInfos = [];
+
+        foreach ($inscriptions as $ins) {
+            $uid = (string) $ins->getEtudiantId();
+            if ($uid === '') {
+                continue;
+            }
+            $cacheInfos[$uid] ??= $this->infosParticipant($uid);
+            $parUtilisateur[$uid] = [
+                'userId' => $uid,
+                'nomComplet' => $cacheInfos[$uid]['nomComplet'],
+                'email' => $cacheInfos[$uid]['email'],
+                'typeParticipant' => $cacheInfos[$uid]['typeParticipant'],
+                'tentativesCount' => 0,
+                'tentatives' => [],
+                'meilleureNote' => null,
+                'derniereNote' => null,
+                'reussi' => false,
+                'enAttenteCorrection' => false,
+                'dateDerniereSoumission' => null,
+            ];
+        }
+
+        foreach ($tentatives as $t) {
+            $uid = (string) $t->getUserId();
+            if ($uid === '') {
+                continue;
+            }
+            if (!isset($parUtilisateur[$uid])) {
+                $cacheInfos[$uid] ??= $this->infosParticipant($uid);
+                $parUtilisateur[$uid] = [
+                    'userId' => $uid,
+                    'nomComplet' => $cacheInfos[$uid]['nomComplet'],
+                    'email' => $cacheInfos[$uid]['email'],
+                    'typeParticipant' => $cacheInfos[$uid]['typeParticipant'],
+                    'tentativesCount' => 0,
+                    'tentatives' => [],
+                    'meilleureNote' => null,
+                    'derniereNote' => null,
+                    'reussi' => false,
+                    'enAttenteCorrection' => false,
+                    'dateDerniereSoumission' => null,
+                ];
+            }
+
+            $note = $t->getNote();
+            $enAttente = !$t->isCorrigee() && ($t->isEnAttenteCorrection() || $note === null);
+
+            $parUtilisateur[$uid]['tentativesCount']++;
+            $parUtilisateur[$uid]['tentatives'][] = [
+                'tentativeId' => $t->getId(),
+                'numero' => $t->getNumero(),
+                'note' => $note,
+                'reussi' => $t->isReussi(),
+                'corrigee' => $t->isCorrigee(),
+                'enAttenteCorrection' => $enAttente,
+                'commentaire' => $t->getCommentaire(),
+                'dateSoumission' => $t->getDateSoumission()?->format('Y-m-d H:i'),
+            ];
+
+            if ($note !== null) {
+                if ($parUtilisateur[$uid]['meilleureNote'] === null || $note > $parUtilisateur[$uid]['meilleureNote']) {
+                    $parUtilisateur[$uid]['meilleureNote'] = $note;
+                }
+                $parUtilisateur[$uid]['derniereNote'] = $note;
+            }
+            if ($t->isReussi()) {
+                $parUtilisateur[$uid]['reussi'] = true;
+            }
+            if ($enAttente) {
+                $parUtilisateur[$uid]['enAttenteCorrection'] = true;
+            }
+            $dateSoum = $t->getDateSoumission()?->format('Y-m-d H:i');
+            if ($dateSoum !== null) {
+                $parUtilisateur[$uid]['dateDerniereSoumission'] = $dateSoum;
+            }
+        }
+
+        $liste = array_values($parUtilisateur);
+        usort($liste, static function (array $a, array $b): int {
+            if ($a['meilleureNote'] === null && $b['meilleureNote'] === null) {
+                return strcmp($a['nomComplet'], $b['nomComplet']);
+            }
+            if ($a['meilleureNote'] === null) {
+                return 1;
+            }
+            if ($b['meilleureNote'] === null) {
+                return -1;
+            }
+            return $b['meilleureNote'] <=> $a['meilleureNote'];
+        });
+
+        $notesValides = array_values(array_filter(
+            array_map(static fn(array $u) => $u['meilleureNote'], $liste),
+            static fn($n) => $n !== null
+        ));
+
+        $moyenne = count($notesValides) > 0 ? round(array_sum($notesValides) / count($notesValides), 2) : null;
+        $noteMin = count($notesValides) > 0 ? min($notesValides) : null;
+        $noteMax = count($notesValides) > 0 ? max($notesValides) : null;
+        $reussisCount = count(array_filter($liste, static fn(array $u) => $u['reussi']));
+
+        return $this->json([
+            'examenId' => $examen->getId(),
+            'examenTitre' => $examen->getTitre(),
+            'pointsTotaux' => $examen->getPointsTotaux(),
+            'pointsDePassage' => $examen->getPointsDePassage(),
+            'totalParticipants' => count($liste),
+            'notesCount' => count($notesValides),
+            'reussisCount' => $reussisCount,
+            'moyenne' => $moyenne,
+            'noteMin' => $noteMin,
+            'noteMax' => $noteMax,
+            'notes' => $liste,
+        ]);
+    }
+
     #[Route('/{id}/etudiant', name: 'api_examens_show_etudiant', methods: ['GET'])]
     public function showForEtudiant(string $id): JsonResponse
     {
@@ -803,9 +939,6 @@ class ExamenController extends AbstractController
             : $questions;
     }
 
-    /**
-     * @return array{0: ?Examen, 1: ?JsonResponse}
-     */
     private function examenDuMedecin(string $id, string $msgInterdit = 'Vous ne pouvez consulter que les soumissions de vos propres examens'): array
     {
         $user = $this->getUser();
