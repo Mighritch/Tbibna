@@ -629,6 +629,13 @@ export default function ExamensEtudiant() {
                               ? `Nombre maximal de tentatives atteint (${examen.mesTentativesUtilisees ?? examen.maTentativeNumero}/${tentativeMax}).`
                               : `Il vous reste ${tentativesRestantes} tentative${tentativesRestantes > 1 ? "s" : ""} sur ${tentativeMax}.`}
                           </p>
+                          {maxTentativesAtteint && (
+                            <p className="mt-1 text-[11px] font-semibold">
+                              {examen.maCorrectionEnvoyee
+                                ? "Correction envoyée par le médecin."
+                                : "Correction en attente d'envoi par le médecin."}
+                            </p>
+                          )}
                           {examen.monCommentaire && (
                             <p className="mt-1.5 flex items-start gap-1.5 text-xs opacity-90">
                               <MessageSquare size={13} className="mt-0.5 shrink-0" />
@@ -668,7 +675,9 @@ export default function ExamensEtudiant() {
                           <CheckCircle2 size={18} />
                           {aUneTentative
                             ? maxTentativesAtteint
-                              ? "Voir mes résultats"
+                              ? examen.maCorrectionEnvoyee
+                                ? "Voir mes résultats & la correction"
+                                : "Voir mes résultats"
                               : `Voir mes résultats / Repasser (${tentativesRestantes} restante${tentativesRestantes > 1 ? "s" : ""})`
                             : "Commencer l’examen"}
                         </button>

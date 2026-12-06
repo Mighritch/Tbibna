@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Award,
+  BookCheck,
   CheckCheck,
   CheckCircle2,
   Clock,
@@ -10,6 +11,7 @@ import {
   Mail,
   Save,
   Search,
+  Send,
   Users,
   X,
   XCircle,
@@ -62,7 +64,7 @@ const FILTERS = [
   { id: "corrigees", label: "Corrigées" },
 ];
 
-export default function SoumissionsExamen({ examen, token, onClose }) {
+export default function SoumissionsExamen({ examen, token, onClose, onOpenCorrection }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [data, setData] = useState(null);
@@ -76,6 +78,8 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
   const [commentaire, setCommentaire] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [sendingUserId, setSendingUserId] = useState(null);
+  const [sendFeedback, setSendFeedback] = useState("");
 
   const request = useCallback(
     async (url, options = {}) => {
@@ -139,6 +143,7 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
     setDetail(null);
     setDetailError("");
     setSaveError("");
+    setSendFeedback("");
     setDetailLoading(true);
     try {
       const body = await request(
@@ -160,6 +165,41 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
     setDetailError("");
     setDetailLoading(false);
     setSaveError("");
+    setSendFeedback("");
+  };
+
+  const handleEnvoyerCorrection = async (userId) => {
+    if (!userId || sendingUserId) return;
+    setSendingUserId(userId);
+    setSaveError("");
+    setSendFeedback("");
+    try {
+      const body = await request(
+        `/api/examens/${examen.id}/participants/${userId}/envoyer-correction`,
+        { method: "POST" }
+      );
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          soumissions: prev.soumissions.map((s) =>
+            s.userId === userId ? { ...s, correctionEnvoyee: true } : s
+          ),
+        };
+      });
+      setDetail((prev) => {
+        if (!prev || prev.soumission.userId !== userId) return prev;
+        return {
+          ...prev,
+          soumission: { ...prev.soumission, correctionEnvoyee: true },
+        };
+      });
+      setSendFeedback(body.message || "Correction envoyée au participant.");
+    } catch (err) {
+      window.alert(err.message || "Impossible d'envoyer la correction.");
+    } finally {
+      setSendingUserId(null);
+    }
   };
 
   const handleSave = async (e) => {
@@ -207,6 +247,7 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
   };
 
   const soumissions = useMemo(() => data?.soumissions ?? [], [data?.soumissions]);
+  const correctionPrete = Boolean(detail?.correctionPrete ?? data?.correctionPrete ?? examen?.correctionPrete);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -263,6 +304,23 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
           </button>
         </div>
 
+        {!loading && !error && !correctionPrete && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <span>
+              Rédigez et enregistrez d'abord la correction de l'examen avant de l'envoyer aux participants ayant terminé leurs tentatives.
+            </span>
+            {onOpenCorrection && (
+              <button
+                type="button"
+                onClick={onOpenCorrection}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
+              >
+                <BookCheck size={13} /> Mettre la correction
+              </button>
+            )}
+          </div>
+        )}
+
         {inDetail ? (
           <div className="flex-1 overflow-y-auto pr-1">
             <button
@@ -299,17 +357,49 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
                       </p>
                       <p className="text-xs text-[#737873]">
                         {detail.soumission.typeParticipant} • Tentative{" "}
-                        {detail.soumission.numero} • Soumis le{" "}
+                        {detail.soumission.numero}/{detail.soumission.tentativeMax ?? detail.tentativeMax ?? 1} • Soumis le{" "}
                         {detail.soumission.dateSoumission}
                       </p>
                     </div>
                   </div>
-                  {detail.soumission.tempsEcoule && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
-                      <Clock size={12} /> Temps écoulé
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {detail.soumission.tempsEcoule && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                        <Clock size={12} /> Temps écoulé
+                      </span>
+                    )}
+                    {detail.soumission.maxTentativesAtteint && (
+                      <button
+                        type="button"
+                        onClick={() => handleEnvoyerCorrection(detail.soumission.userId)}
+                        disabled={sendingUserId === detail.soumission.userId || !correctionPrete}
+                        title={!correctionPrete ? "Rédigez d'abord la correction de l'examen" : ""}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                          detail.soumission.correctionEnvoyee
+                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm hover:from-emerald-500 hover:to-teal-500"
+                        }`}
+                      >
+                        {sendingUserId === detail.soumission.userId ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : detail.soumission.correctionEnvoyee ? (
+                          <CheckCheck size={14} />
+                        ) : (
+                          <Send size={14} />
+                        )}
+                        {detail.soumission.correctionEnvoyee
+                          ? "Correction envoyée (Renvoyer)"
+                          : "Envoyer la correction"}
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {sendFeedback && (
+                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+                    {sendFeedback}
+                  </div>
+                )}
 
                 <ol className="mt-5 space-y-3">
                   {detail.questions.map((q, idx) => {
@@ -348,10 +438,15 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
                                 {describeAnswer(q, q.reponse)}
                               </p>
                             </div>
-                            {auto && !ok && q.bonneReponse !== null && (
+                            {q.bonneReponse !== null && q.bonneReponse !== undefined && (
                               <p className="mt-2 text-xs text-green-800">
                                 <span className="font-semibold">Bonne réponse :</span>{" "}
                                 {describeAnswer(q, q.bonneReponse)}
+                              </p>
+                            )}
+                            {q.explication && (
+                              <p className="mt-1.5 rounded-lg bg-[#FAF8F5] px-2.5 py-1.5 text-xs text-[#5c5a54]">
+                                {q.explication}
                               </p>
                             )}
                             {!auto && (
@@ -565,13 +660,13 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
                               </p>
                             )}
                             <p className="mt-1 text-[11px] text-[#A0A0A0]">
-                              Tentative {s.numero} • Soumis le {s.dateSoumission}
+                              Tentative {s.numero}/{s.tentativeMax ?? data.tentativeMax ?? 1} • Soumis le {s.dateSoumission}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3 self-start sm:self-center">
-                          <div className="text-right">
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                          <div className="mr-1 text-right">
                             <p className="text-sm font-bold tabular-nums text-[#0F3D3E]">
                               {s.note !== null && s.note !== undefined
                                 ? `${s.note}/${data.pointsTotaux}`
@@ -583,12 +678,34 @@ export default function SoumissionsExamen({ examen, token, onClose }) {
                               {st.label}
                             </span>
                           </div>
+                          {s.maxTentativesAtteint && (
+                            <button
+                              type="button"
+                              onClick={() => handleEnvoyerCorrection(s.userId)}
+                              disabled={sendingUserId === s.userId || !correctionPrete}
+                              title={!correctionPrete ? "Rédigez d'abord la correction de l'examen" : ""}
+                              className={`inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                                s.correctionEnvoyee
+                                  ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "bg-emerald-600 text-white hover:bg-emerald-700"
+                              }`}
+                            >
+                              {sendingUserId === s.userId ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : s.correctionEnvoyee ? (
+                                <CheckCheck size={13} />
+                              ) : (
+                                <Send size={13} />
+                              )}
+                              {s.correctionEnvoyee ? "Correction envoyée" : "Envoyer correction"}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openDetail(s)}
                             className="rounded-xl bg-[#0F3D3E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#082829]"
                           >
-                            {s.corrigee ? "Revoir" : "Corriger"}
+                            {s.corrigee ? "Revoir" : "Noter"}
                           </button>
                         </div>
                       </div>

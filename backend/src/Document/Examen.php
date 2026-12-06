@@ -102,6 +102,15 @@ class Examen
     #[ODM\Field(type: "collection")]
     private array $terminesUserIds = [];
 
+    #[ODM\Field(type: "collection")]
+    private array $correctionEnvoyeeUserIds = [];
+
+    #[ODM\Field(type: "string")]
+    private ?string $correctionGlobale = null;
+
+    #[ODM\Field(type: "hash")]
+    private array $correctionQuestions = [];
+
     public function __construct()
     {
         $this->dateCreation = new \DateTimeImmutable();
@@ -109,6 +118,8 @@ class Examen
         $this->questions = [];
         $this->favorisUserIds = [];
         $this->terminesUserIds = [];
+        $this->correctionEnvoyeeUserIds = [];
+        $this->correctionQuestions = [];
     }
 
     public function getId(): ?string
@@ -361,5 +372,66 @@ class Examen
 
         $this->terminesUserIds[] = $userId;
         return true;
+    }
+
+    public function getCorrectionEnvoyeeUserIds(): array
+    {
+        return $this->correctionEnvoyeeUserIds;
+    }
+
+    public function isCorrectionEnvoyeeToUser(?string $userId): bool
+    {
+        if (!$userId) {
+            return false;
+        }
+        return in_array($userId, $this->correctionEnvoyeeUserIds, true);
+    }
+
+    public function marquerCorrectionEnvoyeeToUser(string $userId): static
+    {
+        if (!in_array($userId, $this->correctionEnvoyeeUserIds, true)) {
+            $this->correctionEnvoyeeUserIds[] = $userId;
+        }
+        return $this;
+    }
+
+    public function getCorrectionGlobale(): ?string
+    {
+        return $this->correctionGlobale;
+    }
+
+    public function setCorrectionGlobale(?string $correctionGlobale): static
+    {
+        $this->correctionGlobale = $correctionGlobale;
+        return $this;
+    }
+
+    public function getCorrectionQuestions(): array
+    {
+        return $this->correctionQuestions;
+    }
+
+    public function setCorrectionQuestions(array $correctionQuestions): static
+    {
+        $this->correctionQuestions = $correctionQuestions;
+        return $this;
+    }
+
+    public function aCorrectionPrete(): bool
+    {
+        if (trim((string) $this->correctionGlobale) !== '') {
+            return true;
+        }
+        foreach ($this->correctionQuestions as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $rep = $item['reponseAttendue'] ?? null;
+            $exp = trim((string) ($item['explication'] ?? ''));
+            if ($exp !== '' || ($rep !== null && $rep !== '' && $rep !== [])) {
+                return true;
+            }
+        }
+        return false;
     }
 }

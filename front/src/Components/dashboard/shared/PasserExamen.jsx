@@ -120,6 +120,7 @@ export default function PasserExamen({ role = "etudiant" }) {
   const [error, setError] = useState("");
   const [examen, setExamen] = useState(null);
   const [historique, setHistorique] = useState(null);
+  const [correctionData, setCorrectionData] = useState(null);
 
   const [starting, setStarting] = useState(false);
   const [tentative, setTentative] = useState(null);
@@ -152,6 +153,14 @@ export default function PasserExamen({ role = "etudiant" }) {
       ]);
       setExamen(fiche);
       setHistorique(hist);
+
+      if (hist?.correctionEnvoyee) {
+        const corr = await api(`/api/examens/${id}/correction`).catch(() => null);
+        setCorrectionData(corr);
+      } else {
+        setCorrectionData(null);
+      }
+
       setPhase("intro");
     } catch (err) {
       setError(err.message || "Impossible de charger l'examen");
@@ -168,9 +177,14 @@ export default function PasserExamen({ role = "etudiant" }) {
           api(`/api/examens/${id}/etudiant`),
           api(`/api/examens/${id}/resultats`),
         ]);
+        let corr = null;
+        if (hist?.correctionEnvoyee) {
+          corr = await api(`/api/examens/${id}/correction`).catch(() => null);
+        }
         if (!ignore) {
           setExamen(fiche);
           setHistorique(hist);
+          setCorrectionData(corr);
           setError("");
           setPhase("intro");
         }
@@ -333,6 +347,7 @@ export default function PasserExamen({ role = "etudiant" }) {
   if (phase === "intro" && examen) {
     const restantes = historique?.tentativesRestantes ?? examen.tentativeMax ?? 1;
     const peutCommencer = restantes > 0 || historique?.enCours;
+    const maxAtteint = Boolean(historique?.maxTentativesAtteint);
 
     return (
       <Shell>
@@ -434,6 +449,97 @@ export default function PasserExamen({ role = "etudiant" }) {
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+
+            {maxAtteint && !historique?.correctionEnvoyee && (
+              <div className="mt-6">
+                <Notice tone="blue">
+                  Vous avez terminé toutes vos tentatives ({historique?.tentativesUtilisees ?? examen.tentativeMax}/{examen.tentativeMax}). La correction détaillée s'affichera ici dès que le médecin responsable de l'examen vous l'aura envoyée.
+                </Notice>
+              </div>
+            )}
+
+            {correctionData && (
+              <div className="mt-8 border-t border-[#E6E1D5] pt-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">
+                    Correction détaillée envoyée par le médecin
+                  </h2>
+                  {correctionData.tentativeNumero && (
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                      Basée sur la tentative {correctionData.tentativeNumero}
+                    </span>
+                  )}
+                </div>
+
+                {correctionData.correctionGlobale && (
+                  <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-[#0F3D3E]">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                      Note générale du médecin
+                    </p>
+                    <p className="mt-1 whitespace-pre-line leading-relaxed">
+                      {correctionData.correctionGlobale}
+                    </p>
+                  </div>
+                )}
+
+                {correctionData.questions?.length > 0 && (
+                  <ol className="mt-4 space-y-4">
+                    {correctionData.questions.map((q, idx) => {
+                      const ok = q.correct === true;
+                      const pending = q.enAttente;
+
+                      return (
+                        <li
+                          key={q.key}
+                          className={`rounded-2xl border p-5 ${
+                            pending
+                              ? "border-[#E6E1D5] bg-[#FAF8F5]"
+                              : ok
+                              ? "border-green-200 bg-green-50/60"
+                              : "border-red-200 bg-red-50/60"
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            {pending ? (
+                              <AlertCircle size={20} className="mt-0.5 shrink-0 text-[#737873]" />
+                            ) : ok ? (
+                              <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-green-600" />
+                            ) : (
+                              <XCircle size={20} className="mt-0.5 shrink-0 text-red-600" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-[#0F3D3E]">
+                                {idx + 1}. {q.enonce}
+                              </p>
+                              <p className="mt-2 text-sm text-[#5c5a54]">
+                                <span className="font-medium">Votre réponse :</span>{" "}
+                                {describeAnswer(q, q.reponse)}
+                              </p>
+                              {q.bonneReponse !== null && q.bonneReponse !== undefined && (
+                                <p className="mt-1 text-sm text-green-800">
+                                  <span className="font-medium">Bonne réponse :</span>{" "}
+                                  {describeAnswer(q, q.bonneReponse)}
+                                </p>
+                              )}
+                              {q.explication && (
+                                <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-xs text-[#5c5a54]">
+                                  {q.explication}
+                                </p>
+                              )}
+                            </div>
+                            {!pending && (
+                              <span className="shrink-0 text-xs font-semibold text-[#0F3D3E]">
+                                {q.obtenus}/{q.points}
+                              </span>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
               </div>
             )}
 
@@ -801,9 +907,11 @@ export default function PasserExamen({ role = "etudiant" }) {
                 affichée ne tient compte que des questions corrigées automatiquement.
               </Notice>
             )}
-            {!result.correctionVisible && tentativesRestantes > 0 && (
+            {!result.correctionVisible && (
               <Notice tone="blue">
-                La correction détaillée sera disponible après votre réussite ou votre dernière tentative.
+                {maxAtteint
+                  ? "La correction détaillée sera disponible dès que le médecin responsable de l'examen vous l'aura envoyée."
+                  : "La correction détaillée pourra être envoyée par le médecin responsable une fois que vous aurez terminé toutes vos tentatives."}
               </Notice>
             )}
 

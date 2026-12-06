@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck, MessageSquare, BarChart3, CheckCircle2, XCircle } from "lucide-react";
+import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck, MessageSquare, BarChart3, CheckCircle2, XCircle, Send, BookCheck } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import SoumissionsExamen from "../medecin/SoumssionsExamen";
 import { SPECIALITES_EXAMEN, NIVEAUX_EXAMEN, TYPES_EXAMEN } from "../../../constants/examenConstants";
@@ -21,6 +21,8 @@ export default function MesExamens() {
   const [formError, setFormError] = useState("");
   const [inscritsModal, setInscritsModal] = useState({ examen: null, list: [], loading: false, error: "", search: "" });
   const [notesModal, setNotesModal] = useState({ examen: null, data: null, loading: false, error: "", search: "", statut: "tous" });
+  const [correctionModal, setCorrectionModal] = useState({ examen: null, loading: false, saving: false, error: "", success: "", correctionGlobale: "", questions: [] });
+  const [sendingCorrectionUserId, setSendingCorrectionUserId] = useState(null);
   const [soumissionsExamen, setSoumissionsExamen] = useState(null);
   const [referentiels, setReferentiels] = useState({ specialites: SPECIALITES_EXAMEN, niveaux: NIVEAUX_EXAMEN, typesExamen: TYPES_EXAMEN });
 
@@ -82,7 +84,12 @@ export default function MesExamens() {
         setExamens((prev) =>
           prev.map((ex) =>
             ex.id === examen.id
-              ? { ...ex, noteMinimaleObtenue: data.noteMin ?? ex.noteMinimaleObtenue, meilleureNote: data.noteMax ?? ex.meilleureNote }
+              ? {
+                  ...ex,
+                  noteMinimaleObtenue: data.noteMin ?? ex.noteMinimaleObtenue,
+                  meilleureNote: data.noteMax ?? ex.meilleureNote,
+                  correctionPrete: Boolean(data.correctionPrete ?? ex.correctionPrete),
+                }
               : ex
           )
         );
@@ -96,6 +103,147 @@ export default function MesExamens() {
   };
 
   const closeNotesModal = () => setNotesModal({ examen: null, data: null, loading: false, error: "", search: "", statut: "tous" });
+
+  const openCorrectionModal = async (examen) => {
+    setCorrectionModal({ examen, loading: true, saving: false, error: "", success: "", correctionGlobale: "", questions: [] });
+    try {
+      const res = await fetch(`/api/examens/${examen.id}/correction-modele`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCorrectionModal({
+          examen,
+          loading: false,
+          saving: false,
+          error: "",
+          success: "",
+          correctionGlobale: data.correctionGlobale || "",
+          questions: Array.isArray(data.questions) ? data.questions : [],
+        });
+      } else {
+        setCorrectionModal((prev) => ({
+          ...prev,
+          loading: false,
+          error: data.error || "Impossible de charger le modèle de correction.",
+        }));
+      }
+    } catch (err) {
+      console.error(err);
+      setCorrectionModal((prev) => ({
+        ...prev,
+        loading: false,
+        error: "Erreur réseau lors du chargement de la correction.",
+      }));
+    }
+  };
+
+  const closeCorrectionModal = () => {
+    if (!correctionModal.saving) {
+      setCorrectionModal({ examen: null, loading: false, saving: false, error: "", success: "", correctionGlobale: "", questions: [] });
+    }
+  };
+
+  const updateCorrectionQuestion = (key, patch) => {
+    setCorrectionModal((prev) => ({
+      ...prev,
+      success: "",
+      questions: prev.questions.map((q) => (q.key === key ? { ...q, ...patch } : q)),
+    }));
+  };
+
+  const toggleCorrectionChoice = (question, idx) => {
+    const current = Array.isArray(question.reponseAttendue) ? question.reponseAttendue : [];
+    const next = question.multiple
+      ? current.includes(idx)
+        ? current.filter((i) => i !== idx)
+        : [...current, idx]
+      : [idx];
+    updateCorrectionQuestion(question.key, { reponseAttendue: next });
+  };
+
+  const handleSaveCorrectionModele = async (e) => {
+    e.preventDefault();
+    if (!correctionModal.examen || correctionModal.saving) return;
+    setCorrectionModal((prev) => ({ ...prev, saving: true, error: "", success: "" }));
+    try {
+      const res = await fetch(`/api/examens/${correctionModal.examen.id}/correction-modele`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          correctionGlobale: correctionModal.correctionGlobale,
+          questions: correctionModal.questions.map((q) => ({
+            key: q.key,
+            reponseAttendue: q.reponseAttendue,
+            explication: q.explication,
+          })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const prete = Boolean(data.correctionPrete);
+        setCorrectionModal((prev) => ({
+          ...prev,
+          saving: false,
+          success: data.message || "Correction enregistrée avec succès.",
+        }));
+        setExamens((prev) =>
+          prev.map((ex) => (ex.id === correctionModal.examen.id ? { ...ex, correctionPrete: prete } : ex))
+        );
+        setNotesModal((prev) =>
+          prev.data && prev.examen?.id === correctionModal.examen.id
+            ? { ...prev, data: { ...prev.data, correctionPrete: prete } }
+            : prev
+        );
+      } else {
+        setCorrectionModal((prev) => ({
+          ...prev,
+          saving: false,
+          error: data.error || "Impossible d'enregistrer la correction.",
+        }));
+      }
+    } catch (err) {
+      console.error(err);
+      setCorrectionModal((prev) => ({
+        ...prev,
+        saving: false,
+        error: "Erreur réseau lors de l'enregistrement de la correction.",
+      }));
+    }
+  };
+
+  const handleEnvoyerCorrection = async (examenId, userId) => {
+    if (!examenId || !userId || sendingCorrectionUserId) return;
+    setSendingCorrectionUserId(userId);
+    try {
+      const res = await fetch(`/api/examens/${examenId}/participants/${userId}/envoyer-correction`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setNotesModal((prev) => {
+          if (!prev.data) return prev;
+          return {
+            ...prev,
+            data: {
+              ...prev.data,
+              notes: prev.data.notes.map((n) =>
+                n.userId === userId ? { ...n, correctionEnvoyee: true } : n
+              ),
+            },
+          };
+        });
+      } else {
+        window.alert(data.error || "Impossible d'envoyer la correction.");
+      }
+    } catch (err) {
+      console.error(err);
+      window.alert("Erreur réseau lors de l'envoi de la correction.");
+    } finally {
+      setSendingCorrectionUserId(null);
+    }
+  };
 
   const filteredNotes = useMemo(() => {
     const list = notesModal.data?.notes ?? [];
@@ -524,6 +672,13 @@ export default function MesExamens() {
                               ? `Nombre maximal de tentatives atteint (${examen.mesTentativesUtilisees ?? examen.maTentativeNumero}/${tentativeMax}).`
                               : `Il vous reste ${tentativesRestantes} tentative${tentativesRestantes > 1 ? "s" : ""} sur ${tentativeMax}.`}
                           </p>
+                          {maxTentativesAtteint && (
+                            <p className="mt-1 text-[11px] font-semibold">
+                              {examen.maCorrectionEnvoyee
+                                ? "Correction envoyée par le confrère."
+                                : "Correction en attente d'envoi par le confrère."}
+                            </p>
+                          )}
                           {examen.monCommentaire && (
                             <p className="mt-1.5 flex items-start gap-1.5 text-xs opacity-90">
                               <MessageSquare size={13} className="mt-0.5 shrink-0" />
@@ -565,13 +720,26 @@ export default function MesExamens() {
                             <BarChart3 size={14} /> Voir les notes
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setSoumissionsExamen(examen)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#D4AF37] transition"
-                        >
-                          <ClipboardCheck size={14} /> Voir les soumissions &amp; noter
-                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openCorrectionModal(examen)}
+                            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                              examen.correctionPrete
+                                ? "border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-600 hover:text-white"
+                                : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-600 hover:text-white"
+                            }`}
+                          >
+                            <BookCheck size={14} /> {examen.correctionPrete ? "Correction prête" : "Préparer correction"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSoumissionsExamen(examen)}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#D4AF37] transition"
+                          >
+                            <ClipboardCheck size={14} /> Soumissions &amp; noter
+                          </button>
+                        </div>
                         <div className="flex gap-2">
                           <button
                             type="button"
@@ -605,7 +773,9 @@ export default function MesExamens() {
                               <PlayCircle size={15} />
                               {aUneTentative
                                 ? maxTentativesAtteint
-                                  ? "Voir mes résultats"
+                                  ? examen.maCorrectionEnvoyee
+                                    ? "Voir mes résultats & la correction"
+                                    : "Voir mes résultats"
                                   : `Voir mes résultats / Repasser (${tentativesRestantes} restante${tentativesRestantes > 1 ? "s" : ""})`
                                 : "Commencer l'examen"}
                             </button>
@@ -686,6 +856,173 @@ export default function MesExamens() {
         </>
       )}
 
+      {correctionModal.examen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={closeCorrectionModal}>
+          <form onSubmit={handleSaveCorrectionModele} onClick={(ev) => ev.stopPropagation()} className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-4 border-b border-[#E6E1D5] pb-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">
+                  <BookCheck size={13} /> Corrigé type de l'examen
+                </span>
+                <h2 className="mt-2 font-serif text-xl font-semibold text-[#0F3D3E]">Rédiger la correction avant envoi</h2>
+                <p className="mt-0.5 text-xs text-[#737873] line-clamp-1">
+                  Examen : <span className="font-medium text-[#0F3D3E]">{correctionModal.examen.titre}</span>
+                </p>
+              </div>
+              <button type="button" onClick={closeCorrectionModal} className="rounded-full p-1.5 text-[#737873] hover:bg-[#FAF8F5]">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto pr-1 space-y-5">
+              {correctionModal.loading ? (
+                <div className="flex flex-col items-center justify-center py-14">
+                  <Loader2 size={32} className="animate-spin text-[#0F3D3E]" />
+                  <p className="mt-3 text-sm text-[#737873]">Chargement des questions...</p>
+                </div>
+              ) : (
+                <>
+                  <div className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+                    <label className="mb-1.5 block text-xs font-semibold text-[#0F3D3E]">
+                      Note / Remarque générale de correction (visible par le participant lors de l'envoi)
+                    </label>
+                    <textarea
+                      rows={3}
+                      maxLength={5000}
+                      value={correctionModal.correctionGlobale}
+                      onChange={(e) => setCorrectionModal((prev) => ({ ...prev, success: "", correctionGlobale: e.target.value }))}
+                      placeholder="Rédigez les points clés attendus, conseils méthodologiques ou synthèse de correction..."
+                      className={inputClass}
+                    />
+                  </div>
+
+                  {correctionModal.questions.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-[#E6E1D5] p-6 text-center text-sm text-[#737873]">
+                      Aucune question structurée détectée pour cet examen. La remarque générale de correction ci-dessus sera envoyée aux participants.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {correctionModal.questions.map((q, idx) => (
+                        <div key={q.key} className="rounded-xl border border-[#E6E1D5] bg-white p-4 shadow-sm">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-semibold text-[#0F3D3E]">
+                              {idx + 1}. {q.enonce}
+                            </p>
+                            <span className="shrink-0 rounded-full bg-[#FAF8F5] border border-[#E6E1D5] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F3D3E]">
+                              {q.points} pt{q.points > 1 ? "s" : ""}
+                            </span>
+                          </div>
+
+                          <div className="mt-3">
+                            <p className="mb-1.5 text-xs font-medium text-[#0F3D3E]">Bonne réponse attendue :</p>
+                            {q.type === "choix" && Array.isArray(q.options) ? (
+                              <div className="space-y-1.5">
+                                {q.options.map((opt, optIdx) => {
+                                  const checked = Array.isArray(q.reponseAttendue) && q.reponseAttendue.includes(optIdx);
+                                  return (
+                                    <label
+                                      key={optIdx}
+                                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs transition ${
+                                        checked
+                                          ? "border-emerald-400 bg-emerald-50/70 font-semibold text-emerald-900"
+                                          : "border-[#E6E1D5] bg-[#FAF8F5]/50 text-[#0F3D3E]"
+                                      }`}
+                                    >
+                                      <input
+                                        type={q.multiple ? "checkbox" : "radio"}
+                                        name={`corr-${q.key}`}
+                                        checked={checked}
+                                        onChange={() => toggleCorrectionChoice(q, optIdx)}
+                                        className="h-3.5 w-3.5 accent-emerald-600"
+                                      />
+                                      <span>
+                                        <strong>{String.fromCharCode(65 + optIdx)}.</strong> {opt}
+                                      </span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            ) : q.type === "vf" ? (
+                              <div className="flex gap-2">
+                                {["vrai", "faux"].map((val) => {
+                                  const selected = String(q.reponseAttendue).toLowerCase() === val;
+                                  return (
+                                    <button
+                                      key={val}
+                                      type="button"
+                                      onClick={() => updateCorrectionQuestion(q.key, { reponseAttendue: val })}
+                                      className={`rounded-lg border px-4 py-1.5 text-xs font-semibold transition ${
+                                        selected
+                                          ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                                          : "border-[#E6E1D5] bg-[#FAF8F5] text-[#0F3D3E]"
+                                      }`}
+                                    >
+                                      {val === "vrai" ? "Vrai" : "Faux"}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <textarea
+                                rows={3}
+                                value={typeof q.reponseAttendue === "string" ? q.reponseAttendue : ""}
+                                onChange={(e) => updateCorrectionQuestion(q.key, { reponseAttendue: e.target.value })}
+                                placeholder="Saisissez la réponse type attendue pour cette question ouverte..."
+                                className={inputClass}
+                              />
+                            )}
+                          </div>
+
+                          <div className="mt-3">
+                            <label className="mb-1 block text-xs font-medium text-[#0F3D3E]">
+                              Explication / Justification détaillée
+                            </label>
+                            <textarea
+                              rows={2}
+                              maxLength={3000}
+                              value={q.explication || ""}
+                              onChange={(e) => updateCorrectionQuestion(q.key, { explication: e.target.value })}
+                              placeholder="Expliquez pourquoi cette réponse est correcte..."
+                              className={inputClass}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {correctionModal.error && (
+              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{correctionModal.error}</p>
+            )}
+            {correctionModal.success && (
+              <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{correctionModal.success}</p>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#E6E1D5] pt-4">
+              <button
+                type="button"
+                onClick={closeCorrectionModal}
+                disabled={correctionModal.saving}
+                className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-2 text-sm font-medium text-[#0F3D3E] hover:bg-[#F0ECE1] disabled:opacity-60"
+              >
+                Fermer
+              </button>
+              <button
+                type="submit"
+                disabled={correctionModal.loading || correctionModal.saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {correctionModal.saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {correctionModal.saving ? "Enregistrement..." : "Enregistrer la correction"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {notesModal.examen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={closeNotesModal}>
           <div onClick={(ev) => ev.stopPropagation()} className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl bg-white p-6 shadow-xl">
@@ -706,6 +1043,23 @@ export default function MesExamens() {
 
             {!notesModal.loading && !notesModal.error && notesModal.data && (
               <>
+                {!notesModal.data.correctionPrete && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                    <span>Vous devez d'abord rédiger et enregistrer la correction de l'examen avant de pouvoir l'envoyer aux participants.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ex = notesModal.examen;
+                        closeNotesModal();
+                        openCorrectionModal(ex);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
+                    >
+                      <BookCheck size={13} /> Rédiger la correction
+                    </button>
+                  </div>
+                )}
+
                 <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-3">
                     <p className="text-[11px] font-medium text-[#737873]">Copies notées</p>
@@ -804,13 +1158,13 @@ export default function MesExamens() {
                             )}
                             <p className="mt-1 text-[11px] text-[#A0A0A0]">
                               {item.tentativesCount > 0
-                                ? `${item.tentativesCount} tentative${item.tentativesCount > 1 ? "s" : ""}${item.dateDerniereSoumission ? ` • Dernière soumission le ${item.dateDerniereSoumission}` : ""}`
+                                ? `${item.tentativesCount}/${notesModal.data.tentativeMax ?? notesModal.examen.tentativeMax ?? 1} tentative${item.tentativesCount > 1 ? "s" : ""}${item.dateDerniereSoumission ? ` • Dernière soumission le ${item.dateDerniereSoumission}` : ""}`
                                 : "Aucune tentative soumise"}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3 self-start sm:self-center">
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
                           {item.meilleureNote !== null ? (
                             <div className="text-right">
                               <p className="text-base font-bold tabular-nums text-[#0F3D3E]">
@@ -840,6 +1194,29 @@ export default function MesExamens() {
                             <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
                               <XCircle size={13} /> Échoué
                             </span>
+                          )}
+
+                          {item.maxTentativesAtteint && (
+                            <button
+                              type="button"
+                              onClick={() => handleEnvoyerCorrection(notesModal.examen.id, item.userId)}
+                              disabled={sendingCorrectionUserId === item.userId || !notesModal.data.correctionPrete}
+                              title={!notesModal.data.correctionPrete ? "Rédigez d'abord la correction de l'examen" : ""}
+                              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                                item.correctionEnvoyee
+                                  ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "bg-[#0F3D3E] text-white hover:bg-[#082829]"
+                              }`}
+                            >
+                              {sendingCorrectionUserId === item.userId ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : item.correctionEnvoyee ? (
+                                <CheckCheck size={13} />
+                              ) : (
+                                <Send size={13} />
+                              )}
+                              {item.correctionEnvoyee ? "Correction envoyée" : "Envoyer correction"}
+                            </button>
                           )}
                         </div>
                       </div>
@@ -985,7 +1362,16 @@ export default function MesExamens() {
       )}
 
       {soumissionsExamen && (
-        <SoumissionsExamen examen={soumissionsExamen} token={token} onClose={() => setSoumissionsExamen(null)} />
+        <SoumissionsExamen
+          examen={soumissionsExamen}
+          token={token}
+          onOpenCorrection={() => {
+            const ex = soumissionsExamen;
+            setSoumissionsExamen(null);
+            openCorrectionModal(ex);
+          }}
+          onClose={() => setSoumissionsExamen(null)}
+        />
       )}
 
       {editingExamen && (
