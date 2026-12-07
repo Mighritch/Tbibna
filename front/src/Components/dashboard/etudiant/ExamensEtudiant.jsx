@@ -1,26 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  BookOpen,
-  Clock,
-  Award,
-  FileQuestion,
-  Loader2,
-  AlertCircle,
-  Search,
-  CheckCircle2,
-  UserPlus,
-  CheckCheck,
-  Heart,
-  ChevronLeft,
-  ChevronRight,
-  Stethoscope,
-  Layers,
-  ListChecks,
-  RotateCcw,
-  TrendingUp,
-  MessageSquare,
-} from "lucide-react";
+import { BookOpen, Clock, Award, FileQuestion, Loader2, AlertCircle, Search, CheckCircle2, UserPlus, CheckCheck, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, MessageSquare, ArrowUpDown } from "lucide-react";
 
 const SPECIALITES_EXAMEN = [
   "Premiers secours",
@@ -51,6 +31,21 @@ const TYPES_EXAMEN = ["QCM", "Vrai/Faux", "Questions ouvertes", "Mixte"];
 
 const ITEMS_PER_PAGE = 4;
 
+const TRI_OPTIONS = [
+  ["", "Tri par défaut"],
+  ["desc", "Ma note : décroissante"],
+  ["asc", "Ma note : croissante"],
+];
+
+const compareMaNote = (a, b, ordre) => {
+  const va = a.maNote ?? null;
+  const vb = b.maNote ?? null;
+  if (va === null && vb === null) return 0;
+  if (va === null) return 1;
+  if (vb === null) return -1;
+  return ordre === "asc" ? va - vb : vb - va;
+};
+
 export default function ExamensEtudiant() {
   const navigate = useNavigate();
   const [examens, setExamens] = useState([]);
@@ -62,6 +57,7 @@ export default function ExamensEtudiant() {
   const [typeFilter, setTypeFilter] = useState("");
   const [termineFilter, setTermineFilter] = useState("");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
+  const [tri, setTri] = useState("");
   const [inscrivantId, setInscrivantId] = useState(null);
   const [favoriLoading, setFavoriLoading] = useState({});
   const [termineLoading, setTermineLoading] = useState({});
@@ -238,7 +234,7 @@ export default function ExamensEtudiant() {
   };
 
   const filtered = useMemo(() => {
-    return examens.filter((ex) => {
+    const result = examens.filter((ex) => {
       const matchSearch = ex.titre
         ?.toLowerCase()
         .includes(search.toLowerCase());
@@ -261,6 +257,8 @@ export default function ExamensEtudiant() {
         matchTermine
       );
     });
+    if (!tri) return result;
+    return [...result].sort((a, b) => compareMaNote(a, b, tri));
   }, [
     examens,
     search,
@@ -269,10 +267,11 @@ export default function ExamensEtudiant() {
     niveauFilter,
     typeFilter,
     termineFilter,
+    tri,
   ]);
 
   const hasActiveFilters = Boolean(
-    search || specialiteFilter || niveauFilter || typeFilter || termineFilter
+    search || specialiteFilter || niveauFilter || typeFilter || termineFilter || tri
   );
 
   const resetFilters = () => {
@@ -281,6 +280,7 @@ export default function ExamensEtudiant() {
     setNiveauFilter("");
     setTypeFilter("");
     setTermineFilter("");
+    setTri("");
     setCurrentPage(1);
   };
 
@@ -419,6 +419,27 @@ export default function ExamensEtudiant() {
             <option value="non_termine">Non terminés</option>
             <option value="termine">Terminés</option>
           </select>
+
+          <div className="relative">
+            <ArrowUpDown
+              size={18}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+            />
+            <select
+              value={tri}
+              onChange={(e) => {
+                setTri(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-xl border border-[#E6E1D5] bg-white py-3 pl-10 pr-4 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+            >
+              {TRI_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {hasActiveFilters && !loading && !error && filtered.length > 0 && (
