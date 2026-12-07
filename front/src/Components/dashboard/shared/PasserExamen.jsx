@@ -20,6 +20,7 @@ import {
   Trophy,
   XCircle,
 } from "lucide-react";
+import CorrectionExamen from "./CorrectionExamen";
 
 async function api(url, options = {}) {
   const token = localStorage.getItem("token");
@@ -82,31 +83,6 @@ const clearDraft = (key) => {
   } catch {
     return;
   }
-};
-
-const describeAnswer = (question, value) => {
-  if (
-    value === null ||
-    value === undefined ||
-    value === "" ||
-    (Array.isArray(value) && value.length === 0)
-  ) {
-    return "Aucune réponse";
-  }
-  if (question.type === "vf") {
-    if (typeof value === "boolean") return value ? "Vrai" : "Faux";
-    return String(value).toLowerCase() === "vrai" || String(value) === "true" ? "Vrai" : "Faux";
-  }
-  if (question.type === "choix") {
-    const list = Array.isArray(value) ? value : [value];
-    return (
-      list
-        .map((i) => question.options?.[Number(i)])
-        .filter(Boolean)
-        .join(" • ") || "Aucune réponse"
-    );
-  }
-  return String(value);
 };
 
 export default function PasserExamen({ role = "etudiant" }) {
@@ -462,84 +438,17 @@ export default function PasserExamen({ role = "etudiant" }) {
 
             {correctionData && (
               <div className="mt-8 border-t border-[#E6E1D5] pt-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">
-                    Correction détaillée envoyée par le médecin
-                  </h2>
-                  {correctionData.tentativeNumero && (
-                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                      Basée sur la tentative {correctionData.tentativeNumero}
-                    </span>
-                  )}
-                </div>
-
-                {correctionData.correctionGlobale && (
-                  <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-[#0F3D3E]">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                      Note générale du médecin
-                    </p>
-                    <p className="mt-1 whitespace-pre-line leading-relaxed">
-                      {correctionData.correctionGlobale}
-                    </p>
-                  </div>
-                )}
-
-                {correctionData.questions?.length > 0 && (
-                  <ol className="mt-4 space-y-4">
-                    {correctionData.questions.map((q, idx) => {
-                      const ok = q.correct === true;
-                      const pending = q.enAttente;
-
-                      return (
-                        <li
-                          key={q.key}
-                          className={`rounded-2xl border p-5 ${
-                            pending
-                              ? "border-[#E6E1D5] bg-[#FAF8F5]"
-                              : ok
-                              ? "border-green-200 bg-green-50/60"
-                              : "border-red-200 bg-red-50/60"
-                          }`}
-                        >
-                          <div className="flex items-start gap-3">
-                            {pending ? (
-                              <AlertCircle size={20} className="mt-0.5 shrink-0 text-[#737873]" />
-                            ) : ok ? (
-                              <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-green-600" />
-                            ) : (
-                              <XCircle size={20} className="mt-0.5 shrink-0 text-red-600" />
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-[#0F3D3E]">
-                                {idx + 1}. {q.enonce}
-                              </p>
-                              <p className="mt-2 text-sm text-[#5c5a54]">
-                                <span className="font-medium">Votre réponse :</span>{" "}
-                                {describeAnswer(q, q.reponse)}
-                              </p>
-                              {q.bonneReponse !== null && q.bonneReponse !== undefined && (
-                                <p className="mt-1 text-sm text-green-800">
-                                  <span className="font-medium">Bonne réponse :</span>{" "}
-                                  {describeAnswer(q, q.bonneReponse)}
-                                </p>
-                              )}
-                              {q.explication && (
-                                <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-xs text-[#5c5a54]">
-                                  {q.explication}
-                                </p>
-                              )}
-                            </div>
-                            {!pending && (
-                              <span className="shrink-0 text-xs font-semibold text-[#0F3D3E]">
-                                {q.obtenus}/{q.points}
-                              </span>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
+                <CorrectionExamen
+                  titre={correctionData.examenTitre}
+                  note={correctionData.note}
+                  pointsTotaux={correctionData.pointsTotaux}
+                  pointsDePassage={correctionData.pointsDePassage}
+                  tentativeNumero={correctionData.tentativeNumero}
+                  commentaire={correctionData.commentaire}
+                  correctionGlobale={correctionData.correctionGlobale}
+                  questions={correctionData.questions || []}
+                  auteur={role === "medecin" ? "votre confrère" : "le médecin"}
+                />
               </div>
             )}
 
@@ -940,68 +849,26 @@ export default function PasserExamen({ role = "etudiant" }) {
 
             {result.correctionVisible && (
               <div className="pt-6">
-                <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">
-                  Correction détaillée
-                </h2>
-                <ol className="mt-4 space-y-4">
-                  {questions.map((q, idx) => {
-                    const d = result.details?.find((x) => x.key === q.key);
-                    if (!d) return null;
-                    const ok = d.correct === true;
-                    const pending = d.enAttente;
-
-                    return (
-                      <li
-                        key={q.key}
-                        className={`rounded-2xl border p-5 ${
-                          pending
-                            ? "border-[#E6E1D5] bg-[#FAF8F5]"
-                            : ok
-                            ? "border-green-200 bg-green-50/60"
-                            : "border-red-200 bg-red-50/60"
-                        }`}
-                      >
-                        <div className="flex items-start gap-3">
-                          {pending ? (
-                            <AlertCircle size={20} className="mt-0.5 shrink-0 text-[#737873]" />
-                          ) : ok ? (
-                            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-green-600" />
-                          ) : (
-                            <XCircle size={20} className="mt-0.5 shrink-0 text-red-600" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-[#0F3D3E]">
-                              {idx + 1}. {q.enonce}
-                            </p>
-                            <p className="mt-2 text-sm text-[#5c5a54]">
-                              <span className="font-medium">Votre réponse :</span>{" "}
-                              {describeAnswer(q, d.reponse)}
-                            </p>
-                            {!pending && !ok && d.bonneReponse !== undefined && (
-                              <p className="mt-1 text-sm text-green-800">
-                                <span className="font-medium">Bonne réponse :</span>{" "}
-                                {describeAnswer(q, d.bonneReponse)}
-                              </p>
-                            )}
-                            {pending && (
-                              <p className="mt-1 text-xs text-[#737873]">
-                                En attente de correction manuelle.
-                              </p>
-                            )}
-                            {d.explication && (
-                              <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-xs text-[#5c5a54]">
-                                {d.explication}
-                              </p>
-                            )}
-                          </div>
-                          <span className="shrink-0 text-xs font-semibold text-[#0F3D3E]">
-                            {d.obtenus}/{d.points}
-                          </span>
-                        </div>
-                      </li>
-                    );
+                <CorrectionExamen
+                  titre={examen?.titre}
+                  note={result.note}
+                  pointsTotaux={result.pointsTotaux}
+                  pointsDePassage={result.pointsDePassage}
+                  tentativeNumero={result.numero}
+                  questions={questions.map((q) => {
+                    const d = result.details?.find((x) => x.key === q.key) || {};
+                    return {
+                      ...q,
+                      reponse: d.reponse,
+                      bonneReponse: d.bonneReponse,
+                      explication: d.explication,
+                      correct: d.correct,
+                      obtenus: d.obtenus,
+                      points: d.points ?? q.points,
+                      enAttente: Boolean(d.enAttente),
+                    };
                   })}
-                </ol>
+                />
               </div>
             )}
           </div>

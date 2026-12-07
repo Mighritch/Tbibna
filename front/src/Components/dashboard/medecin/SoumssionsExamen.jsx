@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
   ArrowLeft,
   Award,
   BookCheck,
   CheckCheck,
-  CheckCircle2,
   Clock,
   Loader2,
   Mail,
@@ -14,34 +12,8 @@ import {
   Send,
   Users,
   X,
-  XCircle,
 } from "lucide-react";
-
-const describeAnswer = (question, value) => {
-  if (
-    value === null ||
-    value === undefined ||
-    value === "" ||
-    (Array.isArray(value) && value.length === 0)
-  ) {
-    return "Aucune réponse";
-  }
-  if (question.type === "vf") {
-    if (typeof value === "boolean") return value ? "Vrai" : "Faux";
-    const v = String(value).toLowerCase();
-    return v === "vrai" || v === "true" ? "Vrai" : "Faux";
-  }
-  if (question.type === "choix") {
-    const list = Array.isArray(value) ? value : [value];
-    return (
-      list
-        .map((i) => question.options?.[Number(i)])
-        .filter(Boolean)
-        .join(" • ") || "Aucune réponse"
-    );
-  }
-  return String(value);
-};
+import CorrectionExamen from "../shared/CorrectionExamen";
 
 const displayName = (s) =>
   s.typeParticipant === "Médecin" ? `Dr. ${s.nomComplet}` : s.nomComplet;
@@ -401,70 +373,18 @@ export default function SoumissionsExamen({ examen, token, onClose, onOpenCorrec
                   </div>
                 )}
 
-                <ol className="mt-5 space-y-3">
-                  {detail.questions.map((q, idx) => {
-                    const ok = q.correct === true;
-                    const auto = !q.enAttente;
-                    return (
-                      <li
-                        key={q.key}
-                        className={`rounded-xl border p-4 ${
-                          !auto
-                            ? "border-[#E6E1D5] bg-white"
-                            : ok
-                            ? "border-green-200 bg-green-50/60"
-                            : "border-red-200 bg-red-50/60"
-                        }`}
-                      >
-                        <div className="flex items-start gap-3">
-                          {auto ? (
-                            ok ? (
-                              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-green-600" />
-                            ) : (
-                              <XCircle size={18} className="mt-0.5 shrink-0 text-red-600" />
-                            )
-                          ) : (
-                            <AlertCircle size={18} className="mt-0.5 shrink-0 text-[#737873]" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="whitespace-pre-line text-sm font-semibold text-[#0F3D3E]">
-                              {idx + 1}. {q.enonce}
-                            </p>
-                            <div className="mt-2 rounded-lg border border-[#E6E1D5] bg-white px-3 py-2">
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#A0A0A0]">
-                                Réponse du participant
-                              </p>
-                              <p className="mt-0.5 whitespace-pre-line text-sm text-[#0F3D3E]">
-                                {describeAnswer(q, q.reponse)}
-                              </p>
-                            </div>
-                            {q.bonneReponse !== null && q.bonneReponse !== undefined && (
-                              <p className="mt-2 text-xs text-green-800">
-                                <span className="font-semibold">Bonne réponse :</span>{" "}
-                                {describeAnswer(q, q.bonneReponse)}
-                              </p>
-                            )}
-                            {q.explication && (
-                              <p className="mt-1.5 rounded-lg bg-[#FAF8F5] px-2.5 py-1.5 text-xs text-[#5c5a54]">
-                                {q.explication}
-                              </p>
-                            )}
-                            {!auto && (
-                              <p className="mt-2 text-xs text-[#737873]">
-                                Question à corriger manuellement.
-                              </p>
-                            )}
-                          </div>
-                          {auto && (
-                            <span className="shrink-0 text-xs font-semibold text-[#0F3D3E]">
-                              {q.obtenus}/{q.points}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
+                <div className="mt-5">
+                  <CorrectionExamen
+                    titre={detail.examenTitre}
+                    note={detail.soumission.note}
+                    pointsTotaux={detail.pointsTotaux}
+                    pointsDePassage={detail.pointsDePassage}
+                    tentativeNumero={detail.soumission.numero}
+                    commentaire={detail.soumission.commentaire}
+                    questions={detail.questions}
+                    auteur="vous"
+                  />
+                </div>
 
                 <form
                   onSubmit={handleSave}
