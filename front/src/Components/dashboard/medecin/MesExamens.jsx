@@ -1,11 +1,28 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck, MessageSquare, BarChart3, CheckCircle2, XCircle, Send, BookCheck } from "lucide-react";
+import { Plus, Clock, Award, FileText, Search, UserCheck, Users, Heart, ChevronLeft, ChevronRight, Stethoscope, Layers, ListChecks, RotateCcw, TrendingUp, Pencil, Trash2, X, Save, CheckCheck, UserPlus, Loader2, PlayCircle, Mail, Calendar, ClipboardCheck, MessageSquare, BarChart3, CheckCircle2, XCircle, Send, BookCheck, ArrowUpDown } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import SoumissionsExamen from "../medecin/SoumssionsExamen";
 import { SPECIALITES_EXAMEN, NIVEAUX_EXAMEN, TYPES_EXAMEN } from "../../../constants/examenConstants";
 
 const ITEMS_PER_PAGE = 4;
+
+const TRI_OPTIONS = [
+  ["", "Tri par défaut"],
+  ["meilleure_desc", "Meilleure note : décroissante"],
+  ["meilleure_asc", "Meilleure note : croissante"],
+  ["minimale_desc", "Note minimale : décroissante"],
+  ["minimale_asc", "Note minimale : croissante"],
+];
+
+const compareNotes = (a, b, field, ordre) => {
+  const va = a[field] ?? null;
+  const vb = b[field] ?? null;
+  if (va === null && vb === null) return 0;
+  if (va === null) return 1;
+  if (vb === null) return -1;
+  return ordre === "asc" ? va - vb : vb - va;
+};
 
 export default function MesExamens() {
   const navigate = useNavigate();
@@ -15,6 +32,7 @@ export default function MesExamens() {
   const [filters, setFilters] = useState({ search: "", specialite: "", niveau: "", type: "", termine: "", auteur: "moi" });
   const [busy, setBusy] = useState({ favori: null, termine: null, inscrire: null, delete: null });
   const [currentPage, setCurrentPage] = useState(1);
+  const [tri, setTri] = useState("");
   const [editingExamen, setEditingExamen] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
@@ -402,7 +420,7 @@ export default function MesExamens() {
 
   const filtered = useMemo(() => {
     const q = filters.search.toLowerCase();
-    return examens.filter((ex) => {
+    const result = examens.filter((ex) => {
       if (!ex.titre?.toLowerCase().includes(q)) return false;
       if (filters.specialite && ex.specialite !== filters.specialite) return false;
       if (filters.niveau && ex.niveau !== filters.niveau) return false;
@@ -413,11 +431,16 @@ export default function MesExamens() {
       if (filters.auteur === "favoris") return !ex.estProprietaire && ex.isFavori;
       return !ex.estProprietaire;
     });
-  }, [examens, filters, effectiveTermine]);
+    if (!tri || filters.auteur !== "moi") return result;
+    const [critere, ordre] = tri.split("_");
+    const field = critere === "meilleure" ? "meilleureNote" : "noteMinimaleObtenue";
+    return [...result].sort((a, b) => compareNotes(a, b, field, ordre));
+  }, [examens, filters, effectiveTermine, tri]);
 
-  const hasActiveFilters = Boolean(filters.search || filters.specialite || filters.niveau || filters.type || effectiveTermine);
+  const hasActiveFilters = Boolean(filters.search || filters.specialite || filters.niveau || filters.type || effectiveTermine || (filters.auteur === "moi" && tri));
   const resetFilters = () => {
     setFilters((prev) => ({ ...prev, search: "", specialite: "", niveau: "", type: "", termine: "" }));
+    setTri("");
     setCurrentPage(1);
   };
 
@@ -498,6 +521,22 @@ export default function MesExamens() {
               {options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
             </select>
           ))}
+
+          {filters.auteur === "moi" && (
+            <div className="relative">
+              <ArrowUpDown size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]" />
+              <select
+                value={tri}
+                onChange={(e) => {
+                  setTri(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-9 pr-3.5 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/20"
+              >
+                {TRI_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+          )}
 
           {filters.auteur !== "moi" && (
             <select
