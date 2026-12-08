@@ -161,6 +161,8 @@ class FormationController extends AbstractController
                 ->setMessage(sprintf('La formation « %s » a été ajoutée par l\'administration.', $formation->getTitre()))
                 ->setLien('/dashboard/admin/formations')
                 ->setDestinataireRole('ROLE_ADMIN');
+
+            $this->notifierPublicationFormation($formation, null);
         } else {
             $notification
                 ->setType('nouvelle_formation')
@@ -356,6 +358,8 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Statut invalide'], 400);
         }
 
+        $ancienStatut = $formation->getStatut();
+
         if ($statut === Formation::STATUT_REFUSEE) {
             if ($motifRefus === '') {
                 return $this->json(['error' => 'Le motif de refus est obligatoire'], 400);
@@ -367,9 +371,13 @@ class FormationController extends AbstractController
 
         $formation->setStatut($statut);
 
+        $createurUserId = null;
+
         if ($formation->getCreatedBy()) {
             $medecin = $this->dm->getRepository(User::class)->findOneBy(['email' => $formation->getCreatedBy()]);
             if ($medecin && in_array('ROLE_MEDECIN', $medecin->getRoles(), true)) {
+                $createurUserId = (string) $medecin->getId();
+
                 if ($statut === Formation::STATUT_ACCEPTEE) {
                     $notification = new Notification();
                     $notification
@@ -377,7 +385,7 @@ class FormationController extends AbstractController
                         ->setTitre('Formation acceptée')
                         ->setMessage(sprintf('Votre formation « %s » a été acceptée et publiée.', $formation->getTitre()))
                         ->setLien('/dashboard/medecin/formations')
-                        ->setDestinataireUserId((string) $medecin->getId());
+                        ->setDestinataireUserId($createurUserId);
                     $this->dm->persist($notification);
                 } elseif ($statut === Formation::STATUT_REFUSEE) {
                     $notification = new Notification();
@@ -386,10 +394,14 @@ class FormationController extends AbstractController
                         ->setTitre('Formation refusée')
                         ->setMessage(sprintf('Votre formation « %s » a été refusée. Motif : %s', $formation->getTitre(), $motifRefus))
                         ->setLien('/dashboard/medecin/formations')
-                        ->setDestinataireUserId((string) $medecin->getId());
+                        ->setDestinataireUserId($createurUserId);
                     $this->dm->persist($notification);
                 }
             }
+        }
+
+        if ($statut === Formation::STATUT_ACCEPTEE && $ancienStatut !== Formation::STATUT_ACCEPTEE) {
+            $this->notifierPublicationFormation($formation, $createurUserId);
         }
 
         $this->dm->flush();
@@ -414,6 +426,32 @@ class FormationController extends AbstractController
         $this->dm->flush();
 
         return $this->json(null, 204);
+    }
+
+    private function notifierPublicationFormation(Formation $formation, ?string $excludeMedecinUserId): void
+    {
+        $notifEtudiants = new Notification();
+        $notifEtudiants
+            ->setType('nouvelle_formation_publiee')
+            ->setTitre('Nouvelle formation disponible')
+            ->setMessage(sprintf('Une nouvelle formation « %s » vient d\'être publiée.', $formation->getTitre()))
+            ->setLien('/dashboard/etudiant/formations')
+            ->setDestinataireRole('ROLE_ETUDIANT');
+        $this->dm->persist($notifEtudiants);
+
+        $notifMedecins = new Notification();
+        $notifMedecins
+            ->setType('nouvelle_formation_publiee')
+            ->setTitre('Nouvelle formation publiée')
+            ->setMessage(sprintf('Une nouvelle formation « %s » est disponible dans le catalogue.', $formation->getTitre()))
+            ->setLien('/dashboard/medecin/formations')
+            ->setDestinataireRole('ROLE_MEDECIN');
+
+        if ($excludeMedecinUserId !== null) {
+            $notifMedecins->setExcludeUserId($excludeMedecinUserId);
+        }
+
+        $this->dm->persist($notifMedecins);
     }
 
     private function canManage(Formation $f): bool
