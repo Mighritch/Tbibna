@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Clock, Eye, Calendar, Search, X, ArrowUpDown, Filter, CheckCircle2, Target, User, Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered } from "lucide-react";
+import { BookOpen, Clock, Eye, Calendar, Search, X, ArrowUpDown, Filter, CheckCircle2, Target, User, UserCheck, Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered } from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
 
@@ -40,6 +40,12 @@ const SPECIALITES = [
   "Médecine d'urgence",
   "Biologie médicale"
 ];
+
+const NIVEAUX_ORDRE = {
+  "Débutant": 1,
+  "Intermédiaire": 2,
+  "Avancé": 3,
+};
 
 const getPageNumbers = (current, total) => {
   if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
@@ -129,7 +135,8 @@ export default function FormationsEtudiant() {
   const [specialiteFilter, setSpecialiteFilter] = useState("");
   const [niveauFilter, setNiveauFilter] = useState("");
   const [langueFilter, setLangueFilter] = useState("");
-  const [sortPrix, setSortPrix] = useState("");
+  const [publicCibleFilter, setPublicCibleFilter] = useState("");
+  const [sortBy, setSortBy] = useState("");
   const [dateDebutFilter, setDateDebutFilter] = useState("");
   const [dateFinFilter, setDateFinFilter] = useState("");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
@@ -260,24 +267,18 @@ export default function FormationsEtudiant() {
     setCurrentPage(1);
   };
 
-  const handleSortPrix = (value) => {
-    setSortPrix(value);
-    setDateDebutFilter("");
-    setDateFinFilter("");
+  const handleSortByChange = (value) => {
+    setSortBy(value);
     setCurrentPage(1);
   };
 
   const handleDateDebutChange = (value) => {
     setDateDebutFilter(value);
-    setSortPrix("");
-    setDateFinFilter("");
     setCurrentPage(1);
   };
 
   const handleDateFinChange = (value) => {
     setDateFinFilter(value);
-    setSortPrix("");
-    setDateDebutFilter("");
     setCurrentPage(1);
   };
 
@@ -296,7 +297,8 @@ export default function FormationsEtudiant() {
     setSpecialiteFilter("");
     setNiveauFilter("");
     setLangueFilter("");
-    setSortPrix("");
+    setPublicCibleFilter("");
+    setSortBy("");
     setDateDebutFilter("");
     setDateFinFilter("");
     setOnlyFavoris(false);
@@ -306,6 +308,7 @@ export default function FormationsEtudiant() {
   const favorisCount = formations.filter((f) => f.isFavori).length;
   const niveaux = [...new Set(formations.map((f) => f.niveau).filter(Boolean))];
   const langues = [...new Set(formations.map((f) => f.langue).filter(Boolean))];
+  const publicsCibles = [...new Set(formations.map((f) => f.publicCible?.trim()).filter(Boolean))];
 
   const filteredFormations = formations.filter((f) => {
     if (onlyFavoris && !f.isFavori) return false;
@@ -314,15 +317,17 @@ export default function FormationsEtudiant() {
     const matchText =
       !q ||
       f.titre?.toLowerCase().includes(q) ||
-      f.specialite?.toLowerCase().includes(q);
+      f.specialite?.toLowerCase().includes(q) ||
+      f.publicCible?.toLowerCase().includes(q);
     if (!matchText) return false;
 
     if (specialiteFilter && f.specialite !== specialiteFilter) return false;
     if (niveauFilter && f.niveau !== niveauFilter) return false;
     if (langueFilter && f.langue !== langueFilter) return false;
+    if (publicCibleFilter && f.publicCible?.trim() !== publicCibleFilter) return false;
 
-    if (sortPrix === "gratuit" && !f.gratuit) return false;
-    if ((sortPrix === "payant_asc" || sortPrix === "payant_desc") && f.gratuit) {
+    if (sortBy === "gratuit" && !f.gratuit) return false;
+    if ((sortBy === "payant_asc" || sortBy === "payant_desc") && f.gratuit) {
       return false;
     }
 
@@ -342,9 +347,28 @@ export default function FormationsEtudiant() {
   const sortedFormations = [...filteredFormations].sort((a, b) => {
     const getPrix = (f) => Number(f.prix) || 0;
     const getTime = (d) => (d ? new Date(d).getTime() : 0);
+    const compareText = (valA, valB) =>
+      (valA || "").localeCompare(valB || "", "fr", { sensitivity: "base" });
 
-    if (sortPrix === "payant_asc") return getPrix(a) - getPrix(b);
-    if (sortPrix === "payant_desc") return getPrix(b) - getPrix(a);
+    if (sortBy === "payant_asc") return getPrix(a) - getPrix(b);
+    if (sortBy === "payant_desc") return getPrix(b) - getPrix(a);
+
+    if (sortBy === "niveau_asc") {
+      return (NIVEAUX_ORDRE[a.niveau] || 99) - (NIVEAUX_ORDRE[b.niveau] || 99);
+    }
+    if (sortBy === "niveau_desc") {
+      return (NIVEAUX_ORDRE[b.niveau] || 0) - (NIVEAUX_ORDRE[a.niveau] || 0);
+    }
+
+    if (sortBy === "specialite_asc") return compareText(a.specialite, b.specialite);
+    if (sortBy === "specialite_desc") return compareText(b.specialite, a.specialite);
+
+    if (sortBy === "langue_asc") return compareText(a.langue, b.langue);
+    if (sortBy === "langue_desc") return compareText(b.langue, a.langue);
+
+    if (sortBy === "publicCible_asc") return compareText(a.publicCible, b.publicCible);
+    if (sortBy === "publicCible_desc") return compareText(b.publicCible, a.publicCible);
+
     if (dateDebutFilter) return getTime(a.dateDebut) - getTime(b.dateDebut);
     if (dateFinFilter) return getTime(a.dateFin) - getTime(b.dateFin);
 
@@ -368,7 +392,8 @@ export default function FormationsEtudiant() {
       specialiteFilter ||
       niveauFilter ||
       langueFilter ||
-      sortPrix ||
+      publicCibleFilter ||
+      sortBy ||
       dateDebutFilter ||
       dateFinFilter ||
       onlyFavoris
@@ -406,7 +431,7 @@ export default function FormationsEtudiant() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => handleSearchChange(e.target.value)}
-                  placeholder="Rechercher par titre ou spécialité..."
+                  placeholder="Rechercher par titre, spécialité, public..."
                   className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-10 text-sm text-[#0F3D3E] placeholder-[#737873] shadow-sm transition focus:border-[#0F3D3E] focus:outline-none"
                 />
                 {searchQuery && (
@@ -457,6 +482,7 @@ export default function FormationsEtudiant() {
                     setSpecialiteFilter(e.target.value);
                     setCurrentPage(1);
                   }}
+                  aria-label="Filtrer par spécialité"
                   className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-44 ${
                     specialiteFilter
                       ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
@@ -471,45 +497,72 @@ export default function FormationsEtudiant() {
                   ))}
                 </select>
 
-                {niveaux.length > 0 && (
-                  <select
-                    value={niveauFilter}
-                    onChange={(e) => {
-                      setNiveauFilter(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-44 ${
-                      niveauFilter
-                        ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
-                        : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
-                    }`}
-                  >
-                    <option value="">Niveau : Tous</option>
-                    {niveaux.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <select
+                  value={niveauFilter}
+                  onChange={(e) => {
+                    setNiveauFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Filtrer par niveau"
+                  className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-44 ${
+                    niveauFilter
+                      ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
+                      : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
+                  }`}
+                >
+                  <option value="">Niveau : Tous</option>
+                  {(niveaux.length > 0
+                    ? niveaux
+                    : ["Débutant", "Intermédiaire", "Avancé"]
+                  ).map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
 
-                {langues.length > 0 && (
+                <select
+                  value={langueFilter}
+                  onChange={(e) => {
+                    setLangueFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Filtrer par langue"
+                  className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-40 ${
+                    langueFilter
+                      ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
+                      : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
+                  }`}
+                >
+                  <option value="">Langue : Toutes</option>
+                  {(langues.length > 0
+                    ? langues
+                    : ["Français", "Anglais", "Arabe"]
+                  ).map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+
+                {publicsCibles.length > 0 && (
                   <select
-                    value={langueFilter}
+                    value={publicCibleFilter}
                     onChange={(e) => {
-                      setLangueFilter(e.target.value);
+                      setPublicCibleFilter(e.target.value);
                       setCurrentPage(1);
                     }}
-                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-40 ${
-                      langueFilter
+                    aria-label="Filtrer par public cible"
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-52 ${
+                      publicCibleFilter
                         ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
                         : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
                     }`}
                   >
-                    <option value="">Langue : Toutes</option>
-                    {langues.map((l) => (
-                      <option key={l} value={l}>
-                        {l}
+                    <option value="">Public cible : Tous</option>
+                    {publicsCibles.map((pc) => (
+                      <option key={pc} value={pc}>
+                        {pc}
                       </option>
                     ))}
                   </select>
@@ -521,19 +574,27 @@ export default function FormationsEtudiant() {
                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
                   />
                   <select
-                    value={sortPrix}
-                    onChange={(e) => handleSortPrix(e.target.value)}
-                    aria-label="Filtrer ou trier par prix"
-                    className={`w-full appearance-none rounded-xl border py-2.5 pl-9 pr-8 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-48 ${
-                      sortPrix
+                    value={sortBy}
+                    onChange={(e) => handleSortByChange(e.target.value)}
+                    aria-label="Trier les formations"
+                    className={`w-full appearance-none rounded-xl border py-2.5 pl-9 pr-8 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-56 ${
+                      sortBy
                         ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
                         : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
                     }`}
                   >
-                    <option value="">Tarif : Tous</option>
-                    <option value="gratuit">Gratuit uniquement</option>
-                    <option value="payant_asc">Par prix : Croissant</option>
-                    <option value="payant_desc">Par prix : Décroissant</option>
+                    <option value="">Trier par : Défaut</option>
+                    <option value="niveau_asc">Niveau : Débutant → Avancé</option>
+                    <option value="niveau_desc">Niveau : Avancé → Débutant</option>
+                    <option value="specialite_asc">Spécialité : A → Z</option>
+                    <option value="specialite_desc">Spécialité : Z → A</option>
+                    <option value="langue_asc">Langue : A → Z</option>
+                    <option value="langue_desc">Langue : Z → A</option>
+                    <option value="publicCible_asc">Public cible : A → Z</option>
+                    <option value="publicCible_desc">Public cible : Z → A</option>
+                    <option value="gratuit">Tarif : Gratuit uniquement</option>
+                    <option value="payant_asc">Prix : Croissant</option>
+                    <option value="payant_desc">Prix : Décroissant</option>
                   </select>
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#737873]">
                     ▼
@@ -625,6 +686,17 @@ export default function FormationsEtudiant() {
                     className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
                   />
                 </div>
+
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-3.5 py-2.5 text-sm font-medium text-[#737873] transition hover:bg-[#F3EFE6] hover:text-[#0F3D3E]"
+                  >
+                    <X size={15} />
+                    Réinitialiser
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -745,6 +817,11 @@ export default function FormationsEtudiant() {
                         {f.langue && (
                           <span className="inline-flex items-center gap-1">
                             <Globe size={14} /> {f.langue}
+                          </span>
+                        )}
+                        {f.publicCible && (
+                          <span className="inline-flex items-center gap-1">
+                            <UserCheck size={14} /> {f.publicCible}
                           </span>
                         )}
                         <span
