@@ -3,6 +3,8 @@
 namespace App\Controller;
 
 use App\Document\Formation;
+use App\Document\Notification;
+use App\Document\User;
 use App\Repository\FormationRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -75,9 +77,13 @@ class FormationController extends AbstractController
     }
 
     #[Route('', name: 'api_formations_create', methods: ['POST'])]
-    #[IsGranted('ROLE_MEDECIN')]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function create(Request $request): JsonResponse
     {
+        if (!$this->isGranted('ROLE_MEDECIN') && !$this->isGranted('ROLE_ADMIN')) {
+            return $this->json(['error' => 'Accès refusé'], 403);
+        }
+
         $data = json_decode($request->getContent(), true);
 
         if (!is_array($data)) {
@@ -99,6 +105,7 @@ class FormationController extends AbstractController
 
         $heureDebut = trim((string) ($data['heureDebut'] ?? '')) ?: null;
         $heureFin = trim((string) ($data['heureFin'] ?? '')) ?: null;
+        $isAdmin = $this->isGranted('ROLE_ADMIN');
 
         $formation = new Formation();
         $formation
@@ -117,7 +124,7 @@ class FormationController extends AbstractController
             ->setGratuit($gratuit)
             ->setPrix($gratuit ? 0 : (float) ($data['prix'] ?? 0))
             ->setObjectifs((string) ($data['objectifs'] ?? ''))
-            ->setStatut(Formation::STATUT_EN_ATTENTE)
+            ->setStatut($isAdmin ? Formation::STATUT_ACCEPTEE : Formation::STATUT_EN_ATTENTE)
             ->setMotifRefus(null)
             ->setCreatedBy($this->getUser()->getUserIdentifier());
 
@@ -144,6 +151,26 @@ class FormationController extends AbstractController
         }
 
         $this->dm->persist($formation);
+        $this->dm->flush();
+
+        $notification = new Notification();
+        if ($isAdmin) {
+            $notification
+                ->setType('nouvelle_formation_admin')
+                ->setTitre('Nouvelle formation ajoutée')
+                ->setMessage(sprintf('La formation « %s » a été ajoutée par l\'administration.', $formation->getTitre()))
+                ->setLien('/dashboard/admin/formations')
+                ->setDestinataireRole('ROLE_ADMIN');
+        } else {
+            $notification
+                ->setType('nouvelle_formation')
+                ->setTitre('Nouvelle formation soumise')
+                ->setMessage(sprintf('Une nouvelle formation « %s » est en attente de validation.', $formation->getTitre()))
+                ->setLien('/dashboard/admin/formations')
+                ->setDestinataireRole('ROLE_ADMIN');
+        }
+
+        $this->dm->persist($notification);
         $this->dm->flush();
 
         return $this->json($this->serialize($formation), 201);
@@ -295,6 +322,15 @@ class FormationController extends AbstractController
         if (!$this->isGranted('ROLE_ADMIN')) {
             $formation->setStatut(Formation::STATUT_EN_ATTENTE);
             $formation->setMotifRefus(null);
+
+            $notification = new Notification();
+            $notification
+                ->setType('formation_soumise')
+                ->setTitre('Formation modifiée à valider')
+                ->setMessage(sprintf('La formation « %s » a été modifiée et attend validation.', $formation->getTitre()))
+                ->setLien('/dashboard/admin/formations')
+                ->setDestinataireRole('ROLE_ADMIN');
+            $this->dm->persist($notification);
         }
 
         $this->dm->flush();
@@ -330,6 +366,32 @@ class FormationController extends AbstractController
         }
 
         $formation->setStatut($statut);
+
+        if ($formation->getCreatedBy()) {
+            $medecin = $this->dm->getRepository(User::class)->findOneBy(['email' => $formation->getCreatedBy()]);
+            if ($medecin && in_array('ROLE_MEDECIN', $medecin->getRoles(), true)) {
+                if ($statut === Formation::STATUT_ACCEPTEE) {
+                    $notification = new Notification();
+                    $notification
+                        ->setType('formation_acceptee')
+                        ->setTitre('Formation acceptée')
+                        ->setMessage(sprintf('Votre formation « %s » a été acceptée et publiée.', $formation->getTitre()))
+                        ->setLien('/dashboard/medecin/formations')
+                        ->setDestinataireUserId((string) $medecin->getId());
+                    $this->dm->persist($notification);
+                } elseif ($statut === Formation::STATUT_REFUSEE) {
+                    $notification = new Notification();
+                    $notification
+                        ->setType('formation_refusee')
+                        ->setTitre('Formation refusée')
+                        ->setMessage(sprintf('Votre formation « %s » a été refusée. Motif : %s', $formation->getTitre(), $motifRefus))
+                        ->setLien('/dashboard/medecin/formations')
+                        ->setDestinataireUserId((string) $medecin->getId());
+                    $this->dm->persist($notification);
+                }
+            }
+        }
+
         $this->dm->flush();
 
         return $this->json($this->serialize($formation));

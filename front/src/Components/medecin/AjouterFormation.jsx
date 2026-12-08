@@ -30,7 +30,7 @@ const SPECIALITES = [
   "Biologie médicale",
 ];
 
-export default function AjouterFormation() {
+export default function AjouterFormation({ isAdmin = false }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -90,20 +90,20 @@ export default function AjouterFormation() {
         if (response.status === 401) {
           message = "Non connecté. Veuillez vous reconnecter.";
         } else if (response.status === 403) {
-          message = "Accès réservé aux médecins.";
+          message = "Accès non autorisé.";
         } else {
           try {
             const err = await response.json();
             message = err.error || err.message || message;
           } catch {
-            // La réponse d'erreur n'est pas au format JSON valide
+            // Ignore les erreurs de parsing JSON et conserve le message par défaut
           }
         }
 
         throw new Error(message);
       }
 
-      navigate("/dashboard/medecin/formations");
+      navigate(isAdmin ? "/dashboard/admin/formations" : "/dashboard/medecin/formations");
     } catch (err) {
       setError(err.message);
     } finally {
