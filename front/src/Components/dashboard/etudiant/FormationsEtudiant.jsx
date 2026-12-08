@@ -1,20 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  BookOpen,
-  Clock,
-  Eye,
-  Calendar,
-  Search,
-  X,
-  ArrowUpDown,
-  Filter,
-  CheckCircle2,
-  Target,
-  User,
-  Heart,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { BookOpen, Clock, Eye, Calendar, Search, X, ArrowUpDown, Filter, CheckCircle2, Target, User, Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered } from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
 
@@ -33,7 +18,29 @@ const toYMD = (d) => {
 
 const ITEMS_PER_PAGE = 4;
 
-// Génère la liste des pages à afficher (avec "..." si beaucoup de pages)
+const SPECIALITES = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale"
+];
+
 const getPageNumbers = (current, total) => {
   if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
   const pages = [1];
@@ -116,11 +123,12 @@ export default function FormationsEtudiant() {
   const [error, setError] = useState(null);
   const [togglingIds, setTogglingIds] = useState({});
 
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Filtres et tris
   const [searchQuery, setSearchQuery] = useState("");
+  const [specialiteFilter, setSpecialiteFilter] = useState("");
+  const [niveauFilter, setNiveauFilter] = useState("");
+  const [langueFilter, setLangueFilter] = useState("");
   const [sortPrix, setSortPrix] = useState("");
   const [dateDebutFilter, setDateDebutFilter] = useState("");
   const [dateFinFilter, setDateFinFilter] = useState("");
@@ -129,7 +137,6 @@ export default function FormationsEtudiant() {
   const dateDebutInputRef = useRef(null);
   const dateFinInputRef = useRef(null);
 
-  // Modale de détails d'une formation
   const [selectedFormation, setSelectedFormation] = useState(null);
 
   useEffect(() => {
@@ -149,7 +156,6 @@ export default function FormationsEtudiant() {
       .then((data) => {
         if (!cancelled) {
           const list = Array.isArray(data) ? data : [];
-          // Double sécurité : on ne garde que les formations acceptées
           setFormations(list.filter((f) => f.statut === "acceptee"));
         }
       })
@@ -173,7 +179,6 @@ export default function FormationsEtudiant() {
     const previousState = Boolean(formation.isFavori);
     const optimisticState = !previousState;
 
-    // Mise à jour optimiste
     setTogglingIds((prev) => ({ ...prev, [formation.id]: true }));
     setFormations((prev) =>
       prev.map((item) =>
@@ -215,7 +220,6 @@ export default function FormationsEtudiant() {
       );
     } catch (err) {
       console.error(err);
-      // Rollback en cas d'erreur
       setFormations((prev) =>
         prev.map((item) =>
           item.id === formation.id ? { ...item, isFavori: previousState } : item
@@ -246,7 +250,6 @@ export default function FormationsEtudiant() {
     }
   };
 
-  // Handlers qui remettent la page à 1
   const handleSearchChange = (value) => {
     setSearchQuery(value);
     setCurrentPage(1);
@@ -290,6 +293,9 @@ export default function FormationsEtudiant() {
 
   const resetAllFilters = () => {
     setSearchQuery("");
+    setSpecialiteFilter("");
+    setNiveauFilter("");
+    setLangueFilter("");
     setSortPrix("");
     setDateDebutFilter("");
     setDateFinFilter("");
@@ -298,15 +304,22 @@ export default function FormationsEtudiant() {
   };
 
   const favorisCount = formations.filter((f) => f.isFavori).length;
+  const niveaux = [...new Set(formations.map((f) => f.niveau).filter(Boolean))];
+  const langues = [...new Set(formations.map((f) => f.langue).filter(Boolean))];
 
-  // Filtrage
   const filteredFormations = formations.filter((f) => {
     if (onlyFavoris && !f.isFavori) return false;
 
-    const matchTitre = f.titre
-      ?.toLowerCase()
-      .includes(searchQuery.trim().toLowerCase());
-    if (!matchTitre) return false;
+    const q = searchQuery.trim().toLowerCase();
+    const matchText =
+      !q ||
+      f.titre?.toLowerCase().includes(q) ||
+      f.specialite?.toLowerCase().includes(q);
+    if (!matchText) return false;
+
+    if (specialiteFilter && f.specialite !== specialiteFilter) return false;
+    if (niveauFilter && f.niveau !== niveauFilter) return false;
+    if (langueFilter && f.langue !== langueFilter) return false;
 
     if (sortPrix === "gratuit" && !f.gratuit) return false;
     if ((sortPrix === "payant_asc" || sortPrix === "payant_desc") && f.gratuit) {
@@ -326,7 +339,6 @@ export default function FormationsEtudiant() {
     return true;
   });
 
-  // Tri
   const sortedFormations = [...filteredFormations].sort((a, b) => {
     const getPrix = (f) => Number(f.prix) || 0;
     const getTime = (d) => (d ? new Date(d).getTime() : 0);
@@ -339,7 +351,6 @@ export default function FormationsEtudiant() {
     return 0;
   });
 
-  // Pagination : 4 formations par page
   const totalPages = Math.max(1, Math.ceil(sortedFormations.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedFormations = sortedFormations.slice(
@@ -353,7 +364,14 @@ export default function FormationsEtudiant() {
   };
 
   const hasActiveFilter = Boolean(
-    searchQuery || sortPrix || dateDebutFilter || dateFinFilter || onlyFavoris
+    searchQuery ||
+      specialiteFilter ||
+      niveauFilter ||
+      langueFilter ||
+      sortPrix ||
+      dateDebutFilter ||
+      dateFinFilter ||
+      onlyFavoris
   );
 
   if (loading) {
@@ -376,176 +394,237 @@ export default function FormationsEtudiant() {
           </p>
         </div>
 
-        {/* Barre de recherche et filtres */}
         {!error && formations.length > 0 && (
-          <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="relative w-full xl:max-w-xs">
-              <Search
-                size={18}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="Rechercher par titre..."
-                className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-10 text-sm text-[#0F3D3E] placeholder-[#737873] shadow-sm transition focus:border-[#0F3D3E] focus:outline-none"
-              />
-              {searchQuery && (
+          <div className="mb-6 flex flex-col gap-3">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <div className="relative w-full xl:max-w-xs">
+                <Search
+                  size={18}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  placeholder="Rechercher par titre ou spécialité..."
+                  className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-10 text-sm text-[#0F3D3E] placeholder-[#737873] shadow-sm transition focus:border-[#0F3D3E] focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange("")}
+                    aria-label="Effacer la recherche"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737873] hover:text-[#0F3D3E]"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => handleSearchChange("")}
-                  aria-label="Effacer la recherche"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737873] hover:text-[#0F3D3E]"
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Filtre Favoris */}
-              <button
-                type="button"
-                onClick={handleOnlyFavorisToggle}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-auto ${
-                  onlyFavoris
-                    ? "border-rose-300 bg-rose-50 text-rose-700"
-                    : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
-                }`}
-              >
-                <Heart
-                  size={15}
-                  className={
+                  onClick={handleOnlyFavorisToggle}
+                  className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-auto ${
                     onlyFavoris
-                      ? "fill-rose-500 text-rose-500"
-                      : "text-[#737873]"
-                  }
-                />
-                <span>Mes favoris</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
-                    onlyFavoris
-                      ? "bg-rose-200/70 text-rose-800"
-                      : "bg-[#FAF8F5] text-[#737873]"
+                      ? "border-rose-300 bg-rose-50 text-rose-700"
+                      : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
                   }`}
                 >
-                  {favorisCount}
-                </span>
-              </button>
+                  <Heart
+                    size={15}
+                    className={
+                      onlyFavoris
+                        ? "fill-rose-500 text-rose-500"
+                        : "text-[#737873]"
+                    }
+                  />
+                  <span>Mes favoris</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+                      onlyFavoris
+                        ? "bg-rose-200/70 text-rose-800"
+                        : "bg-[#FAF8F5] text-[#737873]"
+                    }`}
+                  >
+                    {favorisCount}
+                  </span>
+                </button>
 
-              {/* Tarif */}
-              <div className="relative w-full sm:w-auto">
-                <ArrowUpDown
-                  size={15}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
-                />
                 <select
-                  value={sortPrix}
-                  onChange={(e) => handleSortPrix(e.target.value)}
-                  aria-label="Filtrer ou trier par prix"
-                  className={`w-full appearance-none rounded-xl border py-2.5 pl-9 pr-8 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-52 ${
-                    sortPrix
+                  value={specialiteFilter}
+                  onChange={(e) => {
+                    setSpecialiteFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-44 ${
+                    specialiteFilter
                       ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
                       : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
                   }`}
                 >
-                  <option value="">Tarif : Tous</option>
-                  <option value="gratuit">Gratuit uniquement</option>
-                  <option value="payant_asc">Par prix : Croissant</option>
-                  <option value="payant_desc">Par prix : Décroissant</option>
+                  <option value="">Spécialité : Toutes</option>
+                  {SPECIALITES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
                 </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#737873]">
-                  ▼
-                </span>
-              </div>
 
-              {/* Date début */}
-              <div className="relative w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => openCalendar(dateDebutInputRef)}
-                  className={`inline-flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-48 ${
-                    dateDebutFilter
-                      ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
-                      : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2 truncate">
-                    <Calendar size={15} className="shrink-0 text-[#737873]" />
-                    <span className="truncate">
-                      {dateDebutFilter
-                        ? `Début : ${formatDate(dateDebutFilter)}`
-                        : "Date début"}
-                    </span>
-                  </span>
-                  {dateDebutFilter && (
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearDateDebut();
-                      }}
-                      className="rounded-full p-0.5 text-[#737873] hover:bg-white hover:text-[#0F3D3E]"
-                    >
-                      <X size={14} />
-                    </span>
-                  )}
-                </button>
-                <input
-                  ref={dateDebutInputRef}
-                  type="date"
-                  value={dateDebutFilter}
-                  onChange={(e) => handleDateDebutChange(e.target.value)}
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
-                />
-              </div>
+                {niveaux.length > 0 && (
+                  <select
+                    value={niveauFilter}
+                    onChange={(e) => {
+                      setNiveauFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-44 ${
+                      niveauFilter
+                        ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
+                        : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
+                    }`}
+                  >
+                    <option value="">Niveau : Tous</option>
+                    {niveaux.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                )}
 
-              {/* Date fin */}
-              <div className="relative w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => openCalendar(dateFinInputRef)}
-                  className={`inline-flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-48 ${
-                    dateFinFilter
-                      ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
-                      : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2 truncate">
-                    <Calendar size={15} className="shrink-0 text-[#737873]" />
-                    <span className="truncate">
-                      {dateFinFilter
-                        ? `Fin : ${formatDate(dateFinFilter)}`
-                        : "Date fin"}
-                    </span>
+                {langues.length > 0 && (
+                  <select
+                    value={langueFilter}
+                    onChange={(e) => {
+                      setLangueFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-40 ${
+                      langueFilter
+                        ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
+                        : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
+                    }`}
+                  >
+                    <option value="">Langue : Toutes</option>
+                    {langues.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="relative w-full sm:w-auto">
+                  <ArrowUpDown
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+                  />
+                  <select
+                    value={sortPrix}
+                    onChange={(e) => handleSortPrix(e.target.value)}
+                    aria-label="Filtrer ou trier par prix"
+                    className={`w-full appearance-none rounded-xl border py-2.5 pl-9 pr-8 text-sm font-medium shadow-sm transition focus:border-[#0F3D3E] focus:outline-none sm:w-48 ${
+                      sortPrix
+                        ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
+                        : "border-[#E6E1D5] bg-white text-[#0F3D3E]"
+                    }`}
+                  >
+                    <option value="">Tarif : Tous</option>
+                    <option value="gratuit">Gratuit uniquement</option>
+                    <option value="payant_asc">Par prix : Croissant</option>
+                    <option value="payant_desc">Par prix : Décroissant</option>
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#737873]">
+                    ▼
                   </span>
-                  {dateFinFilter && (
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearDateFin();
-                      }}
-                      className="rounded-full p-0.5 text-[#737873] hover:bg-white hover:text-[#0F3D3E]"
-                    >
-                      <X size={14} />
+                </div>
+
+                <div className="relative w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => openCalendar(dateDebutInputRef)}
+                    className={`inline-flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-44 ${
+                      dateDebutFilter
+                        ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
+                        : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 truncate">
+                      <Calendar size={15} className="shrink-0 text-[#737873]" />
+                      <span className="truncate">
+                        {dateDebutFilter
+                          ? `Début : ${formatDate(dateDebutFilter)}`
+                          : "Date début"}
+                      </span>
                     </span>
-                  )}
-                </button>
-                <input
-                  ref={dateFinInputRef}
-                  type="date"
-                  value={dateFinFilter}
-                  onChange={(e) => handleDateFinChange(e.target.value)}
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
-                />
+                    {dateDebutFilter && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleClearDateDebut();
+                        }}
+                        className="rounded-full p-0.5 text-[#737873] hover:bg-white hover:text-[#0F3D3E]"
+                      >
+                        <X size={14} />
+                      </span>
+                    )}
+                  </button>
+                  <input
+                    ref={dateDebutInputRef}
+                    type="date"
+                    value={dateDebutFilter}
+                    onChange={(e) => handleDateDebutChange(e.target.value)}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
+                  />
+                </div>
+
+                <div className="relative w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => openCalendar(dateFinInputRef)}
+                    className={`inline-flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-44 ${
+                      dateFinFilter
+                        ? "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]"
+                        : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 truncate">
+                      <Calendar size={15} className="shrink-0 text-[#737873]" />
+                      <span className="truncate">
+                        {dateFinFilter
+                          ? `Fin : ${formatDate(dateFinFilter)}`
+                          : "Date fin"}
+                      </span>
+                    </span>
+                    {dateFinFilter && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleClearDateFin();
+                        }}
+                        className="rounded-full p-0.5 text-[#737873] hover:bg-white hover:text-[#0F3D3E]"
+                      >
+                        <X size={14} />
+                      </span>
+                    )}
+                  </button>
+                  <input
+                    ref={dateFinInputRef}
+                    type="date"
+                    value={dateFinFilter}
+                    onChange={(e) => handleDateFinChange(e.target.value)}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -585,88 +664,122 @@ export default function FormationsEtudiant() {
         ) : (
           <>
             <div className="grid gap-6 sm:grid-cols-2">
-              {paginatedFormations.map((f) => (
-                <div
-                  key={f.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md"
-                >
-                  <div>
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
-                        <CheckCircle2 size={12} /> Validée
-                      </span>
+              {paginatedFormations.map((f) => {
+                const isComplet =
+                  f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax;
 
-                      <div className="flex items-center gap-2">
-                        {f.gratuit ? (
-                          <span className="rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-xs font-semibold text-[#2A6B59]">
-                            Gratuit
+                return (
+                  <div
+                    key={f.id}
+                    className="flex flex-col justify-between rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md"
+                  >
+                    <div>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
+                            <CheckCircle2 size={12} /> Validée
                           </span>
-                        ) : (
-                          <span className="whitespace-nowrap rounded-full bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-semibold text-[#0F3D3E]">
-                            {f.prix} DT
+                          {f.specialite && (
+                            <span className="rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                              {f.specialite}
+                            </span>
+                          )}
+                          {f.niveau && (
+                            <span className="rounded-full bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-medium text-[#737873]">
+                              {f.niveau}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {f.gratuit ? (
+                            <span className="rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-xs font-semibold text-[#2A6B59]">
+                              Gratuit
+                            </span>
+                          ) : (
+                            <span className="whitespace-nowrap rounded-full bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-semibold text-[#0F3D3E]">
+                              {f.prix} DT
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleFavori(e, f)}
+                            disabled={Boolean(togglingIds[f.id])}
+                            aria-label={
+                              f.isFavori
+                                ? "Retirer des favoris"
+                                : "Ajouter aux favoris"
+                            }
+                            title={
+                              f.isFavori
+                                ? "Retirer des favoris"
+                                : "Ajouter aux favoris"
+                            }
+                            className={`rounded-full border p-1.5 transition ${
+                              f.isFavori
+                                ? "border-rose-200 bg-rose-50 text-rose-500 hover:bg-rose-100"
+                                : "border-[#E6E1D5] bg-white text-[#737873] hover:border-rose-200 hover:text-rose-500"
+                            }`}
+                          >
+                            <Heart
+                              size={15}
+                              className={f.isFavori ? "fill-rose-500" : ""}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      <h3 className="line-clamp-2 font-semibold text-[#0F3D3E]">
+                        {f.titre}
+                      </h3>
+
+                      <p className="mt-2 line-clamp-3 text-sm text-[#737873]">
+                        {f.description}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#737873]">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock size={14} /> {f.duree}h
+                        </span>
+                        {f.langue && (
+                          <span className="inline-flex items-center gap-1">
+                            <Globe size={14} /> {f.langue}
                           </span>
                         )}
-
-                        <button
-                          type="button"
-                          onClick={(e) => handleToggleFavori(e, f)}
-                          disabled={Boolean(togglingIds[f.id])}
-                          aria-label={
-                            f.isFavori
-                              ? "Retirer des favoris"
-                              : "Ajouter aux favoris"
-                          }
-                          title={
-                            f.isFavori
-                              ? "Retirer des favoris"
-                              : "Ajouter aux favoris"
-                          }
-                          className={`rounded-full border p-1.5 transition ${
-                            f.isFavori
-                              ? "border-rose-200 bg-rose-50 text-rose-500 hover:bg-rose-100"
-                              : "border-[#E6E1D5] bg-white text-[#737873] hover:border-rose-200 hover:text-rose-500"
+                        <span
+                          className={`inline-flex items-center gap-1 ${
+                            isComplet ? "font-semibold text-red-600" : ""
                           }`}
                         >
-                          <Heart
-                            size={15}
-                            className={f.isFavori ? "fill-rose-500" : ""}
-                          />
-                        </button>
+                          <Users size={14} />
+                          {f.capaciteMax != null
+                            ? `${f.nombreInscrits ?? 0}/${f.capaciteMax} inscrits`
+                            : `${f.nombreInscrits ?? 0} inscrits`}
+                        </span>
+                        {f.dateDebut && (
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar size={14} /> {formatDate(f.dateDebut)}
+                            {f.dateFin && ` → ${formatDate(f.dateFin)}`}
+                            {(f.heureDebut || f.heureFin) &&
+                              ` (${f.heureDebut || "?"} - ${f.heureFin || "?"})`}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <h3 className="line-clamp-2 font-semibold text-[#0F3D3E]">
-                      {f.titre}
-                    </h3>
-
-                    <p className="mt-2 line-clamp-3 text-sm text-[#737873]">
-                      {f.description}
-                    </p>
-
-                    <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#737873]">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock size={14} /> {f.duree}h
-                      </span>
-                      {f.dateDebut && (
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar size={14} /> {formatDate(f.dateDebut)}
-                          {f.dateFin && ` → ${formatDate(f.dateFin)}`}
-                        </span>
-                      )}
+                    <div className="mt-5 border-t border-[#E6E1D5] pt-4">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFormation(f)}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#082829]"
+                      >
+                        <Eye size={15} /> Consulter les détails
+                      </button>
                     </div>
                   </div>
-
-                  <div className="mt-5 border-t border-[#E6E1D5] pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedFormation(f)}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#082829]"
-                    >
-                      <Eye size={15} /> Consulter les détails
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <Pagination
@@ -679,7 +792,6 @@ export default function FormationsEtudiant() {
         )}
       </div>
 
-      {/* Modale de détail de la formation */}
       {selectedFormation && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6"
@@ -721,13 +833,54 @@ export default function FormationsEtudiant() {
             </div>
 
             <div className="mt-5 space-y-5 text-sm">
-              <div className="grid gap-3 rounded-xl bg-[#FAF8F5] p-4 sm:grid-cols-3">
+              <div className="grid gap-3 rounded-xl bg-[#FAF8F5] p-4 sm:grid-cols-2">
+                {selectedFormation.specialite && (
+                  <div className="flex items-center gap-2 text-[#0F3D3E]">
+                    <Stethoscope size={16} className="text-[#2A6B59]" />
+                    <span>
+                      <strong>Spécialité :</strong> {selectedFormation.specialite}
+                    </span>
+                  </div>
+                )}
+                {selectedFormation.niveau && (
+                  <div className="flex items-center gap-2 text-[#0F3D3E]">
+                    <GraduationCap size={16} className="text-[#2A6B59]" />
+                    <span>
+                      <strong>Niveau :</strong> {selectedFormation.niveau}
+                    </span>
+                  </div>
+                )}
+                {selectedFormation.langue && (
+                  <div className="flex items-center gap-2 text-[#0F3D3E]">
+                    <Globe size={16} className="text-[#2A6B59]" />
+                    <span>
+                      <strong>Langue :</strong> {selectedFormation.langue}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2 text-[#0F3D3E]">
                   <Clock size={16} className="text-[#2A6B59]" />
                   <span>
                     <strong>Durée :</strong> {selectedFormation.duree}h
                   </span>
                 </div>
+                <div className="flex items-center gap-2 text-[#0F3D3E]">
+                  <Users size={16} className="text-[#2A6B59]" />
+                  <span>
+                    <strong>Places :</strong>{" "}
+                    {selectedFormation.capaciteMax != null
+                      ? `${selectedFormation.nombreInscrits ?? 0} / ${selectedFormation.capaciteMax} inscrits`
+                      : `${selectedFormation.nombreInscrits ?? 0} inscrits (illimité)`}
+                  </span>
+                </div>
+                {selectedFormation.publicCible && (
+                  <div className="flex items-center gap-2 text-[#0F3D3E]">
+                    <Users size={16} className="text-[#2A6B59]" />
+                    <span>
+                      <strong>Public cible :</strong> {selectedFormation.publicCible}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2 text-[#0F3D3E] sm:col-span-2">
                   <Calendar size={16} className="text-[#2A6B59]" />
                   <span>
@@ -739,10 +892,12 @@ export default function FormationsEtudiant() {
                             : ""
                         }`
                       : "Non précisée"}
+                    {(selectedFormation.heureDebut || selectedFormation.heureFin) &&
+                      ` • ${selectedFormation.heureDebut || "?"} - ${selectedFormation.heureFin || "?"}`}
                   </span>
                 </div>
                 {selectedFormation.createdBy && (
-                  <div className="flex items-center gap-2 text-[#0F3D3E] sm:col-span-3">
+                  <div className="flex items-center gap-2 text-[#0F3D3E] sm:col-span-2">
                     <User size={16} className="text-[#2A6B59]" />
                     <span>
                       <strong>Formateur :</strong> {selectedFormation.createdBy}
@@ -766,6 +921,18 @@ export default function FormationsEtudiant() {
                   </h3>
                   <p className="mt-1.5 whitespace-pre-line leading-relaxed text-[#4A4D4A]">
                     {selectedFormation.objectifs}
+                  </p>
+                </div>
+              )}
+
+              {selectedFormation.programme && (
+                <div>
+                  <h3 className="inline-flex items-center gap-1.5 font-semibold text-[#0F3D3E]">
+                    <ListOrdered size={16} className="text-[#2A6B59]" />
+                    Programme détaillé
+                  </h3>
+                  <p className="mt-1.5 whitespace-pre-line leading-relaxed text-[#4A4D4A]">
+                    {selectedFormation.programme}
                   </p>
                 </div>
               )}

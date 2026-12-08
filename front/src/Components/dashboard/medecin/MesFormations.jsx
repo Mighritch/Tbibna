@@ -1,24 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Plus,
-  BookOpen,
-  Clock,
-  Eye,
-  Pencil,
-  Trash2,
-  Loader2,
-  AlertTriangle,
-  Calendar,
-  Search,
-  X,
-  ArrowUpDown,
-  Filter,
-  Heart,
-  UserCheck,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { Plus, BookOpen, Clock, Eye, Pencil, Trash2, Loader2, AlertTriangle, Calendar, Search, X, ArrowUpDown, Filter, Heart, UserCheck, ChevronLeft, ChevronRight, Users, Globe, AlertCircle } from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
 
@@ -31,7 +13,6 @@ const STATUT_UI = {
 const formatDate = (d) =>
   d ? new Date(d).toLocaleDateString("fr-FR") : null;
 
-// Normalise une date en YYYY-MM-DD (heure locale) pour comparer uniquement le jour
 const toYMD = (d) => {
   if (!d) return null;
   const dt = new Date(d);
@@ -44,7 +25,6 @@ const toYMD = (d) => {
 
 const ITEMS_PER_PAGE = 4;
 
-// Génère la liste des pages à afficher (avec "..." si beaucoup de pages)
 const getPageNumbers = (current, total) => {
   if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
   const pages = [1];
@@ -126,33 +106,20 @@ export default function MesFormations() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Onglet actif : "toutes" | "mine" | "autres" | "favoris"
   const [activeTab, setActiveTab] = useState("toutes");
-
-  // Suivi du chargement lors du clic sur le bouton favori
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
 
-  // recherche par titre
   const [searchQuery, setSearchQuery] = useState("");
-
-  // filtre / tri par statut ("", "acceptee", "en_attente", "refusee")
   const [statutFilter, setStatutFilter] = useState("");
-
-  // tri / filtre par prix ("", "gratuit", "payant_asc", "payant_desc")
   const [sortPrix, setSortPrix] = useState("");
-
-  // sélection via calendrier pour date début et date fin
   const [dateDebutFilter, setDateDebutFilter] = useState("");
   const [dateFinFilter, setDateFinFilter] = useState("");
 
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
 
-  // références vers les inputs date pour ouvrir le calendrier au clic sur le bouton
   const dateDebutInputRef = useRef(null);
   const dateFinInputRef = useRef(null);
 
-  // suppression
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
@@ -193,7 +160,6 @@ export default function MesFormations() {
     };
   }, []);
 
-  // Ajouter / Retirer une formation des favoris
   const handleToggleFavori = async (formation) => {
     if (togglingFavoriId || formation.statut !== "acceptee") return;
     setTogglingFavoriId(formation.id);
@@ -249,7 +215,6 @@ export default function MesFormations() {
     }
   };
 
-  // Ouvre le petit calendrier natif au clic
   const openCalendar = (ref) => {
     if (!ref.current) return;
     if (typeof ref.current.showPicker === "function") {
@@ -260,8 +225,6 @@ export default function MesFormations() {
     }
   };
 
-  // Chaque changement d'onglet / recherche / filtre ramène à la page 1
-  // (fait directement dans les gestionnaires d'événements, sans useEffect)
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     setCurrentPage(1);
@@ -282,7 +245,6 @@ export default function MesFormations() {
     setCurrentPage(1);
   };
 
-  // Gestionnaires exclusifs entre Statut, Prix, Date début et Date fin
   const handleStatutChange = (value) => {
     setCurrentPage(1);
     setStatutFilter(value);
@@ -315,20 +277,20 @@ export default function MesFormations() {
     setDateDebutFilter("");
   };
 
-  // Compteurs pour les onglets
   const countMine = formations.filter((f) => f.isMine).length;
   const countAutres = formations.filter((f) => !f.isMine).length;
   const countFavoris = formations.filter((f) => f.isFavori).length;
 
-  // 1. Filtrage par onglet + titre + statut + prix + date choisie dans le calendrier
   const filteredFormations = formations.filter((f) => {
     if (activeTab === "mine" && !f.isMine) return false;
     if (activeTab === "autres" && f.isMine) return false;
     if (activeTab === "favoris" && !f.isFavori) return false;
 
-    const matchTitre = f.titre
-      ?.toLowerCase()
-      .includes(searchQuery.trim().toLowerCase());
+    const q = searchQuery.trim().toLowerCase();
+    const matchTitre =
+      !q ||
+      f.titre?.toLowerCase().includes(q) ||
+      f.specialite?.toLowerCase().includes(q);
     if (!matchTitre) return false;
 
     if (statutFilter && (f.statut || "en_attente") !== statutFilter) {
@@ -356,7 +318,6 @@ export default function MesFormations() {
     return true;
   });
 
-  // 2. Tri des formations résultantes
   const sortedFormations = [...filteredFormations].sort((a, b) => {
     const getPrix = (f) => Number(f.prix) || 0;
     const getTime = (d) => (d ? new Date(d).getTime() : 0);
@@ -375,7 +336,6 @@ export default function MesFormations() {
     return 0;
   });
 
-  // 3. Pagination : 4 formations par page
   const totalPages = Math.max(1, Math.ceil(sortedFormations.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedFormations = sortedFormations.slice(
@@ -437,10 +397,20 @@ export default function MesFormations() {
           </Link>
         </div>
 
-        {/* Onglets : Toutes / Mes formations / Autres médecins / Mes favoris */}
         {!error && formations.length > 0 && (
           <div className="mb-6 flex flex-wrap gap-2 border-b border-[#E6E1D5] pb-4">
-          
+            <button
+              type="button"
+              onClick={() => handleTabChange("toutes")}
+              className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
+                activeTab === "toutes"
+                  ? "bg-[#0F3D3E] text-white shadow-sm"
+                  : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#F3EFE6]"
+              }`}
+            >
+              Toutes ({formations.length})
+            </button>
+
             <button
               type="button"
               onClick={() => handleTabChange("mine")}
@@ -487,10 +457,8 @@ export default function MesFormations() {
           </div>
         )}
 
-        {/* Barre de recherche par titre + Statut + Prix + Calendriers Date début / Date fin */}
         {!error && formations.length > 0 && (
           <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            {/* Recherche */}
             <div className="relative w-full xl:max-w-xs">
               <Search
                 size={18}
@@ -500,7 +468,7 @@ export default function MesFormations() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="Rechercher par titre..."
+                placeholder="Rechercher par titre ou spécialité..."
                 className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-10 text-sm text-[#0F3D3E] placeholder-[#737873] shadow-sm transition focus:border-[#0F3D3E] focus:outline-none"
               />
               {searchQuery && (
@@ -515,9 +483,7 @@ export default function MesFormations() {
               )}
             </div>
 
-            {/* Contrôles de tri/filtre séparés */}
             <div className="flex flex-wrap items-center gap-3">
-              {/* Filtre / Tri : Statut */}
               <div className="relative w-full sm:w-auto">
                 <Filter
                   size={15}
@@ -543,7 +509,6 @@ export default function MesFormations() {
                 </span>
               </div>
 
-              {/* Tri : Gratuit ou Par prix */}
               <div className="relative w-full sm:w-auto">
                 <ArrowUpDown
                   size={15}
@@ -569,7 +534,6 @@ export default function MesFormations() {
                 </span>
               </div>
 
-              {/* Tri : Date de début (ouvre un calendrier au clic) */}
               <div className="relative w-full sm:w-auto">
                 <button
                   type="button"
@@ -620,7 +584,6 @@ export default function MesFormations() {
                 />
               </div>
 
-              {/* Tri : Date de fin (ouvre un calendrier au clic) */}
               <div className="relative w-full sm:w-auto">
                 <button
                   type="button"
@@ -709,146 +672,174 @@ export default function MesFormations() {
           </div>
         ) : (
           <>
-          <div className="grid gap-6 sm:grid-cols-2">
-            {paginatedFormations.map((f) => {
-              const statut = STATUT_UI[f.statut] || STATUT_UI.en_attente;
-              const isAcceptee = f.statut === "acceptee";
+            <div className="grid gap-6 sm:grid-cols-2">
+              {paginatedFormations.map((f) => {
+                const statut = STATUT_UI[f.statut] || STATUT_UI.en_attente;
+                const isAcceptee = f.statut === "acceptee";
 
-              return (
-                <div
-                  key={f.id}
-                  className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md"
-                >
-                  {/* En-tête : Statut / Auteur + Bouton Favori */}
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {f.isMine ? (
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statut.cls}`}>
-                          {statut.label}
+                return (
+                  <div
+                    key={f.id}
+                    className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {f.isMine ? (
+                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statut.cls}`}>
+                            {statut.label}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                            <UserCheck size={12} />
+                            Confrère
+                          </span>
+                        )}
+                        {f.specialite && (
+                          <span className="rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                            {f.specialite}
+                          </span>
+                        )}
+                        {f.niveau && (
+                          <span className="rounded-full bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-medium text-[#737873]">
+                            {f.niveau}
+                          </span>
+                        )}
+                      </div>
+
+                      {isAcceptee && (
+                        <button
+                          type="button"
+                          disabled={togglingFavoriId === f.id}
+                          onClick={() => handleToggleFavori(f)}
+                          title={
+                            f.isFavori
+                              ? "Retirer des favoris"
+                              : "Ajouter aux favoris"
+                          }
+                          aria-label={
+                            f.isFavori
+                              ? "Retirer des favoris"
+                              : "Ajouter aux favoris"
+                          }
+                          className={`rounded-full p-2 transition ${
+                            f.isFavori
+                              ? "bg-red-50 text-red-600 hover:bg-red-100"
+                              : "bg-[#FAF8F5] text-[#737873] hover:bg-[#F3EFE6] hover:text-red-500"
+                          } disabled:opacity-50`}
+                        >
+                          <Heart
+                            size={16}
+                            className={f.isFavori ? "fill-red-500 text-red-500" : ""}
+                          />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="line-clamp-2 font-semibold text-[#0F3D3E]">
+                        {f.titre}
+                      </h3>
+                      {f.gratuit ? (
+                        <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
+                          Gratuit
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
-                          <UserCheck size={12} />
-                          Confrère
+                        <span className="whitespace-nowrap rounded-full bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                          {f.prix} DT
                         </span>
                       )}
                     </div>
 
-                    {/* Bouton Favori (disponible sur toute formation acceptée) */}
-                    {isAcceptee && (
-                      <button
-                        type="button"
-                        disabled={togglingFavoriId === f.id}
-                        onClick={() => handleToggleFavori(f)}
-                        title={
-                          f.isFavori
-                            ? "Retirer des favoris"
-                            : "Ajouter aux favoris"
-                        }
-                        aria-label={
-                          f.isFavori
-                            ? "Retirer des favoris"
-                            : "Ajouter aux favoris"
-                        }
-                        className={`rounded-full p-2 transition ${
-                          f.isFavori
-                            ? "bg-red-50 text-red-600 hover:bg-red-100"
-                            : "bg-[#FAF8F5] text-[#737873] hover:bg-[#F3EFE6] hover:text-red-500"
-                        } disabled:opacity-50`}
-                      >
-                        <Heart
-                          size={16}
-                          className={f.isFavori ? "fill-red-500 text-red-500" : ""}
-                        />
-                      </button>
+                    {!f.isMine && f.createdBy && (
+                      <p className="mt-1 truncate text-xs text-[#737873]">
+                        Proposée par : <span className="font-medium text-[#0F3D3E]">{f.createdBy}</span>
+                      </p>
                     )}
-                  </div>
 
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="line-clamp-2 font-semibold text-[#0F3D3E]">
-                      {f.titre}
-                    </h3>
-                    {f.gratuit ? (
-                      <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
-                        Gratuit
-                      </span>
-                    ) : (
-                      <span className="whitespace-nowrap rounded-full bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
-                        {f.prix} DT
-                      </span>
-                    )}
-                  </div>
-
-                  {!f.isMine && f.createdBy && (
-                    <p className="mt-1 truncate text-xs text-[#737873]">
-                      Proposée par : <span className="font-medium text-[#0F3D3E]">{f.createdBy}</span>
+                    <p className="mt-2 line-clamp-2 text-sm text-[#737873]">
+                      {f.description}
                     </p>
-                  )}
 
-                  <p className="mt-2 line-clamp-2 text-sm text-[#737873]">
-                    {f.description}
-                  </p>
-
-                  <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#737873]">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock size={14} /> {f.duree}h
-                    </span>
-                    {f.dateDebut && (
+                    <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#737873]">
                       <span className="inline-flex items-center gap-1">
-                        <Calendar size={14} /> {formatDate(f.dateDebut)}
-                        {f.dateFin && ` → ${formatDate(f.dateFin)}`}
+                        <Clock size={14} /> {f.duree}h
                       </span>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="mt-auto pt-5">
-                    <div className="flex gap-2 border-t border-[#E6E1D5] pt-4">
-                      <Link
-                        to={`/dashboard/medecin/formations/${f.id}`}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E6E1D5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
-                      >
-                        <Eye size={14} /> Voir
-                      </Link>
-
-                      {f.isMine && (
-                        <>
-                          <Link
-                            to={`/dashboard/medecin/formations/${f.id}/modifier`}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E6E1D5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
-                          >
-                            <Pencil size={14} /> Modifier
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDeleteError(null);
-                              setToDelete(f);
-                            }}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
-                          >
-                            <Trash2 size={14} /> Supprimer
-                          </button>
-                        </>
+                      {f.langue && (
+                        <span className="inline-flex items-center gap-1">
+                          <Globe size={14} /> {f.langue}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1">
+                        <Users size={14} />
+                        {f.capaciteMax != null
+                          ? `${f.nombreInscrits ?? 0}/${f.capaciteMax} inscrits`
+                          : `${f.nombreInscrits ?? 0} inscrits`}
+                      </span>
+                      {f.dateDebut && (
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar size={14} /> {formatDate(f.dateDebut)}
+                          {f.dateFin && ` → ${formatDate(f.dateFin)}`}
+                          {(f.heureDebut || f.heureFin) &&
+                            ` (${f.heureDebut || "?"}-${f.heureFin || "?"})`}
+                        </span>
                       )}
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
 
-          <Pagination
-            currentPage={safePage}
-            totalPages={totalPages}
-            totalItems={sortedFormations.length}
-            onPageChange={handlePageChange}
-          />
+                    {f.isMine && f.statut === "refusee" && f.motifRefus && (
+                      <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                        <p className="flex items-center gap-1 font-semibold">
+                          <AlertCircle size={13} /> Motif du refus :
+                        </p>
+                        <p className="mt-1">{f.motifRefus}</p>
+                      </div>
+                    )}
+
+                    <div className="mt-auto pt-5">
+                      <div className="flex gap-2 border-t border-[#E6E1D5] pt-4">
+                        <Link
+                          to={`/dashboard/medecin/formations/${f.id}`}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E6E1D5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
+                        >
+                          <Eye size={14} /> Voir
+                        </Link>
+
+                        {f.isMine && (
+                          <>
+                            <Link
+                              to={`/dashboard/medecin/formations/${f.id}/modifier`}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E6E1D5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
+                            >
+                              <Pencil size={14} /> Modifier
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setToDelete(f);
+                              }}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                            >
+                              <Trash2 size={14} /> Supprimer
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <Pagination
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={sortedFormations.length}
+              onPageChange={handlePageChange}
+            />
           </>
         )}
       </div>
 
-      {/* Modal de confirmation de suppression */}
       {toDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">

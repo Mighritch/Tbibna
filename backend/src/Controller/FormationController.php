@@ -25,7 +25,6 @@ class FormationController extends AbstractController
         private FormationRepository $repository
     ) {}
 
-    /** Liste publique : uniquement les formations acceptées */
     #[Route('', name: 'api_formations_list', methods: ['GET'])]
     public function list(): JsonResponse
     {
@@ -34,7 +33,6 @@ class FormationController extends AbstractController
         return $this->json(array_map(fn(Formation $f) => $this->serialize($f), $formations));
     }
 
-    /** Liste des formations favorites de l'utilisateur connecté */
     #[Route('/mes-favoris', name: 'api_formations_favoris', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function favoris(): JsonResponse
@@ -44,7 +42,6 @@ class FormationController extends AbstractController
         return $this->json(array_map(fn(Formation $f) => $this->serialize($f), $formations));
     }
 
-    /** Formations du médecin connecté (tous statuts) */
     #[Route('/mes-formations', name: 'api_formations_mine', methods: ['GET'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function mine(): JsonResponse
@@ -54,7 +51,6 @@ class FormationController extends AbstractController
         return $this->json(array_map(fn(Formation $f) => $this->serialize($f), $formations));
     }
 
-    /** Formations du médecin connecté (tous statuts) + formations acceptées des autres médecins */
     #[Route('/catalogue-medecin', name: 'api_formations_medecin_catalogue', methods: ['GET'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function catalogueMedecin(): JsonResponse
@@ -64,7 +60,6 @@ class FormationController extends AbstractController
         return $this->json(array_map(fn(Formation $f) => $this->serialize($f), $formations));
     }
 
-    /** Liste admin : toutes les formations (filtre optionnel ?statut=en_attente) */
     #[Route('/admin', name: 'api_formations_admin_list', methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
     public function adminList(Request $request): JsonResponse
@@ -79,7 +74,6 @@ class FormationController extends AbstractController
         return $this->json(array_map(fn(Formation $f) => $this->serialize($f), $formations));
     }
 
-    /** Création (médecin) : la formation est en attente de validation */
     #[Route('', name: 'api_formations_create', methods: ['POST'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function create(Request $request): JsonResponse
@@ -94,15 +88,37 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Le titre et la description sont obligatoires'], 400);
         }
 
+        $gratuit = (bool) ($data['gratuit'] ?? false);
+        $capaciteMax = isset($data['capaciteMax']) && $data['capaciteMax'] !== '' && $data['capaciteMax'] !== null
+            ? (int) $data['capaciteMax']
+            : null;
+
+        if ($capaciteMax !== null && $capaciteMax < 1) {
+            return $this->json(['error' => 'La capacité maximale doit être supérieure ou égale à 1'], 400);
+        }
+
+        $heureDebut = trim((string) ($data['heureDebut'] ?? '')) ?: null;
+        $heureFin = trim((string) ($data['heureFin'] ?? '')) ?: null;
+
         $formation = new Formation();
         $formation
             ->setTitre(trim($data['titre']))
             ->setDescription(trim($data['description']))
+            ->setSpecialite(trim((string) ($data['specialite'] ?? '')) ?: null)
+            ->setNiveau(trim((string) ($data['niveau'] ?? '')) ?: null)
+            ->setLangue(trim((string) ($data['langue'] ?? '')) ?: null)
+            ->setPublicCible(trim((string) ($data['publicCible'] ?? '')) ?: null)
+            ->setProgramme(trim((string) ($data['programme'] ?? '')) ?: null)
             ->setDuree((int) ($data['duree'] ?? 0))
-            ->setPrix((float) ($data['prix'] ?? 0))
-            ->setGratuit((bool) ($data['gratuit'] ?? false))
-            ->setObjectifs($data['objectifs'] ?? '')
+            ->setCapaciteMax($capaciteMax)
+            ->setNombreInscrits(0)
+            ->setHeureDebut($heureDebut)
+            ->setHeureFin($heureFin)
+            ->setGratuit($gratuit)
+            ->setPrix($gratuit ? 0 : (float) ($data['prix'] ?? 0))
+            ->setObjectifs((string) ($data['objectifs'] ?? ''))
             ->setStatut(Formation::STATUT_EN_ATTENTE)
+            ->setMotifRefus(null)
             ->setCreatedBy($this->getUser()->getUserIdentifier());
 
         try {
@@ -121,13 +137,18 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'La date de fin doit être après la date de début'], 400);
         }
 
+        if ($heureDebut && $heureFin && $formation->getDateDebut() && $formation->getDateFin()
+            && $formation->getDateDebut()->format('Y-m-d') === $formation->getDateFin()->format('Y-m-d')
+            && $heureFin <= $heureDebut) {
+            return $this->json(['error' => 'L\'heure de fin doit être après l\'heure de début'], 400);
+        }
+
         $this->dm->persist($formation);
         $this->dm->flush();
 
         return $this->json($this->serialize($formation), 201);
     }
 
-    /** Détail : visible si acceptée, ou si propriétaire / admin */
     #[Route('/{id}', name: 'api_formations_show', methods: ['GET'])]
     public function show(string $id): JsonResponse
     {
@@ -144,7 +165,6 @@ class FormationController extends AbstractController
         return $this->json($this->serialize($formation));
     }
 
-    /** Ajouter / retirer une formation des favoris de l'utilisateur connecté */
     #[Route('/{id}/favori', name: 'api_formations_toggle_favori', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function toggleFavori(string $id): JsonResponse
@@ -162,10 +182,6 @@ class FormationController extends AbstractController
         return $this->json($this->serialize($formation));
     }
 
-    /**
-     * Mise à jour (propriétaire ou admin).
-     * Si un médecin modifie, la formation repasse en attente.
-     */
     #[Route('/{id}', name: 'api_formations_update', methods: ['PUT', 'PATCH'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function update(string $id, Request $request): JsonResponse
@@ -200,10 +216,54 @@ class FormationController extends AbstractController
             $formation->setDescription($description);
         }
 
-        if (array_key_exists('duree', $data)) $formation->setDuree((int) $data['duree']);
-        if (array_key_exists('gratuit', $data)) $formation->setGratuit((bool) $data['gratuit']);
-        if (array_key_exists('prix', $data)) $formation->setPrix((float) $data['prix']);
-        if (array_key_exists('objectifs', $data)) $formation->setObjectifs((string) $data['objectifs']);
+        if (array_key_exists('specialite', $data)) {
+            $formation->setSpecialite(trim((string) $data['specialite']) ?: null);
+        }
+        if (array_key_exists('niveau', $data)) {
+            $formation->setNiveau(trim((string) $data['niveau']) ?: null);
+        }
+        if (array_key_exists('langue', $data)) {
+            $formation->setLangue(trim((string) $data['langue']) ?: null);
+        }
+        if (array_key_exists('publicCible', $data)) {
+            $formation->setPublicCible(trim((string) $data['publicCible']) ?: null);
+        }
+        if (array_key_exists('programme', $data)) {
+            $formation->setProgramme(trim((string) $data['programme']) ?: null);
+        }
+        if (array_key_exists('capaciteMax', $data)) {
+            $capaciteMax = $data['capaciteMax'] !== '' && $data['capaciteMax'] !== null
+                ? (int) $data['capaciteMax']
+                : null;
+            if ($capaciteMax !== null && $capaciteMax < 1) {
+                return $this->json(['error' => 'La capacité maximale doit être supérieure ou égale à 1'], 400);
+            }
+            if ($capaciteMax !== null && $capaciteMax < $formation->getNombreInscrits()) {
+                return $this->json(['error' => 'La capacité maximale ne peut pas être inférieure au nombre d\'inscrits'], 400);
+            }
+            $formation->setCapaciteMax($capaciteMax);
+        }
+        if (array_key_exists('nombreInscrits', $data) && $this->isGranted('ROLE_ADMIN')) {
+            $formation->setNombreInscrits((int) $data['nombreInscrits']);
+        }
+        if (array_key_exists('heureDebut', $data)) {
+            $formation->setHeureDebut(trim((string) $data['heureDebut']) ?: null);
+        }
+        if (array_key_exists('heureFin', $data)) {
+            $formation->setHeureFin(trim((string) $data['heureFin']) ?: null);
+        }
+        if (array_key_exists('duree', $data)) {
+            $formation->setDuree((int) $data['duree']);
+        }
+        if (array_key_exists('gratuit', $data)) {
+            $formation->setGratuit((bool) $data['gratuit']);
+        }
+        if (array_key_exists('prix', $data)) {
+            $formation->setPrix((float) $data['prix']);
+        }
+        if (array_key_exists('objectifs', $data)) {
+            $formation->setObjectifs((string) $data['objectifs']);
+        }
 
         if ($formation->isGratuit()) {
             $formation->setPrix(0);
@@ -225,8 +285,16 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'La date de fin doit être après la date de début'], 400);
         }
 
+        if ($formation->getHeureDebut() && $formation->getHeureFin()
+            && $formation->getDateDebut() && $formation->getDateFin()
+            && $formation->getDateDebut()->format('Y-m-d') === $formation->getDateFin()->format('Y-m-d')
+            && $formation->getHeureFin() <= $formation->getHeureDebut()) {
+            return $this->json(['error' => 'L\'heure de fin doit être après l\'heure de début'], 400);
+        }
+
         if (!$this->isGranted('ROLE_ADMIN')) {
             $formation->setStatut(Formation::STATUT_EN_ATTENTE);
+            $formation->setMotifRefus(null);
         }
 
         $this->dm->flush();
@@ -234,10 +302,6 @@ class FormationController extends AbstractController
         return $this->json($this->serialize($formation));
     }
 
-    /**
-     * Accepter / refuser une formation (admin uniquement)
-     * Body : { "statut": "acceptee" | "refusee" | "en_attente" }
-     */
     #[Route('/{id}/statut', name: 'api_formations_statut', methods: ['PATCH'])]
     #[IsGranted('ROLE_ADMIN')]
     public function updateStatut(string $id, Request $request): JsonResponse
@@ -250,9 +314,19 @@ class FormationController extends AbstractController
 
         $data = json_decode($request->getContent(), true);
         $statut = is_array($data) ? ($data['statut'] ?? null) : null;
+        $motifRefus = is_array($data) ? trim((string) ($data['motifRefus'] ?? '')) : '';
 
         if (!in_array($statut, self::STATUTS, true)) {
             return $this->json(['error' => 'Statut invalide'], 400);
+        }
+
+        if ($statut === Formation::STATUT_REFUSEE) {
+            if ($motifRefus === '') {
+                return $this->json(['error' => 'Le motif de refus est obligatoire'], 400);
+            }
+            $formation->setMotifRefus($motifRefus);
+        } else {
+            $formation->setMotifRefus(null);
         }
 
         $formation->setStatut($statut);
@@ -261,7 +335,6 @@ class FormationController extends AbstractController
         return $this->json($this->serialize($formation));
     }
 
-    /** Suppression (propriétaire ou admin) */
     #[Route('/{id}', name: 'api_formations_delete', methods: ['DELETE'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function delete(string $id): JsonResponse
@@ -281,7 +354,6 @@ class FormationController extends AbstractController
         return $this->json(null, 204);
     }
 
-    /** Admin, ou médecin propriétaire */
     private function canManage(Formation $f): bool
     {
         if ($this->isGranted('ROLE_ADMIN')) {
@@ -298,21 +370,33 @@ class FormationController extends AbstractController
     private function serialize(Formation $f): array
     {
         $userIdentifier = $this->getUser()?->getUserIdentifier();
+        $canViewMotif = $this->isGranted('ROLE_ADMIN')
+            || ($userIdentifier !== null && $f->getCreatedBy() === $userIdentifier);
 
         return [
-            'id'          => $f->getId(),
-            'titre'       => $f->getTitre(),
-            'description' => $f->getDescription(),
-            'duree'       => $f->getDuree(),
-            'dateDebut'   => $f->getDateDebut()?->format('Y-m-d'),
-            'dateFin'     => $f->getDateFin()?->format('Y-m-d'),
-            'prix'        => $f->getPrix(),
-            'gratuit'     => $f->isGratuit(),
-            'objectifs'   => $f->getObjectifs(),
-            'statut'      => $f->getStatut(),
-            'createdBy'   => $f->getCreatedBy(),
-            'isMine'      => $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier,
-            'isFavori'    => $f->isFavoriBy($userIdentifier),
+            'id'             => $f->getId(),
+            'titre'          => $f->getTitre(),
+            'description'    => $f->getDescription(),
+            'specialite'     => $f->getSpecialite(),
+            'niveau'         => $f->getNiveau(),
+            'langue'         => $f->getLangue(),
+            'publicCible'    => $f->getPublicCible(),
+            'programme'      => $f->getProgramme(),
+            'duree'          => $f->getDuree(),
+            'capaciteMax'    => $f->getCapaciteMax(),
+            'nombreInscrits' => $f->getNombreInscrits(),
+            'dateDebut'      => $f->getDateDebut()?->format('Y-m-d'),
+            'dateFin'        => $f->getDateFin()?->format('Y-m-d'),
+            'heureDebut'     => $f->getHeureDebut(),
+            'heureFin'       => $f->getHeureFin(),
+            'prix'           => $f->getPrix(),
+            'gratuit'        => $f->isGratuit(),
+            'objectifs'      => $f->getObjectifs(),
+            'statut'         => $f->getStatut(),
+            'motifRefus'     => $canViewMotif ? $f->getMotifRefus() : null,
+            'createdBy'      => $f->getCreatedBy(),
+            'isMine'         => $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier,
+            'isFavori'       => $f->isFavoriBy($userIdentifier),
         ];
     }
 }

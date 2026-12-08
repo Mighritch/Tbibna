@@ -1,17 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  BookOpen,
-  Clock,
-  Check,
-  X,
-  Trash2,
-  Loader2,
-  RefreshCw,
-  Calendar,
-  User,
-  Eye,
-} from "lucide-react";
+import { BookOpen, Clock, Check, X, Trash2, Loader2, RefreshCw, Calendar, User, Eye, Users, Globe, AlertCircle } from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
 
@@ -37,7 +26,10 @@ export default function AdminFormations() {
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Chargement (initial + à chaque clic sur "Actualiser")
+  const [refusModal, setRefusModal] = useState(null);
+  const [motifRefus, setMotifRefus] = useState("");
+  const [refusError, setRefusError] = useState(null);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -73,23 +65,55 @@ export default function AdminFormations() {
     setReloadKey((k) => k + 1);
   };
 
-  const changeStatut = async (id, statut) => {
+  const changeStatut = async (id, statut, motif = null) => {
     setBusyId(id);
     setError(null);
     try {
+      const payload = { statut };
+      if (statut === "refusee") {
+        payload.motifRefus = motif;
+      }
+
       const res = await fetch(`${API}/${id}/statut`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ statut }),
+        body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("Impossible de modifier le statut.");
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "Impossible de modifier le statut.");
+      }
       const updated = await res.json();
       setFormations((prev) => prev.map((f) => (f.id === id ? updated : f)));
+      return true;
     } catch (err) {
       setError(err.message);
+      return false;
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const openRefusModal = (formation) => {
+    setRefusModal(formation);
+    setMotifRefus(formation.motifRefus || "");
+    setRefusError(null);
+  };
+
+  const handleConfirmRefus = async (e) => {
+    e.preventDefault();
+    if (!refusModal) return;
+    if (!motifRefus.trim()) {
+      setRefusError("Veuillez saisir un motif de refus.");
+      return;
+    }
+
+    const ok = await changeStatut(refusModal.id, "refusee", motifRefus.trim());
+    if (ok) {
+      setRefusModal(null);
+      setMotifRefus("");
+      setRefusError(null);
     }
   };
 
@@ -117,7 +141,7 @@ export default function AdminFormations() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center gap-2 text-[#737873]">
-        <Loader2 size={18} className="animate-spin" />
+        <Loader2 size={18} className="animate-spin text-[#0F3D3E]" />
         Chargement des formations...
       </div>
     );
@@ -201,16 +225,34 @@ export default function AdminFormations() {
                     )}
                   </div>
 
-                  <span
-                    className={`mt-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}
-                  >
-                    {badge.label}
-                  </span>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}
+                    >
+                      {badge.label}
+                    </span>
+                    {f.specialite && (
+                      <span className="rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                        {f.specialite}
+                      </span>
+                    )}
+                    {f.niveau && (
+                      <span className="rounded-full bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-medium text-[#737873]">
+                        {f.niveau}
+                      </span>
+                    )}
+                  </div>
 
                   <p className="mt-3 line-clamp-3 text-sm text-[#737873]">{f.description}</p>
 
+                  {f.publicCible && (
+                    <p className="mt-2 line-clamp-1 text-xs text-[#737873]">
+                      <span className="font-medium text-[#0F3D3E]">Public cible :</span> {f.publicCible}
+                    </p>
+                  )}
+
                   {f.objectifs && (
-                    <p className="mt-2 line-clamp-2 text-xs italic text-[#737873]">
+                    <p className="mt-1 line-clamp-2 text-xs italic text-[#737873]">
                       Objectifs : {f.objectifs}
                     </p>
                   )}
@@ -219,12 +261,34 @@ export default function AdminFormations() {
                     <span className="inline-flex items-center gap-1">
                       <Clock size={14} /> {f.duree}h
                     </span>
+                    {f.langue && (
+                      <span className="inline-flex items-center gap-1">
+                        <Globe size={14} /> {f.langue}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1">
+                      <Users size={14} />
+                      {f.capaciteMax != null
+                        ? `${f.nombreInscrits ?? 0}/${f.capaciteMax}`
+                        : `${f.nombreInscrits ?? 0} inscrits`}
+                    </span>
                     {(f.dateDebut || f.dateFin) && (
                       <span className="inline-flex items-center gap-1">
                         <Calendar size={14} /> {f.dateDebut || "?"} → {f.dateFin || "?"}
+                        {(f.heureDebut || f.heureFin) &&
+                          ` (${f.heureDebut || "?"}-${f.heureFin || "?"})`}
                       </span>
                     )}
                   </div>
+
+                  {statut === "refusee" && f.motifRefus && (
+                    <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                      <p className="flex items-center gap-1 font-semibold">
+                        <AlertCircle size={13} /> Motif du refus :
+                      </p>
+                      <p className="mt-1">{f.motifRefus}</p>
+                    </div>
+                  )}
 
                   {f.createdBy && (
                     <p className="mt-3 inline-flex items-center gap-1 text-xs text-[#737873]">
@@ -258,7 +322,7 @@ export default function AdminFormations() {
                           {statut !== "refusee" && (
                             <button
                               type="button"
-                              onClick={() => changeStatut(f.id, "refusee")}
+                              onClick={() => openRefusModal(f)}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700"
                             >
                               <X size={14} /> Refuser
@@ -282,6 +346,68 @@ export default function AdminFormations() {
           </div>
         )}
       </div>
+
+      {refusModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+          onClick={() => setRefusModal(null)}
+        >
+          <form
+            onSubmit={handleConfirmRefus}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 className="font-serif text-lg font-semibold text-[#0F3D3E]">
+              Refuser la formation
+            </h2>
+            <p className="mt-1 text-sm text-[#737873]">
+              Indiquez le motif de refus pour « {refusModal.titre} ». Ce motif sera visible par le médecin créateur.
+            </p>
+
+            <div className="mt-4">
+              <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                Motif du refus *
+              </label>
+              <textarea
+                rows={4}
+                required
+                value={motifRefus}
+                onChange={(e) => setMotifRefus(e.target.value)}
+                placeholder="Ex: Programme incomplet, horaires non précisés..."
+                className="w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm text-[#0F3D3E] focus:border-[#0F3D3E] focus:outline-none"
+              />
+            </div>
+
+            {refusError && (
+              <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {refusError}
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setRefusModal(null)}
+                className="rounded-xl border border-[#E6E1D5] px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === refusModal.id}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {busyId === refusModal.id ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <X size={16} />
+                )}
+                Confirmer le refus
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

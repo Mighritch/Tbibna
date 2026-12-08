@@ -130,7 +130,6 @@ export default function DetailFormation() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] py-10">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        {/* Header */}
         <div className="mb-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button
@@ -154,6 +153,11 @@ export default function DetailFormation() {
             {formation.gratuit && (
               <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
                 Gratuit
+              </span>
+            )}
+            {formation.specialite && (
+              <span className="rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
+                {formation.specialite}
               </span>
             )}
           </div>
@@ -198,7 +202,6 @@ export default function DetailFormation() {
             </div>
           )}
 
-          {/* Actions */}
           <div className="mt-8 flex flex-col-reverse gap-3 border-t border-[#E6E1D5] pt-6 sm:flex-row sm:justify-end">
             <button
               type="button"
@@ -220,7 +223,6 @@ export default function DetailFormation() {
         </div>
       </div>
 
-      {/* Modal suppression */}
       {showDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">

@@ -13,7 +13,6 @@ class FormationRepository extends ServiceDocumentRepository
         parent::__construct($registry, Formation::class);
     }
 
-    /** Formations visibles publiquement (acceptées uniquement) */
     public function findAcceptees(): array
     {
         return $this->findBy(
@@ -22,16 +21,11 @@ class FormationRepository extends ServiceDocumentRepository
         );
     }
 
-    /** Formations d'un médecin (tous statuts) */
     public function findByCreator(string $identifier): array
     {
         return $this->findBy(['createdBy' => $identifier], ['id' => 'desc']);
     }
 
-    /**
-     * Pour l'espace médecin :
-     * Retourne ses propres formations (tous statuts) + les formations acceptées des autres médecins
-     */
     public function findForMedecin(string $identifier): array
     {
         $qb = $this->createQueryBuilder();
@@ -46,7 +40,6 @@ class FormationRepository extends ServiceDocumentRepository
         return $qb->getQuery()->execute()->toArray();
     }
 
-    /** Formations acceptées mises en favoris par un utilisateur */
     public function findFavorisByUser(string $identifier): array
     {
         return $this->findBy(
@@ -58,7 +51,6 @@ class FormationRepository extends ServiceDocumentRepository
         );
     }
 
-    /** Pour l'admin : toutes, ou filtrées par statut */
     public function findForAdmin(?string $statut = null): array
     {
         $criteria = $statut ? ['statut' => $statut] : [];

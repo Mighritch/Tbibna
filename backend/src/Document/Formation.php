@@ -21,14 +21,41 @@ class Formation
     #[ODM\Field(type: "string")]
     private ?string $description = null;
 
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $specialite = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $niveau = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $langue = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $publicCible = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $programme = null;
+
     #[ODM\Field(type: "int")]
     private ?int $duree = null;
+
+    #[ODM\Field(type: "int", nullable: true)]
+    private ?int $capaciteMax = null;
+
+    #[ODM\Field(type: "int")]
+    private int $nombreInscrits = 0;
 
     #[ODM\Field(type: "date")]
     private ?\DateTime $dateDebut = null;
 
     #[ODM\Field(type: "date")]
     private ?\DateTime $dateFin = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $heureDebut = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $heureFin = null;
 
     #[ODM\Field(type: "float")]
     private ?float $prix = null;
@@ -39,15 +66,15 @@ class Formation
     #[ODM\Field(type: "string")]
     private ?string $objectifs = null;
 
-    // Statut de validation de la formation
     #[ODM\Field(type: "string")]
     private string $statut = self::STATUT_EN_ATTENTE;
 
-    // Identifiant (email) du médecin qui a créé la formation
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $motifRefus = null;
+
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $createdBy = null;
 
-    // Liste des identifiants (emails) des utilisateurs (étudiants / médecins) ayant mis cette formation en favori
     #[ODM\Field(type: "collection")]
     private array $favorisBy = [];
 
@@ -78,6 +105,61 @@ class Formation
         return $this;
     }
 
+    public function getSpecialite(): ?string
+    {
+        return $this->specialite;
+    }
+
+    public function setSpecialite(?string $specialite): static
+    {
+        $this->specialite = $specialite;
+        return $this;
+    }
+
+    public function getNiveau(): ?string
+    {
+        return $this->niveau;
+    }
+
+    public function setNiveau(?string $niveau): static
+    {
+        $this->niveau = $niveau;
+        return $this;
+    }
+
+    public function getLangue(): ?string
+    {
+        return $this->langue;
+    }
+
+    public function setLangue(?string $langue): static
+    {
+        $this->langue = $langue;
+        return $this;
+    }
+
+    public function getPublicCible(): ?string
+    {
+        return $this->publicCible;
+    }
+
+    public function setPublicCible(?string $publicCible): static
+    {
+        $this->publicCible = $publicCible;
+        return $this;
+    }
+
+    public function getProgramme(): ?string
+    {
+        return $this->programme;
+    }
+
+    public function setProgramme(?string $programme): static
+    {
+        $this->programme = $programme;
+        return $this;
+    }
+
     public function getDuree(): ?int
     {
         return $this->duree;
@@ -86,6 +168,28 @@ class Formation
     public function setDuree(int $duree): static
     {
         $this->duree = $duree;
+        return $this;
+    }
+
+    public function getCapaciteMax(): ?int
+    {
+        return $this->capaciteMax;
+    }
+
+    public function setCapaciteMax(?int $capaciteMax): static
+    {
+        $this->capaciteMax = $capaciteMax;
+        return $this;
+    }
+
+    public function getNombreInscrits(): int
+    {
+        return $this->nombreInscrits;
+    }
+
+    public function setNombreInscrits(int $nombreInscrits): static
+    {
+        $this->nombreInscrits = max(0, $nombreInscrits);
         return $this;
     }
 
@@ -108,6 +212,28 @@ class Formation
     public function setDateFin(?\DateTime $dateFin): static
     {
         $this->dateFin = $dateFin;
+        return $this;
+    }
+
+    public function getHeureDebut(): ?string
+    {
+        return $this->heureDebut;
+    }
+
+    public function setHeureDebut(?string $heureDebut): static
+    {
+        $this->heureDebut = $heureDebut;
+        return $this;
+    }
+
+    public function getHeureFin(): ?string
+    {
+        return $this->heureFin;
+    }
+
+    public function setHeureFin(?string $heureFin): static
+    {
+        $this->heureFin = $heureFin;
         return $this;
     }
 
@@ -152,6 +278,17 @@ class Formation
     public function setStatut(string $statut): self
     {
         $this->statut = $statut;
+        return $this;
+    }
+
+    public function getMotifRefus(): ?string
+    {
+        return $this->motifRefus;
+    }
+
+    public function setMotifRefus(?string $motifRefus): static
+    {
+        $this->motifRefus = $motifRefus;
         return $this;
     }
 

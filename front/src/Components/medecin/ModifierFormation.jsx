@@ -9,6 +9,32 @@ const inputClass =
 
 const labelClass = "block text-sm font-medium text-[#0F3D3E] mb-1.5";
 
+const SPECIALITES = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
+
+const toDateInput = (value) => (value ? String(value).slice(0, 10) : "");
+const toTimeInput = (value) => (value ? String(value).slice(0, 5) : "");
+
 export default function ModifierFormation() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -21,15 +47,22 @@ export default function ModifierFormation() {
   const [form, setForm] = useState({
     titre: "",
     description: "",
+    specialite: "",
+    niveau: "",
+    langue: "Français",
+    publicCible: "",
+    programme: "",
     duree: "",
+    capaciteMax: "",
     dateDebut: "",
     dateFin: "",
+    heureDebut: "",
+    heureFin: "",
     prix: "",
     gratuit: false,
     objectifs: "",
   });
 
-  // Chargement de la formation existante
   useEffect(() => {
     let cancelled = false;
 
@@ -47,11 +80,19 @@ export default function ModifierFormation() {
         setForm({
           titre: f.titre ?? "",
           description: f.description ?? "",
+          specialite: f.specialite ?? "",
+          niveau: f.niveau ?? "",
+          langue: f.langue ?? "Français",
+          publicCible: f.publicCible ?? "",
+          programme: f.programme ?? "",
           duree: f.duree ?? "",
-          dateDebut: f.dateDebut ?? "",
-          dateFin: f.dateFin ?? "",
+          capaciteMax: f.capaciteMax ?? "",
+          dateDebut: toDateInput(f.dateDebut),
+          dateFin: toDateInput(f.dateFin),
+          heureDebut: toTimeInput(f.heureDebut),
+          heureFin: toTimeInput(f.heureFin),
           prix: f.gratuit ? "" : f.prix ?? "",
-          gratuit: !!f.gratuit,
+          gratuit: Boolean(f.gratuit),
           objectifs: f.objectifs ?? "",
         });
       })
@@ -75,15 +116,32 @@ export default function ModifierFormation() {
     setForm((prev) => ({
       ...prev,
       [name]: type === "checkbox" ? checked : value,
-      // si gratuit est coché, on remet le prix à vide
       ...(name === "gratuit" && checked ? { prix: "" } : {}),
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSaving(true);
     setError(null);
+
+    if (form.dateDebut && form.dateFin && form.dateFin < form.dateDebut) {
+      setError("La date de fin ne peut pas être antérieure à la date de début.");
+      return;
+    }
+
+    if (
+      form.dateDebut &&
+      form.dateFin &&
+      form.dateDebut === form.dateFin &&
+      form.heureDebut &&
+      form.heureFin &&
+      form.heureFin <= form.heureDebut
+    ) {
+      setError("L'heure de fin doit être postérieure à l'heure de début.");
+      return;
+    }
+
+    setSaving(true);
 
     try {
       const response = await fetch(`${API}/${id}`, {
@@ -94,14 +152,27 @@ export default function ModifierFormation() {
           Accept: "application/json",
         },
         body: JSON.stringify({
-          ...form,
+          titre: form.titre.trim(),
+          description: form.description.trim(),
+          specialite: form.specialite || null,
+          niveau: form.niveau || null,
+          langue: form.langue || "Français",
+          publicCible: form.publicCible.trim() || null,
+          programme: form.programme.trim() || null,
           duree: Number(form.duree),
+          capaciteMax: form.capaciteMax !== "" ? Number(form.capaciteMax) : null,
+          dateDebut: form.dateDebut || null,
+          dateFin: form.dateFin || null,
+          heureDebut: form.heureDebut || null,
+          heureFin: form.heureFin || null,
           prix: form.gratuit ? 0 : Number(form.prix || 0),
+          gratuit: form.gratuit,
+          objectifs: form.objectifs.trim() || null,
         }),
       });
 
       if (!response.ok) {
-        let message = "Erreur lors de la modification";
+        let message = "Erreur lors de la modification.";
 
         if (response.status === 401) {
           message = "Non connecté. Veuillez vous reconnecter.";
@@ -114,14 +185,13 @@ export default function ModifierFormation() {
             const err = await response.json();
             message = err.error || err.message || message;
           } catch {
-            // réponse non JSON, on garde le message par défaut
+            // La réponse d'erreur n'est pas au format JSON valide
           }
         }
 
         throw new Error(message);
       }
 
-      // Succès → retour à la page de détails
       navigate(`/dashboard/medecin/formations/${id}`);
     } catch (err) {
       setError(err.message);
@@ -141,7 +211,6 @@ export default function ModifierFormation() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] py-10">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        {/* Header */}
         <div className="mb-8 flex items-center gap-4">
           <button
             type="button"
@@ -176,7 +245,6 @@ export default function ModifierFormation() {
             )}
 
             <div className="space-y-6">
-              {/* Titre */}
               <div>
                 <label className={labelClass}>Titre de la formation *</label>
                 <input
@@ -186,11 +254,70 @@ export default function ModifierFormation() {
                   value={form.titre}
                   onChange={handleChange}
                   className={inputClass}
-                  placeholder="Ex: Formation React Avancé"
+                  placeholder="Ex: Gestes d'urgence et réanimation cardio-pulmonaire"
                 />
               </div>
 
-              {/* Description */}
+              <div className="grid gap-6 sm:grid-cols-3">
+                <div>
+                  <label className={labelClass}>Spécialité</label>
+                  <select
+                    name="specialite"
+                    value={form.specialite}
+                    onChange={handleChange}
+                    className={inputClass}
+                  >
+                    <option value="">Sélectionner...</option>
+                    {SPECIALITES.map((sp) => (
+                      <option key={sp} value={sp}>
+                        {sp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Niveau</label>
+                  <select
+                    name="niveau"
+                    value={form.niveau}
+                    onChange={handleChange}
+                    className={inputClass}
+                  >
+                    <option value="">Sélectionner...</option>
+                    <option value="Débutant">Débutant</option>
+                    <option value="Intermédiaire">Intermédiaire</option>
+                    <option value="Avancé">Avancé</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Langue</label>
+                  <select
+                    name="langue"
+                    value={form.langue}
+                    onChange={handleChange}
+                    className={inputClass}
+                  >
+                    <option value="Français">Français</option>
+                    <option value="Anglais">Anglais</option>
+                    <option value="Arabe">Arabe</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className={labelClass}>Public cible</label>
+                <input
+                  type="text"
+                  name="publicCible"
+                  value={form.publicCible}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="Ex: Étudiants en médecine (DCEM2 - Internes), médecins généralistes"
+                />
+              </div>
+
               <div>
                 <label className={labelClass}>Description *</label>
                 <textarea
@@ -204,22 +331,47 @@ export default function ModifierFormation() {
                 />
               </div>
 
-              {/* Durée */}
               <div>
-                <label className={labelClass}>Durée (heures) *</label>
-                <input
-                  type="number"
-                  name="duree"
-                  required
-                  min="1"
-                  value={form.duree}
+                <label className={labelClass}>Programme détaillé</label>
+                <textarea
+                  name="programme"
+                  rows={5}
+                  value={form.programme}
                   onChange={handleChange}
                   className={inputClass}
-                  placeholder="Ex: 40"
+                  placeholder="Module 1 : ...&#10;Module 2 : ..."
                 />
               </div>
 
-              {/* Dates */}
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Durée (heures) *</label>
+                  <input
+                    type="number"
+                    name="duree"
+                    required
+                    min="1"
+                    value={form.duree}
+                    onChange={handleChange}
+                    className={inputClass}
+                    placeholder="Ex: 40"
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Capacité maximale (places)</label>
+                  <input
+                    type="number"
+                    name="capaciteMax"
+                    min="1"
+                    value={form.capaciteMax}
+                    onChange={handleChange}
+                    className={inputClass}
+                    placeholder="Ex: 30"
+                  />
+                </div>
+              </div>
+
               <div className="grid gap-6 sm:grid-cols-2">
                 <div>
                   <label className={labelClass}>Date de début</label>
@@ -245,7 +397,30 @@ export default function ModifierFormation() {
                 </div>
               </div>
 
-              {/* Prix + Gratuit */}
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Heure de début</label>
+                  <input
+                    type="time"
+                    name="heureDebut"
+                    value={form.heureDebut}
+                    onChange={handleChange}
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Heure de fin</label>
+                  <input
+                    type="time"
+                    name="heureFin"
+                    value={form.heureFin}
+                    onChange={handleChange}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
               <div className="grid gap-6 sm:grid-cols-2">
                 <div>
                   <label className={labelClass}>Prix (DT)</label>
@@ -278,7 +453,6 @@ export default function ModifierFormation() {
                 </div>
               </div>
 
-              {/* Objectifs */}
               <div>
                 <label className={labelClass}>Objectifs pédagogiques</label>
                 <textarea
@@ -292,7 +466,6 @@ export default function ModifierFormation() {
               </div>
             </div>
 
-            {/* Boutons */}
             <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
