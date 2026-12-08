@@ -24,7 +24,6 @@ import AjouterActivite from "./Components/medecin/AjouterActivite";
 import AjouterExamen from "./Components/medecin/AjouterExamen";
 import AjouterFormation from "./Components/medecin/AjouterFormation";
 import DetailFormation from "./Components/medecin/DetailFormation";
-import ModifierFormation from "./Components/medecin/ModifierFormation";
 import AjouterEvenement from "./Components/medecin/AjouterEvenement";
 import ModifierEvenement from "./Components/medecin/ModifierEvenement";
 import DetailEvenement from "./Components/medecin/DetailEvenement";
@@ -517,15 +516,6 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={["ROLE_MEDECIN"]}>
                 <DetailFormation />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/dashboard/medecin/formations/:id/modifier"
-            element={
-              <ProtectedRoute allowedRoles={["ROLE_MEDECIN"]}>
-                <ModifierFormation />
               </ProtectedRoute>
             }
           />

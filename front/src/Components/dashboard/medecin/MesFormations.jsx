@@ -1,6 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, BookOpen, Clock, Eye, Pencil, Trash2, Loader2, AlertTriangle, Calendar, Search, X, ArrowUpDown, Filter, Heart, UserCheck, ChevronLeft, ChevronRight, Users, Globe, AlertCircle } from "lucide-react";
+import {
+  Plus,
+  BookOpen,
+  Clock,
+  Eye,
+  Pencil,
+  Trash2,
+  Loader2,
+  AlertTriangle,
+  Calendar,
+  Search,
+  X,
+  ArrowUpDown,
+  Filter,
+  Heart,
+  UserCheck,
+  ChevronLeft,
+  ChevronRight,
+  Users,
+  Globe,
+  AlertCircle,
+  Save,
+} from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
 
@@ -8,6 +30,56 @@ const STATUT_UI = {
   en_attente: { label: "En attente de validation", cls: "bg-amber-100 text-amber-700" },
   acceptee: { label: "Acceptée", cls: "bg-green-100 text-green-700" },
   refusee: { label: "Refusée", cls: "bg-red-100 text-red-700" },
+};
+
+const SPECIALITES = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
+
+const inputClass =
+  "w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/10";
+
+const labelClass = "block text-sm font-medium text-[#0F3D3E] mb-1.5";
+
+const toDateInput = (value) => (value ? String(value).slice(0, 10) : "");
+const toTimeInput = (value) => (value ? String(value).slice(0, 5) : "");
+
+const INITIAL_EDIT_FORM = {
+  titre: "",
+  description: "",
+  specialite: "",
+  niveau: "",
+  langue: "Français",
+  publicCible: "",
+  programme: "",
+  duree: "",
+  capaciteMax: "",
+  dateDebut: "",
+  dateFin: "",
+  heureDebut: "",
+  heureFin: "",
+  prix: "",
+  gratuit: false,
+  objectifs: "",
 };
 
 const formatDate = (d) =>
@@ -124,28 +196,40 @@ export default function MesFormations() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const [editingFormation, setEditingFormation] = useState(null);
+  const [editForm, setEditForm] = useState(INITIAL_EDIT_FORM);
+  const [loadingEdit, setLoadingEdit] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState(null);
+  const [editLoadFailed, setEditLoadFailed] = useState(false);
 
-    fetch(`${API}/catalogue-medecin`, {
+  const fetchFormations = async () => {
+    const res = await fetch(`${API}/catalogue-medecin`, {
       method: "GET",
       credentials: "include",
       headers: { Accept: "application/json" },
-    })
-      .then((res) => {
-        if (res.status === 401) {
-          throw new Error("Non connecté. Veuillez vous reconnecter.");
-        }
-        if (res.status === 403) {
-          throw new Error("Accès réservé aux médecins.");
-        }
-        if (!res.ok) {
-          throw new Error("Erreur lors du chargement des formations.");
-        }
-        return res.json();
-      })
+    });
+
+    if (res.status === 401) {
+      throw new Error("Non connecté. Veuillez vous reconnecter.");
+    }
+    if (res.status === 403) {
+      throw new Error("Accès réservé aux médecins.");
+    }
+    if (!res.ok) {
+      throw new Error("Erreur lors du chargement des formations.");
+    }
+
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchFormations()
       .then((data) => {
-        if (!cancelled) setFormations(Array.isArray(data) ? data : []);
+        if (!cancelled) setFormations(data);
       })
       .catch((err) => {
         console.error(err);
@@ -159,6 +243,165 @@ export default function MesFormations() {
       cancelled = true;
     };
   }, []);
+
+  const openEditModal = async (formation) => {
+    setEditingFormation(formation);
+    setEditError(null);
+    setEditLoadFailed(false);
+    setLoadingEdit(true);
+    setEditForm({
+      titre: formation.titre ?? "",
+      description: formation.description ?? "",
+      specialite: formation.specialite ?? "",
+      niveau: formation.niveau ?? "",
+      langue: formation.langue ?? "Français",
+      publicCible: formation.publicCible ?? "",
+      programme: formation.programme ?? "",
+      duree: formation.duree ?? "",
+      capaciteMax: formation.capaciteMax ?? "",
+      dateDebut: toDateInput(formation.dateDebut),
+      dateFin: toDateInput(formation.dateFin),
+      heureDebut: toTimeInput(formation.heureDebut),
+      heureFin: toTimeInput(formation.heureFin),
+      prix: formation.gratuit ? "" : formation.prix ?? "",
+      gratuit: Boolean(formation.gratuit),
+      objectifs: formation.objectifs ?? "",
+    });
+
+    try {
+      const res = await fetch(`${API}/${formation.id}`, {
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+
+      if (res.status === 404) throw new Error("Formation introuvable.");
+      if (!res.ok) throw new Error("Erreur lors du chargement de la formation.");
+
+      const f = await res.json();
+      setEditForm({
+        titre: f.titre ?? "",
+        description: f.description ?? "",
+        specialite: f.specialite ?? "",
+        niveau: f.niveau ?? "",
+        langue: f.langue ?? "Français",
+        publicCible: f.publicCible ?? "",
+        programme: f.programme ?? "",
+        duree: f.duree ?? "",
+        capaciteMax: f.capaciteMax ?? "",
+        dateDebut: toDateInput(f.dateDebut),
+        dateFin: toDateInput(f.dateFin),
+        heureDebut: toTimeInput(f.heureDebut),
+        heureFin: toTimeInput(f.heureFin),
+        prix: f.gratuit ? "" : f.prix ?? "",
+        gratuit: Boolean(f.gratuit),
+        objectifs: f.objectifs ?? "",
+      });
+    } catch (err) {
+      setEditError(err.message);
+      setEditLoadFailed(true);
+    } finally {
+      setLoadingEdit(false);
+    }
+  };
+
+  const closeEditModal = () => {
+    if (savingEdit) return;
+    setEditingFormation(null);
+    setEditError(null);
+    setEditLoadFailed(false);
+  };
+
+  const handleEditChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setEditForm((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? checked : value,
+      ...(name === "gratuit" && checked ? { prix: "" } : {}),
+    }));
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingFormation) return;
+    setEditError(null);
+
+    if (editForm.dateDebut && editForm.dateFin && editForm.dateFin < editForm.dateDebut) {
+      setEditError("La date de fin ne peut pas être antérieure à la date de début.");
+      return;
+    }
+
+    if (
+      editForm.dateDebut &&
+      editForm.dateFin &&
+      editForm.dateDebut === editForm.dateFin &&
+      editForm.heureDebut &&
+      editForm.heureFin &&
+      editForm.heureFin <= editForm.heureDebut
+    ) {
+      setEditError("L'heure de fin doit être postérieure à l'heure de début.");
+      return;
+    }
+
+    setSavingEdit(true);
+
+    try {
+      const response = await fetch(`${API}/${editingFormation.id}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          titre: editForm.titre.trim(),
+          description: editForm.description.trim(),
+          specialite: editForm.specialite || null,
+          niveau: editForm.niveau || null,
+          langue: editForm.langue || "Français",
+          publicCible: editForm.publicCible.trim() || null,
+          programme: editForm.programme.trim() || null,
+          duree: Number(editForm.duree),
+          capaciteMax: editForm.capaciteMax !== "" ? Number(editForm.capaciteMax) : null,
+          dateDebut: editForm.dateDebut || null,
+          dateFin: editForm.dateFin || null,
+          heureDebut: editForm.heureDebut || null,
+          heureFin: editForm.heureFin || null,
+          prix: editForm.gratuit ? 0 : Number(editForm.prix || 0),
+          gratuit: editForm.gratuit,
+          objectifs: editForm.objectifs.trim() || null,
+        }),
+      });
+
+      if (!response.ok) {
+        let message = "Erreur lors de la modification.";
+
+        if (response.status === 401) {
+          message = "Non connecté. Veuillez vous reconnecter.";
+        } else if (response.status === 403) {
+          message = "Vous ne pouvez pas modifier cette formation.";
+        } else if (response.status === 404) {
+          message = "Formation introuvable.";
+        } else {
+          try {
+            const err = await response.json();
+            message = err.error || err.message || message;
+          } catch (parseError) {
+            console.error(parseError);
+          }
+        }
+
+        throw new Error(message);
+      }
+
+      const refreshed = await fetchFormations();
+      setFormations(refreshed);
+      setEditingFormation(null);
+    } catch (err) {
+      setEditError(err.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleToggleFavori = async (formation) => {
     if (togglingFavoriId || formation.statut !== "acceptee") return;
@@ -805,12 +1048,13 @@ export default function MesFormations() {
 
                         {f.isMine && (
                           <>
-                            <Link
-                              to={`/dashboard/medecin/formations/${f.id}/modifier`}
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(f)}
                               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E6E1D5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
                             >
                               <Pencil size={14} /> Modifier
-                            </Link>
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -839,6 +1083,305 @@ export default function MesFormations() {
           </>
         )}
       </div>
+
+      {editingFormation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">
+                  Modifier la formation
+                </h2>
+                <p className="text-xs text-[#737873]">
+                  Après modification, la formation sera de nouveau soumise à validation
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={closeEditModal}
+                aria-label="Fermer"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E1D5] bg-white text-[#0F3D3E] transition hover:bg-[#F3EFE6] disabled:opacity-60"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 sm:p-8">
+              {loadingEdit ? (
+                <div className="flex h-48 items-center justify-center gap-2 text-sm text-[#737873]">
+                  <Loader2 size={18} className="animate-spin" />
+                  Chargement des détails de la formation...
+                </div>
+              ) : editLoadFailed ? (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {editError}
+                </div>
+              ) : (
+                <form id="edit-formation-form" onSubmit={handleEditSubmit} className="space-y-6">
+                  {editError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      {editError}
+                    </div>
+                  )}
+
+                  <div>
+                    <label className={labelClass}>Titre de la formation *</label>
+                    <input
+                      type="text"
+                      name="titre"
+                      required
+                      value={editForm.titre}
+                      onChange={handleEditChange}
+                      className={inputClass}
+                      placeholder="Ex: Gestes d'urgence et réanimation cardio-pulmonaire"
+                    />
+                  </div>
+
+                  <div className="grid gap-6 sm:grid-cols-3">
+                    <div>
+                      <label className={labelClass}>Spécialité</label>
+                      <select
+                        name="specialite"
+                        value={editForm.specialite}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      >
+                        <option value="">Sélectionner...</option>
+                        {SPECIALITES.map((sp) => (
+                          <option key={sp} value={sp}>
+                            {sp}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Niveau</label>
+                      <select
+                        name="niveau"
+                        value={editForm.niveau}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      >
+                        <option value="">Sélectionner...</option>
+                        <option value="Débutant">Débutant</option>
+                        <option value="Intermédiaire">Intermédiaire</option>
+                        <option value="Avancé">Avancé</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Langue</label>
+                      <select
+                        name="langue"
+                        value={editForm.langue}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      >
+                        <option value="Français">Français</option>
+                        <option value="Anglais">Anglais</option>
+                        <option value="Arabe">Arabe</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Public cible</label>
+                    <input
+                      type="text"
+                      name="publicCible"
+                      value={editForm.publicCible}
+                      onChange={handleEditChange}
+                      className={inputClass}
+                      placeholder="Ex: Étudiants en médecine (DCEM2 - Internes), médecins généralistes"
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Description *</label>
+                    <textarea
+                      name="description"
+                      required
+                      rows={4}
+                      value={editForm.description}
+                      onChange={handleEditChange}
+                      className={inputClass}
+                      placeholder="Décrivez le contenu de la formation..."
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Programme détaillé</label>
+                    <textarea
+                      name="programme"
+                      rows={5}
+                      value={editForm.programme}
+                      onChange={handleEditChange}
+                      className={inputClass}
+                      placeholder={"Module 1 : ...\nModule 2 : ..."}
+                    />
+                  </div>
+
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClass}>Durée (heures) *</label>
+                      <input
+                        type="number"
+                        name="duree"
+                        required
+                        min="1"
+                        value={editForm.duree}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                        placeholder="Ex: 40"
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Capacité maximale (places)</label>
+                      <input
+                        type="number"
+                        name="capaciteMax"
+                        min="1"
+                        value={editForm.capaciteMax}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                        placeholder="Ex: 30"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClass}>Date de début</label>
+                      <input
+                        type="date"
+                        name="dateDebut"
+                        value={editForm.dateDebut}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Date de fin</label>
+                      <input
+                        type="date"
+                        name="dateFin"
+                        value={editForm.dateFin}
+                        min={editForm.dateDebut || undefined}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClass}>Heure de début</label>
+                      <input
+                        type="time"
+                        name="heureDebut"
+                        value={editForm.heureDebut}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Heure de fin</label>
+                      <input
+                        type="time"
+                        name="heureFin"
+                        value={editForm.heureFin}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClass}>Prix (DT)</label>
+                      <input
+                        type="number"
+                        name="prix"
+                        min="0"
+                        step="0.01"
+                        value={editForm.prix}
+                        onChange={handleEditChange}
+                        disabled={editForm.gratuit}
+                        className={`${inputClass} disabled:opacity-50`}
+                        placeholder="0.00"
+                      />
+                    </div>
+
+                    <div className="flex items-end">
+                      <label className="flex cursor-pointer select-none items-center gap-3">
+                        <input
+                          type="checkbox"
+                          name="gratuit"
+                          checked={editForm.gratuit}
+                          onChange={handleEditChange}
+                          className="h-5 w-5 rounded border-[#E6E1D5] text-[#0F3D3E] focus:ring-[#0F3D3E]"
+                        />
+                        <span className="text-sm font-medium text-[#0F3D3E]">
+                          Formation gratuite
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Objectifs pédagogiques</label>
+                    <textarea
+                      name="objectifs"
+                      rows={3}
+                      value={editForm.objectifs}
+                      onChange={handleEditChange}
+                      className={inputClass}
+                      placeholder="Ce que l'étudiant saura faire à la fin de la formation..."
+                    />
+                  </div>
+                </form>
+              )}
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={closeEditModal}
+                className="rounded-xl border border-[#E6E1D5] bg-white px-6 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5] disabled:opacity-60"
+              >
+                Annuler
+              </button>
+
+              {!loadingEdit && !editLoadFailed && (
+                <button
+                  type="submit"
+                  form="edit-formation-form"
+                  disabled={savingEdit}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#0F3D3E]/20 transition hover:bg-[#082829] disabled:opacity-60"
+                >
+                  {savingEdit ? (
+                    <>
+                      <Loader2 size={18} className="animate-spin" />
+                      Enregistrement...
+                    </>
+                  ) : (
+                    <>
+                      <Save size={18} />
+                      Enregistrer les modifications
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {toDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
