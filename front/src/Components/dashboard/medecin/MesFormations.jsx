@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Plus, BookOpen, Clock, Eye, Pencil, Trash2, Loader2, AlertTriangle, Calendar, Search, X,
   ArrowUpDown, Filter, Heart, UserCheck, ChevronLeft, ChevronRight, Users, Globe, AlertCircle, Save,
-  UserPlus, CheckCircle2, Check
+  UserPlus, CheckCircle2, Check, Mail
 } from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
@@ -257,6 +257,12 @@ export default function MesFormations() {
   const [editError, setEditError] = useState(null);
   const [editLoadFailed, setEditLoadFailed] = useState(false);
 
+  const [inscritsModalFormation, setInscritsModalFormation] = useState(null);
+  const [inscritsList, setInscritsList] = useState([]);
+  const [loadingInscrits, setLoadingInscrits] = useState(false);
+  const [inscritsError, setInscritsError] = useState(null);
+  const [inscritsSearch, setInscritsSearch] = useState("");
+
   const fetchFormations = async () => {
     const res = await apiFetch(`${API}/catalogue-medecin`);
     if (res.status === 401) throw new Error("Non connecté. Veuillez vous reconnecter.");
@@ -281,6 +287,34 @@ export default function MesFormations() {
   const withReset = (setter) => (value) => {
     setCurrentPage(1);
     setter(value);
+  };
+
+  const openInscritsModal = async (formation) => {
+    setInscritsModalFormation(formation);
+    setInscritsSearch("");
+    setInscritsError(null);
+    setInscritsList(Array.isArray(formation.inscritsDetails) ? formation.inscritsDetails : []);
+    setLoadingInscrits(true);
+
+    try {
+      const res = await apiFetch(`${API}/${formation.id}/inscrits`);
+      if (res.status === 403) throw new Error("Accès réservé au créateur de la formation.");
+      if (res.status === 404) throw new Error("Formation introuvable.");
+      if (!res.ok) throw new Error("Erreur lors du chargement de la liste des inscrits.");
+      const data = await res.json();
+      setInscritsList(Array.isArray(data.inscrits) ? data.inscrits : []);
+    } catch (err) {
+      setInscritsError(err.message);
+    } finally {
+      setLoadingInscrits(false);
+    }
+  };
+
+  const closeInscritsModal = () => {
+    setInscritsModalFormation(null);
+    setInscritsList([]);
+    setInscritsError(null);
+    setInscritsSearch("");
   };
 
   const openEditModal = async (formation) => {
@@ -573,6 +607,17 @@ export default function MesFormations() {
       setPublicCibleFilter, setSortBy, setDateDebutFilter, setDateFinFilter].forEach((s) => s(""));
   };
 
+  const filteredInscrits = inscritsList.filter((item) => {
+    const q = inscritsSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.email?.toLowerCase().includes(q) ||
+      item.nom?.toLowerCase().includes(q) ||
+      item.prenom?.toLowerCase().includes(q) ||
+      item.profil?.toLowerCase().includes(q)
+    );
+  });
+
   if (loading) {
     return <div className="flex h-64 items-center justify-center text-[#737873]">Chargement des formations...</div>;
   }
@@ -781,6 +826,9 @@ export default function MesFormations() {
                 const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
                 const isComplet = f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax;
                 const isInscribing = inscribingId === f.id;
+                const inscritsCountText = f.capaciteMax != null
+                  ? `${f.nombreInscrits ?? 0}/${f.capaciteMax} inscrits`
+                  : `${f.nombreInscrits ?? 0} inscrits`;
 
                 return (
                   <div key={f.id} className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md">
@@ -842,12 +890,23 @@ export default function MesFormations() {
                       <span className={metaCls}><Clock size={14} /> {f.duree}h</span>
                       {f.langue && <span className={metaCls}><Globe size={14} /> {f.langue}</span>}
                       {f.publicCible && <span className={metaCls}><UserCheck size={14} /> {f.publicCible}</span>}
-                      <span className={`${metaCls} ${isComplet ? "font-semibold text-red-600" : ""}`}>
-                        <Users size={14} />
-                        {f.capaciteMax != null
-                          ? `${f.nombreInscrits ?? 0}/${f.capaciteMax} inscrits`
-                          : `${f.nombreInscrits ?? 0} inscrits`}
-                      </span>
+                      {f.isMine ? (
+                        <button
+                          type="button"
+                          onClick={() => openInscritsModal(f)}
+                          className={`${metaCls} underline decoration-dotted underline-offset-2 transition hover:text-[#0F3D3E] ${
+                            isComplet ? "font-semibold text-red-600" : "font-medium text-[#0F3D3E]"
+                          }`}
+                        >
+                          <Users size={14} />
+                          {inscritsCountText}
+                        </button>
+                      ) : (
+                        <span className={`${metaCls} ${isComplet ? "font-semibold text-red-600" : ""}`}>
+                          <Users size={14} />
+                          {inscritsCountText}
+                        </span>
+                      )}
                       {f.dateDebut && (
                         <span className={metaCls}>
                           <Calendar size={14} /> {formatDate(f.dateDebut)}
@@ -906,6 +965,13 @@ export default function MesFormations() {
                           <>
                             <button
                               type="button"
+                              onClick={() => openInscritsModal(f)}
+                              className={`${cardBtn} border-[#0F3D3E]/20 bg-[#F3EFE6]/60 text-[#0F3D3E] hover:bg-[#F3EFE6]`}
+                            >
+                              <Users size={14} /> Inscrits ({f.nombreInscrits ?? 0})
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEditModal(f)}
                               className={`${cardBtn} border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]`}
                             >
@@ -936,6 +1002,127 @@ export default function MesFormations() {
           </>
         )}
       </div>
+
+      {inscritsModalFormation && (
+        <Modal className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white shadow-2xl">
+          <div className="flex items-start justify-between gap-4 border-b border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
+            <div>
+              <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">Liste des inscrits</h2>
+              <p className="mt-0.5 line-clamp-1 text-xs text-[#737873]">
+                {inscritsModalFormation.titre} •{" "}
+                <span className="font-semibold text-[#0F3D3E]">
+                  {inscritsModalFormation.capaciteMax != null
+                    ? `${inscritsList.length} / ${inscritsModalFormation.capaciteMax} places`
+                    : `${inscritsList.length} inscrit(s)`}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={closeInscritsModal}
+              aria-label="Fermer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E1D5] bg-white text-[#0F3D3E] transition hover:bg-[#F3EFE6]"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          {!loadingInscrits && !inscritsError && inscritsList.length > 0 && (
+            <div className="border-b border-[#E6E1D5] bg-white px-6 py-3">
+              <div className="relative">
+                <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]" />
+                <input
+                  type="text"
+                  value={inscritsSearch}
+                  onChange={(e) => setInscritsSearch(e.target.value)}
+                  placeholder="Rechercher un participant par nom, email ou profil..."
+                  className="w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2 pl-9 pr-9 text-sm text-[#0F3D3E] placeholder-[#737873] focus:border-[#0F3D3E] focus:bg-white focus:outline-none"
+                />
+                {inscritsSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setInscritsSearch("")}
+                    aria-label="Effacer la recherche"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737873] hover:text-[#0F3D3E]"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="flex-1 overflow-y-auto p-6">
+            {loadingInscrits ? (
+              <div className="flex h-40 items-center justify-center gap-2 text-sm text-[#737873]">
+                <Loader2 size={18} className="animate-spin" />
+                Chargement de la liste des inscrits...
+              </div>
+            ) : inscritsError ? (
+              <div className={errBox}>{inscritsError}</div>
+            ) : inscritsList.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-[#FAF8F5] py-12 text-center">
+                <Users className="mx-auto h-10 w-10 text-[#737873]" />
+                <p className="mt-3 text-sm font-medium text-[#0F3D3E]">Aucun inscrit pour le moment</p>
+                <p className="mt-1 text-xs text-[#737873]">
+                  Les participants apparaîtront ici dès leur inscription à votre formation.
+                </p>
+              </div>
+            ) : filteredInscrits.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[#737873]">
+                Aucun inscrit ne correspond à votre recherche.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#E6E1D5] rounded-xl border border-[#E6E1D5] bg-white">
+                {filteredInscrits.map((participant, index) => {
+                  const fullName = `${participant.prenom || ""} ${participant.nom || ""}`.trim();
+                  const initial = (fullName || participant.email || "?").charAt(0).toUpperCase();
+
+                  return (
+                    <li
+                      key={participant.email || index}
+                      className="flex flex-col justify-between gap-3 px-4 py-3.5 transition hover:bg-[#FAF8F5] sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F3D3E] text-sm font-semibold text-white">
+                          {initial}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#0F3D3E]">
+                            {fullName || participant.email}
+                          </p>
+                          <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[#737873]">
+                            <Mail size={12} className="shrink-0" />
+                            <span className="truncate">{participant.email}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`self-start rounded-full px-3 py-1 text-xs font-medium sm:self-center ${
+                          participant.profil === "Médecin"
+                            ? "bg-[#F3EFE6] text-[#0F3D3E]"
+                            : participant.profil === "Étudiant"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {participant.profil}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="flex justify-end border-t border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
+            <button type="button" onClick={closeInscritsModal} className={modalBtn}>
+              Fermer
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {editingFormation && (
         <Modal className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white shadow-2xl">

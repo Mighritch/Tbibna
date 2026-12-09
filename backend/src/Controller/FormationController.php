@@ -203,6 +203,29 @@ class FormationController extends AbstractController
         return $this->json($this->serialize($formation));
     }
 
+    #[Route('/{id}/inscrits', name: 'api_formations_inscrits_list', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function listeInscrits(string $id): JsonResponse
+    {
+        $formation = $this->repository->find($id);
+
+        if (!$formation) {
+            return $this->json(['error' => 'Formation non trouvée'], 404);
+        }
+
+        if (!$this->canManage($formation)) {
+            return $this->json(['error' => 'Accès refusé'], 403);
+        }
+
+        return $this->json([
+            'formationId'    => $formation->getId(),
+            'titre'          => $formation->getTitre(),
+            'capaciteMax'    => $formation->getCapaciteMax(),
+            'nombreInscrits' => $formation->getNombreInscrits(),
+            'inscrits'       => $this->resolveInscritsDetails($formation),
+        ]);
+    }
+
     #[Route('/{id}/favori', name: 'api_formations_toggle_favori', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function toggleFavori(string $id): JsonResponse
@@ -551,6 +574,45 @@ class FormationController extends AbstractController
             && $f->getCreatedBy() === $user->getUserIdentifier();
     }
 
+    private function resolveInscritsDetails(Formation $formation): array
+    {
+        $emails = $formation->getInscritsBy();
+        if (empty($emails)) {
+            return [];
+        }
+
+        $users = $this->dm->getRepository(User::class)->findBy(['email' => ['$in' => $emails]]);
+        $usersByEmail = [];
+        foreach ($users as $user) {
+            $usersByEmail[$user->getEmail()] = $user;
+        }
+
+        $details = [];
+        foreach ($emails as $email) {
+            $user = $usersByEmail[$email] ?? null;
+            $roles = $user ? $user->getRoles() : [];
+            $profil = 'Participant';
+            if (in_array('ROLE_MEDECIN', $roles, true)) {
+                $profil = 'Médecin';
+            } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
+                $profil = 'Étudiant';
+            }
+
+            $nom = $user && method_exists($user, 'getNom') ? ($user->getNom() ?? '') : '';
+            $prenom = $user && method_exists($user, 'getPrenom') ? ($user->getPrenom() ?? '') : '';
+
+            $details[] = [
+                'id'     => $user ? (string) $user->getId() : null,
+                'email'  => $email,
+                'nom'    => $nom,
+                'prenom' => $prenom,
+                'profil' => $profil,
+            ];
+        }
+
+        return $details;
+    }
+
     private function serialize(Formation $f): array
     {
         $userIdentifier = $this->getUser()?->getUserIdentifier();
@@ -558,31 +620,32 @@ class FormationController extends AbstractController
             || ($userIdentifier !== null && $f->getCreatedBy() === $userIdentifier);
 
         return [
-            'id'             => $f->getId(),
-            'titre'          => $f->getTitre(),
-            'description'    => $f->getDescription(),
-            'specialite'     => $f->getSpecialite(),
-            'niveau'         => $f->getNiveau(),
-            'langue'         => $f->getLangue(),
-            'publicCible'    => $f->getPublicCible(),
-            'programme'      => $f->getProgramme(),
-            'duree'          => $f->getDuree(),
-            'capaciteMax'    => $f->getCapaciteMax(),
-            'nombreInscrits' => $f->getNombreInscrits(),
-            'dateDebut'      => $f->getDateDebut()?->format('Y-m-d'),
-            'dateFin'        => $f->getDateFin()?->format('Y-m-d'),
-            'heureDebut'     => $f->getHeureDebut(),
-            'heureFin'       => $f->getHeureFin(),
-            'prix'           => $f->getPrix(),
-            'gratuit'        => $f->isGratuit(),
-            'objectifs'      => $f->getObjectifs(),
-            'statut'         => $f->getStatut(),
-            'motifRefus'     => $canViewMotif ? $f->getMotifRefus() : null,
-            'createdBy'      => $f->getCreatedBy(),
-            'isMine'         => $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier,
-            'isFavori'       => $f->isFavoriBy($userIdentifier),
-            'isInscrit'      => $f->isInscritBy($userIdentifier),
-            'inscritsBy'     => $canViewMotif ? $f->getInscritsBy() : [],
+            'id'              => $f->getId(),
+            'titre'           => $f->getTitre(),
+            'description'     => $f->getDescription(),
+            'specialite'      => $f->getSpecialite(),
+            'niveau'          => $f->getNiveau(),
+            'langue'          => $f->getLangue(),
+            'publicCible'     => $f->getPublicCible(),
+            'programme'       => $f->getProgramme(),
+            'duree'           => $f->getDuree(),
+            'capaciteMax'     => $f->getCapaciteMax(),
+            'nombreInscrits'  => $f->getNombreInscrits(),
+            'dateDebut'       => $f->getDateDebut()?->format('Y-m-d'),
+            'dateFin'         => $f->getDateFin()?->format('Y-m-d'),
+            'heureDebut'      => $f->getHeureDebut(),
+            'heureFin'        => $f->getHeureFin(),
+            'prix'            => $f->getPrix(),
+            'gratuit'         => $f->isGratuit(),
+            'objectifs'       => $f->getObjectifs(),
+            'statut'          => $f->getStatut(),
+            'motifRefus'      => $canViewMotif ? $f->getMotifRefus() : null,
+            'createdBy'       => $f->getCreatedBy(),
+            'isMine'          => $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier,
+            'isFavori'        => $f->isFavoriBy($userIdentifier),
+            'isInscrit'       => $f->isInscritBy($userIdentifier),
+            'inscritsBy'      => $canViewMotif ? $f->getInscritsBy() : [],
+            'inscritsDetails' => $canViewMotif ? $this->resolveInscritsDetails($f) : [],
         ];
     }
 }
