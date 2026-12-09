@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Plus, BookOpen, Clock, Eye, Pencil, Trash2, Loader2, AlertTriangle, Calendar, Search, X,
   ArrowUpDown, Filter, Heart, UserCheck, ChevronLeft, ChevronRight, Users, Globe, AlertCircle, Save,
+  UserPlus, CheckCircle2, Check
 } from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
@@ -230,6 +231,7 @@ export default function MesFormations() {
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("toutes");
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
+  const [inscribingId, setInscribingId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -402,6 +404,49 @@ export default function MesFormations() {
     }
   };
 
+  const handleToggleInscription = async (formation) => {
+    if (inscribingId || formation.isMine || formation.statut !== "acceptee") return;
+
+    const isAlreadyInscrit = Boolean(formation.isInscrit);
+    const isComplet =
+      formation.capaciteMax != null && formation.nombreInscrits >= formation.capaciteMax;
+
+    if (!isAlreadyInscrit && isComplet) {
+      alert("Cette formation est complète.");
+      return;
+    }
+
+    setInscribingId(formation.id);
+
+    try {
+      const res = await apiFetch(
+        `${API}/${formation.id}/inscription`,
+        isAlreadyInscrit ? "DELETE" : "POST"
+      );
+
+      if (!res.ok) {
+        let msg = isAlreadyInscrit
+          ? "Impossible d'annuler votre inscription."
+          : "Impossible de finaliser l'inscription.";
+        try {
+          const errData = await res.json();
+          msg = errData.error || errData.message || msg;
+        } catch (parseErr) {
+          console.error(parseErr);
+        }
+        throw new Error(msg);
+      }
+
+      const updated = await res.json();
+      setFormations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err) {
+      console.error(err);
+      alert(err.message);
+    } finally {
+      setInscribingId(null);
+    }
+  };
+
   const confirmDelete = async () => {
     if (!toDelete) return;
     setDeleting(true);
@@ -445,6 +490,7 @@ export default function MesFormations() {
 
   const countMine = formations.filter((f) => f.isMine).length;
   const countAutres = formations.length - countMine;
+  const countInscrits = formations.filter((f) => f.isInscrit).length;
   const countFavoris = formations.filter((f) => f.isFavori).length;
 
   const unique = (fn) => [...new Set(formations.map(fn).filter(Boolean))];
@@ -455,6 +501,7 @@ export default function MesFormations() {
   const filteredFormations = formations.filter((f) => {
     if (activeTab === "mine" && !f.isMine) return false;
     if (activeTab === "autres" && f.isMine) return false;
+    if (activeTab === "inscrits" && !f.isInscrit) return false;
     if (activeTab === "favoris" && !f.isFavori) return false;
 
     const q = searchQuery.trim().toLowerCase();
@@ -534,6 +581,7 @@ export default function MesFormations() {
     { key: "toutes", label: `Toutes (${formations.length})` },
     { key: "mine", label: `Mes formations (${countMine})` },
     { key: "autres", label: `Formations confrères (${countAutres})` },
+    { key: "inscrits", label: `Mes inscriptions (${countInscrits})`, check: true },
     { key: "favoris", label: `Mes favoris (${countFavoris})`, heart: true },
   ];
 
@@ -573,7 +621,7 @@ export default function MesFormations() {
           <div>
             <h1 className="font-serif text-2xl font-semibold text-[#0F3D3E]">Formations médicales</h1>
             <p className="text-sm text-[#737873]">
-              Gérez vos propres formations et explorez celles validées de vos confrères
+              Gérez vos propres formations et inscrivez-vous à celles validées de vos confrères
             </p>
           </div>
           <Link
@@ -588,17 +636,20 @@ export default function MesFormations() {
         {!error && formations.length > 0 && (
           <>
             <div className="mb-6 flex flex-wrap gap-2 border-b border-[#E6E1D5] pb-4">
-              {tabs.map(({ key, label, heart }) => (
+              {tabs.map(({ key, label, heart, check }) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => handleTabChange(key)}
-                  className={`rounded-xl px-4 py-2 text-sm font-medium transition ${heart ? "inline-flex items-center gap-1.5" : ""} ${
+                  className={`rounded-xl px-4 py-2 text-sm font-medium transition ${heart || check ? "inline-flex items-center gap-1.5" : ""} ${
                     activeTab === key
                       ? "bg-[#0F3D3E] text-white shadow-sm"
                       : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#F3EFE6]"
                   }`}
                 >
+                  {check && (
+                    <CheckCircle2 size={15} className={activeTab === key ? "text-emerald-300" : "text-[#2A6B59]"} />
+                  )}
                   {heart && (
                     <Heart size={15} className={activeTab === key ? "fill-red-400 text-red-400" : "text-red-500"} />
                   )}
@@ -728,6 +779,8 @@ export default function MesFormations() {
               {paginatedFormations.map((f) => {
                 const statut = STATUT_UI[f.statut] || STATUT_UI.en_attente;
                 const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
+                const isComplet = f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax;
+                const isInscribing = inscribingId === f.id;
 
                 return (
                   <div key={f.id} className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md">
@@ -739,6 +792,11 @@ export default function MesFormations() {
                           <span className={`inline-flex items-center gap-1 bg-[#F3EFE6] text-[#0F3D3E] ${tagCls}`}>
                             <UserCheck size={12} />
                             Confrère
+                          </span>
+                        )}
+                        {f.isInscrit && (
+                          <span className={`inline-flex items-center gap-1 bg-[#0F3D3E] text-white ${tagCls}`}>
+                            <Check size={12} /> Inscrit
                           </span>
                         )}
                         {f.specialite && <span className={`bg-[#F3EFE6] text-[#0F3D3E] ${tagCls}`}>{f.specialite}</span>}
@@ -784,7 +842,7 @@ export default function MesFormations() {
                       <span className={metaCls}><Clock size={14} /> {f.duree}h</span>
                       {f.langue && <span className={metaCls}><Globe size={14} /> {f.langue}</span>}
                       {f.publicCible && <span className={metaCls}><UserCheck size={14} /> {f.publicCible}</span>}
-                      <span className={metaCls}>
+                      <span className={`${metaCls} ${isComplet ? "font-semibold text-red-600" : ""}`}>
                         <Users size={14} />
                         {f.capaciteMax != null
                           ? `${f.nombreInscrits ?? 0}/${f.capaciteMax} inscrits`
@@ -809,13 +867,41 @@ export default function MesFormations() {
                     )}
 
                     <div className="mt-auto pt-5">
-                      <div className="flex gap-2 border-t border-[#E6E1D5] pt-4">
+                      <div className="flex flex-wrap gap-2 border-t border-[#E6E1D5] pt-4">
                         <Link
                           to={`/dashboard/medecin/formations/${f.id}`}
                           className={`${cardBtn} border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]`}
                         >
                           <Eye size={14} /> Voir
                         </Link>
+                        {!f.isMine && f.statut === "acceptee" && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleInscription(f)}
+                            disabled={isInscribing || (!f.isInscrit && isComplet)}
+                            className={`${cardBtn} disabled:cursor-not-allowed disabled:opacity-50 ${
+                              f.isInscrit
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                                : isComplet
+                                  ? "border-gray-200 bg-gray-100 text-gray-500"
+                                  : "border-[#0F3D3E] bg-[#0F3D3E] text-white hover:bg-[#082829]"
+                            }`}
+                          >
+                            {isInscribing ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : f.isInscrit ? (
+                              <>
+                                <CheckCircle2 size={14} /> Inscrit (Annuler)
+                              </>
+                            ) : isComplet ? (
+                              "Complet"
+                            ) : (
+                              <>
+                                <UserPlus size={14} /> S'inscrire
+                              </>
+                            )}
+                          </button>
+                        )}
                         {f.isMine && (
                           <>
                             <button

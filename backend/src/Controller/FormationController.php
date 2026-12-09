@@ -44,6 +44,15 @@ class FormationController extends AbstractController
         return $this->json(array_map(fn(Formation $f) => $this->serialize($f), $formations));
     }
 
+    #[Route('/mes-inscriptions', name: 'api_formations_inscriptions', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function inscriptions(): JsonResponse
+    {
+        $formations = $this->repository->findInscriptionsByUser($this->getUser()->getUserIdentifier());
+
+        return $this->json(array_map(fn(Formation $f) => $this->serialize($f), $formations));
+    }
+
     #[Route('/mes-formations', name: 'api_formations_mine', methods: ['GET'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function mine(): JsonResponse
@@ -206,6 +215,81 @@ class FormationController extends AbstractController
 
         $userIdentifier = $this->getUser()->getUserIdentifier();
         $formation->toggleFavori($userIdentifier);
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
+    #[Route('/{id}/inscription', name: 'api_formations_inscrire', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function inscrire(string $id): JsonResponse
+    {
+        if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+            return $this->json(['error' => 'Seuls les étudiants et les médecins peuvent s\'inscrire à une formation'], 403);
+        }
+
+        $formation = $this->repository->find($id);
+
+        if (!$formation || $formation->getStatut() !== Formation::STATUT_ACCEPTEE) {
+            return $this->json(['error' => 'Formation non trouvée ou non validée'], 404);
+        }
+
+        $userIdentifier = $this->getUser()->getUserIdentifier();
+
+        if ($formation->getCreatedBy() === $userIdentifier) {
+            return $this->json(['error' => 'Vous ne pouvez pas vous inscrire à votre propre formation'], 400);
+        }
+
+        if ($formation->isInscritBy($userIdentifier)) {
+            return $this->json(['error' => 'Vous êtes déjà inscrit à cette formation'], 409);
+        }
+
+        if ($formation->isComplet()) {
+            return $this->json(['error' => 'Cette formation est complète'], 400);
+        }
+
+        $formation->inscrire($userIdentifier);
+
+        if ($formation->getCreatedBy()) {
+            $createur = $this->dm->getRepository(User::class)->findOneBy(['email' => $formation->getCreatedBy()]);
+            if ($createur) {
+                $notification = new Notification();
+                $notification
+                    ->setType('nouvelle_inscription_formation')
+                    ->setTitre('Nouvelle inscription à votre formation')
+                    ->setMessage(sprintf('%s s\'est inscrit(e) à votre formation « %s ».', $userIdentifier, $formation->getTitre()))
+                    ->setLien('/dashboard/medecin/formations')
+                    ->setDestinataireUserId((string) $createur->getId());
+                $this->dm->persist($notification);
+            }
+        }
+
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
+    #[Route('/{id}/inscription', name: 'api_formations_desinscrire', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function desinscrire(string $id): JsonResponse
+    {
+        if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+            return $this->json(['error' => 'Accès refusé'], 403);
+        }
+
+        $formation = $this->repository->find($id);
+
+        if (!$formation) {
+            return $this->json(['error' => 'Formation non trouvée'], 404);
+        }
+
+        $userIdentifier = $this->getUser()->getUserIdentifier();
+
+        if (!$formation->isInscritBy($userIdentifier)) {
+            return $this->json(['error' => 'Vous n\'êtes pas inscrit à cette formation'], 400);
+        }
+
+        $formation->desinscrire($userIdentifier);
         $this->dm->flush();
 
         return $this->json($this->serialize($formation));
@@ -497,6 +581,8 @@ class FormationController extends AbstractController
             'createdBy'      => $f->getCreatedBy(),
             'isMine'         => $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier,
             'isFavori'       => $f->isFavoriBy($userIdentifier),
+            'isInscrit'      => $f->isInscritBy($userIdentifier),
+            'inscritsBy'     => $canViewMotif ? $f->getInscritsBy() : [],
         ];
     }
 }

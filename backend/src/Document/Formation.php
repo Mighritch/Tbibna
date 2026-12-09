@@ -78,6 +78,9 @@ class Formation
     #[ODM\Field(type: "collection")]
     private array $favorisBy = [];
 
+    #[ODM\Field(type: "collection")]
+    private array $inscritsBy = [];
+
     public function getId(): ?string
     {
         return $this->id;
@@ -326,6 +329,48 @@ class Formation
         }
 
         $this->favorisBy[] = $userIdentifier;
+        return true;
+    }
+
+    public function getInscritsBy(): array
+    {
+        return $this->inscritsBy;
+    }
+
+    public function isInscritBy(?string $userIdentifier): bool
+    {
+        if (!$userIdentifier) {
+            return false;
+        }
+        return in_array($userIdentifier, $this->inscritsBy, true);
+    }
+
+    public function isComplet(): bool
+    {
+        return $this->capaciteMax !== null && $this->nombreInscrits >= $this->capaciteMax;
+    }
+
+    public function inscrire(string $userIdentifier): bool
+    {
+        if ($this->isInscritBy($userIdentifier) || $this->isComplet()) {
+            return false;
+        }
+
+        $this->inscritsBy[] = $userIdentifier;
+        $this->nombreInscrits = count($this->inscritsBy);
+        return true;
+    }
+
+    public function desinscrire(string $userIdentifier): bool
+    {
+        if (!$this->isInscritBy($userIdentifier)) {
+            return false;
+        }
+
+        $this->inscritsBy = array_values(
+            array_filter($this->inscritsBy, fn(string $id) => $id !== $userIdentifier)
+        );
+        $this->nombreInscrits = count($this->inscritsBy);
         return true;
     }
 }

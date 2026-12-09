@@ -51,6 +51,17 @@ class FormationRepository extends ServiceDocumentRepository
         );
     }
 
+    public function findInscriptionsByUser(string $identifier): array
+    {
+        return $this->findBy(
+            [
+                'statut' => Formation::STATUT_ACCEPTEE,
+                'inscritsBy' => $identifier,
+            ],
+            ['id' => 'desc']
+        );
+    }
+
     public function findForAdmin(?string $statut = null): array
     {
         $criteria = $statut ? ['statut' => $statut] : [];

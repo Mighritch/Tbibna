@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Clock, Eye, Calendar, Search, X, ArrowUpDown, Filter, CheckCircle2, Target, User, UserCheck, Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered } from "lucide-react";
+import {
+  BookOpen, Clock, Eye, Calendar, Search, X, ArrowUpDown, Filter, CheckCircle2, Target, User, UserCheck,
+  Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered, UserPlus, Loader2, Check
+} from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
 
@@ -128,6 +131,7 @@ export default function FormationsEtudiant() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [togglingIds, setTogglingIds] = useState({});
+  const [inscribingIds, setInscribingIds] = useState({});
 
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -140,6 +144,7 @@ export default function FormationsEtudiant() {
   const [dateDebutFilter, setDateDebutFilter] = useState("");
   const [dateFinFilter, setDateFinFilter] = useState("");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
+  const [onlyInscrits, setOnlyInscrits] = useState(false);
 
   const dateDebutInputRef = useRef(null);
   const dateFinInputRef = useRef(null);
@@ -179,6 +184,15 @@ export default function FormationsEtudiant() {
     };
   }, []);
 
+  const syncFormationState = (updated) => {
+    setFormations((prev) =>
+      prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+    );
+    setSelectedFormation((prev) =>
+      prev && prev.id === updated.id ? { ...prev, ...updated } : prev
+    );
+  };
+
   const handleToggleFavori = async (e, formation) => {
     if (e) e.stopPropagation();
     if (togglingIds[formation.id]) return;
@@ -187,16 +201,7 @@ export default function FormationsEtudiant() {
     const optimisticState = !previousState;
 
     setTogglingIds((prev) => ({ ...prev, [formation.id]: true }));
-    setFormations((prev) =>
-      prev.map((item) =>
-        item.id === formation.id ? { ...item, isFavori: optimisticState } : item
-      )
-    );
-    setSelectedFormation((prev) =>
-      prev && prev.id === formation.id
-        ? { ...prev, isFavori: optimisticState }
-        : prev
-    );
+    syncFormationState({ id: formation.id, isFavori: optimisticState });
 
     try {
       const res = await fetch(`${API}/${formation.id}/favori`, {
@@ -213,33 +218,65 @@ export default function FormationsEtudiant() {
       }
 
       const updated = await res.json();
-      setFormations((prev) =>
-        prev.map((item) =>
-          item.id === formation.id
-            ? { ...item, isFavori: Boolean(updated.isFavori) }
-            : item
-        )
-      );
-      setSelectedFormation((prev) =>
-        prev && prev.id === formation.id
-          ? { ...prev, isFavori: Boolean(updated.isFavori) }
-          : prev
-      );
+      syncFormationState(updated);
     } catch (err) {
       console.error(err);
-      setFormations((prev) =>
-        prev.map((item) =>
-          item.id === formation.id ? { ...item, isFavori: previousState } : item
-        )
-      );
-      setSelectedFormation((prev) =>
-        prev && prev.id === formation.id
-          ? { ...prev, isFavori: previousState }
-          : prev
-      );
+      syncFormationState({ id: formation.id, isFavori: previousState });
       alert(err.message);
     } finally {
       setTogglingIds((prev) => {
+        const copy = { ...prev };
+        delete copy[formation.id];
+        return copy;
+      });
+    }
+  };
+
+  const handleToggleInscription = async (e, formation) => {
+    if (e) e.stopPropagation();
+    if (inscribingIds[formation.id]) return;
+
+    const isAlreadyInscrit = Boolean(formation.isInscrit);
+    const isComplet =
+      formation.capaciteMax != null && formation.nombreInscrits >= formation.capaciteMax;
+
+    if (!isAlreadyInscrit && isComplet) {
+      alert("Cette formation est complète.");
+      return;
+    }
+
+    setInscribingIds((prev) => ({ ...prev, [formation.id]: true }));
+
+    try {
+      const res = await fetch(`${API}/${formation.id}/inscription`, {
+        method: isAlreadyInscrit ? "DELETE" : "POST",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+
+      if (res.status === 401) {
+        throw new Error("Veuillez vous connecter pour vous inscrire.");
+      }
+      if (!res.ok) {
+        let msg = isAlreadyInscrit
+          ? "Impossible d'annuler votre inscription."
+          : "Impossible de finaliser l'inscription.";
+        try {
+          const errData = await res.json();
+          msg = errData.error || errData.message || msg;
+        } catch (parseErr) {
+          console.error(parseErr);
+        }
+        throw new Error(msg);
+      }
+
+      const updated = await res.json();
+      syncFormationState(updated);
+    } catch (err) {
+      console.error(err);
+      alert(err.message);
+    } finally {
+      setInscribingIds((prev) => {
         const copy = { ...prev };
         delete copy[formation.id];
         return copy;
@@ -264,6 +301,11 @@ export default function FormationsEtudiant() {
 
   const handleOnlyFavorisToggle = () => {
     setOnlyFavoris((prev) => !prev);
+    setCurrentPage(1);
+  };
+
+  const handleOnlyInscritsToggle = () => {
+    setOnlyInscrits((prev) => !prev);
     setCurrentPage(1);
   };
 
@@ -302,16 +344,19 @@ export default function FormationsEtudiant() {
     setDateDebutFilter("");
     setDateFinFilter("");
     setOnlyFavoris(false);
+    setOnlyInscrits(false);
     setCurrentPage(1);
   };
 
   const favorisCount = formations.filter((f) => f.isFavori).length;
+  const inscritsCount = formations.filter((f) => f.isInscrit).length;
   const niveaux = [...new Set(formations.map((f) => f.niveau).filter(Boolean))];
   const langues = [...new Set(formations.map((f) => f.langue).filter(Boolean))];
   const publicsCibles = [...new Set(formations.map((f) => f.publicCible?.trim()).filter(Boolean))];
 
   const filteredFormations = formations.filter((f) => {
     if (onlyFavoris && !f.isFavori) return false;
+    if (onlyInscrits && !f.isInscrit) return false;
 
     const q = searchQuery.trim().toLowerCase();
     const matchText =
@@ -396,7 +441,8 @@ export default function FormationsEtudiant() {
       sortBy ||
       dateDebutFilter ||
       dateFinFilter ||
-      onlyFavoris
+      onlyFavoris ||
+      onlyInscrits
   );
 
   if (loading) {
@@ -447,6 +493,31 @@ export default function FormationsEtudiant() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleOnlyInscritsToggle}
+                  className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-auto ${
+                    onlyInscrits
+                      ? "border-[#0F3D3E] bg-[#0F3D3E] text-white"
+                      : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+                  }`}
+                >
+                  <CheckCircle2
+                    size={15}
+                    className={onlyInscrits ? "text-white" : "text-[#2A6B59]"}
+                  />
+                  <span>Mes inscriptions</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+                      onlyInscrits
+                        ? "bg-white/20 text-white"
+                        : "bg-[#FAF8F5] text-[#737873]"
+                    }`}
+                  >
+                    {inscritsCount}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleOnlyFavorisToggle}
@@ -719,9 +790,11 @@ export default function FormationsEtudiant() {
           <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white py-16 text-center">
             <Filter className="mx-auto h-10 w-10 text-[#737873]" />
             <p className="mt-4 text-[#737873]">
-              {onlyFavoris && favorisCount === 0
-                ? "Vous n'avez pas encore ajouté de formation à vos favoris."
-                : "Aucune formation trouvée avec les critères sélectionnés."}
+              {onlyInscrits && inscritsCount === 0
+                ? "Vous n'êtes inscrit(e) à aucune formation pour le moment."
+                : onlyFavoris && favorisCount === 0
+                  ? "Vous n'avez pas encore ajouté de formation à vos favoris."
+                  : "Aucune formation trouvée avec les critères sélectionnés."}
             </p>
             {hasActiveFilter && (
               <button
@@ -739,6 +812,7 @@ export default function FormationsEtudiant() {
               {paginatedFormations.map((f) => {
                 const isComplet =
                   f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax;
+                const isInscribing = Boolean(inscribingIds[f.id]);
 
                 return (
                   <div
@@ -751,6 +825,11 @@ export default function FormationsEtudiant() {
                           <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
                             <CheckCircle2 size={12} /> Validée
                           </span>
+                          {f.isInscrit && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#0F3D3E] px-2.5 py-0.5 text-xs font-medium text-white">
+                              <Check size={12} /> Inscrit
+                            </span>
+                          )}
                           {f.specialite && (
                             <span className="rounded-full bg-[#F3EFE6] px-2.5 py-0.5 text-xs font-medium text-[#0F3D3E]">
                               {f.specialite}
@@ -845,13 +924,40 @@ export default function FormationsEtudiant() {
                       </div>
                     </div>
 
-                    <div className="mt-5 border-t border-[#E6E1D5] pt-4">
+                    <div className="mt-5 flex flex-col gap-2 border-t border-[#E6E1D5] pt-4 sm:flex-row">
                       <button
                         type="button"
                         onClick={() => setSelectedFormation(f)}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#082829]"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-white px-4 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
                       >
-                        <Eye size={15} /> Consulter les détails
+                        <Eye size={15} /> Détails
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleInscription(e, f)}
+                        disabled={isInscribing || (!f.isInscrit && isComplet)}
+                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          f.isInscrit
+                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-red-50 hover:border-red-200 hover:text-red-600"
+                            : isComplet
+                              ? "bg-gray-200 text-gray-500"
+                              : "bg-[#0F3D3E] text-white hover:bg-[#082829]"
+                        }`}
+                      >
+                        {isInscribing ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : f.isInscrit ? (
+                          <>
+                            <CheckCircle2 size={15} /> Inscrit (Annuler)
+                          </>
+                        ) : isComplet ? (
+                          "Complet"
+                        ) : (
+                          <>
+                            <UserPlus size={15} /> S'inscrire
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -884,6 +990,11 @@ export default function FormationsEtudiant() {
                   <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
                     <CheckCircle2 size={12} /> Formation validée
                   </span>
+                  {selectedFormation.isInscrit && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0F3D3E] px-2.5 py-0.5 text-xs font-medium text-white">
+                      <Check size={12} /> Vous êtes inscrit(e)
+                    </span>
+                  )}
                   {selectedFormation.gratuit ? (
                     <span className="rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-xs font-semibold text-[#2A6B59]">
                       Gratuit
@@ -1037,13 +1148,47 @@ export default function FormationsEtudiant() {
                   : "Ajouter aux favoris"}
               </button>
 
-              <button
-                type="button"
-                onClick={() => setSelectedFormation(null)}
-                className="rounded-xl border border-[#E6E1D5] px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
-              >
-                Fermer
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={(e) => handleToggleInscription(e, selectedFormation)}
+                  disabled={
+                    Boolean(inscribingIds[selectedFormation.id]) ||
+                    (!selectedFormation.isInscrit &&
+                      selectedFormation.capaciteMax != null &&
+                      selectedFormation.nombreInscrits >= selectedFormation.capaciteMax)
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    selectedFormation.isInscrit
+                      ? "border border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                      : selectedFormation.capaciteMax != null &&
+                          selectedFormation.nombreInscrits >= selectedFormation.capaciteMax
+                        ? "bg-gray-200 text-gray-500"
+                        : "bg-[#0F3D3E] text-white hover:bg-[#082829]"
+                  }`}
+                >
+                  {inscribingIds[selectedFormation.id] ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : selectedFormation.isInscrit ? (
+                    "Se désinscrire"
+                  ) : selectedFormation.capaciteMax != null &&
+                    selectedFormation.nombreInscrits >= selectedFormation.capaciteMax ? (
+                    "Formation complète"
+                  ) : (
+                    <>
+                      <UserPlus size={16} /> S'inscrire à cette formation
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedFormation(null)}
+                  className="rounded-xl border border-[#E6E1D5] px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
+                >
+                  Fermer
+                </button>
+              </div>
             </div>
           </div>
         </div>
