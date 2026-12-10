@@ -394,6 +394,10 @@ class FormationController extends AbstractController
 
         $userIdentifier = $this->getUser()->getUserIdentifier();
 
+        if (!$formation->isInscritBy($userIdentifier)) {
+            return $this->json(['error' => 'Vous devez être inscrit(e) à cette formation'], 403);
+        }
+
         if (!$formation->supprimerAvis($userIdentifier)) {
             return $this->json(['error' => 'Aucun avis trouvé à supprimer'], 404);
         }
@@ -646,6 +650,23 @@ class FormationController extends AbstractController
         $this->dm->persist($notifMedecins);
     }
 
+    private function canViewDetails(Formation $f): bool
+    {
+        $user = $this->getUser();
+
+        if (!$user) {
+            return false;
+        }
+
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return true;
+        }
+
+        $identifier = $user->getUserIdentifier();
+
+        return $f->getCreatedBy() === $identifier || $f->isInscritBy($identifier);
+    }
+
     private function canManage(Formation $f): bool
     {
         if ($this->isGranted('ROLE_ADMIN')) {
@@ -762,6 +783,7 @@ class FormationController extends AbstractController
         $isEligibleRole = $this->isGranted('ROLE_ETUDIANT') || $this->isGranted('ROLE_MEDECIN');
         $isMine = $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier;
         $isInscrit = $f->isInscritBy($userIdentifier);
+        $canViewDetails = $this->canViewDetails($f);
         $canRate = $isEligibleRole
             && !$isMine
             && $f->getStatut() === Formation::STATUT_ACCEPTEE
@@ -775,7 +797,7 @@ class FormationController extends AbstractController
             'niveau'          => $f->getNiveau(),
             'langue'          => $f->getLangue(),
             'publicCible'     => $f->getPublicCible(),
-            'programme'       => $f->getProgramme(),
+            'programme'       => $canViewDetails ? $f->getProgramme() : null,
             'duree'           => $f->getDuree(),
             'capaciteMax'     => $f->getCapaciteMax(),
             'nombreInscrits'  => $f->getNombreInscrits(),
@@ -785,7 +807,7 @@ class FormationController extends AbstractController
             'heureFin'        => $f->getHeureFin(),
             'prix'            => $f->getPrix(),
             'gratuit'         => $f->isGratuit(),
-            'objectifs'       => $f->getObjectifs(),
+            'objectifs'       => $canViewDetails ? $f->getObjectifs() : null,
             'statut'          => $f->getStatut(),
             'motifRefus'      => $canViewMotif ? $f->getMotifRefus() : null,
             'createdBy'       => $f->getCreatedBy(),
@@ -796,9 +818,10 @@ class FormationController extends AbstractController
             'inscritsDetails' => $canViewMotif ? $this->resolveInscritsDetails($f) : [],
             'moyenneNote'     => $f->getMoyenneNote(),
             'nombreAvis'      => $f->getNombreAvis(),
-            'avisList'        => $this->resolveAvisDetails($f, $userIdentifier),
-            'monAvis'         => $f->getAvisBy($userIdentifier),
+            'avisList'        => $canViewDetails ? $this->resolveAvisDetails($f, $userIdentifier) : [],
+            'monAvis'         => $canViewDetails ? $f->getAvisBy($userIdentifier) : null,
             'canRate'         => $canRate,
+            'canViewDetails'  => $canViewDetails,
         ];
     }
 }

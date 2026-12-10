@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen, Clock, Eye, Calendar, Search, X, ArrowUpDown, Filter, CheckCircle2, Target, User, UserCheck,
-  Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered, UserPlus, Loader2, Check
+  Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered, UserPlus, Loader2, Check, Lock
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 
@@ -347,7 +347,8 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
           onClick={() => onDetails(f)}
           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-white px-4 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
         >
-          <Eye size={15} /> Détails & Avis ({f.nombreAvis ?? 0})
+          {f.canViewDetails ? <Eye size={15} /> : <Lock size={15} />}
+          {f.canViewDetails ? `Détails & Avis (${f.nombreAvis ?? 0})` : "Aperçu"}
         </button>
         <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="card" />
       </div>
@@ -372,13 +373,13 @@ function FormationModal({ f, busyFavori, busyInscription, onFavori, onInscriptio
       : `${f.nombreInscrits ?? 0} inscrits (illimité)`],
     [Users, "Public cible", f.publicCible],
     [Calendar, "Période", periode + horaires, true],
-    [User, "Formateur", f.createdBy, true],
+    [User, "Formateur", f.canViewDetails ? f.createdBy : null, true],
   ].filter((row) => row[2]);
 
   const sections = [
     [null, "Description", f.description, "Description"],
-    [Target, "Objectifs pédagogiques", f.objectifs],
-    [ListOrdered, "Programme détaillé", f.programme],
+    [Target, "Objectifs pédagogiques", f.canViewDetails ? f.objectifs : null],
+    [ListOrdered, "Programme détaillé", f.canViewDetails ? f.programme : null],
   ];
 
   return (
@@ -435,7 +436,19 @@ function FormationModal({ f, busyFavori, busyInscription, onFavori, onInscriptio
             )
           )}
 
-          <FormationAvisSection formation={f} onFormationUpdated={onUpdated} />
+          {f.canViewDetails ? (
+            <FormationAvisSection formation={f} onFormationUpdated={onUpdated} />
+          ) : (
+            <div className="flex items-start gap-3 rounded-xl border border-dashed border-[#E6E1D5] bg-[#FAF8F5] p-4 text-[#0F3D3E]">
+              <Lock size={18} className="mt-0.5 shrink-0 text-[#2A6B59]" />
+              <div>
+                <p className="font-semibold">Contenu réservé aux inscrits</p>
+                <p className="mt-1 text-xs text-[#737873]">
+                  Inscrivez-vous à cette formation pour consulter les objectifs, le programme détaillé, le formateur et les avis, et pour donner votre note.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E6E1D5] pt-4">

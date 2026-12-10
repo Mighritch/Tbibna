@@ -3,11 +3,9 @@ import { Link } from "react-router-dom";
 import {
   Plus, BookOpen, Clock, Eye, Pencil, Trash2, Loader2, AlertTriangle, Calendar, Search, X,
   ArrowUpDown, Filter, Heart, UserCheck, ChevronLeft, ChevronRight, Users, Globe, AlertCircle, Save,
-  UserPlus, CheckCircle2, Check, Mail, MessageSquare,
+  UserPlus, CheckCircle2, Check, Mail, MessageSquare, Lock,
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
-
-/* ───────────────────────── Constantes ───────────────────────── */
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
@@ -66,8 +64,6 @@ const INITIAL_EDIT_FORM = {
   heureFin: "", prix: "", gratuit: false, objectifs: "",
 };
 
-/* ───────────────────────── Styles ───────────────────────── */
-
 const inputClass =
   "w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/10 disabled:opacity-50";
 const labelClass = "block text-sm font-medium text-[#0F3D3E] mb-1.5";
@@ -83,8 +79,6 @@ const idleCls = "border-[#E6E1D5] bg-white text-[#0F3D3E]";
 const tagCls = "rounded-full px-2.5 py-0.5 text-xs font-medium";
 const metaCls = "inline-flex items-center gap-1";
 const grid2 = "grid gap-6 sm:grid-cols-2";
-
-/* ───────────────────────── Utilitaires ───────────────────────── */
 
 const toDateInput = (v) => (v ? String(v).slice(0, 10) : "");
 const toTimeInput = (v) => (v ? String(v).slice(0, 5) : "");
@@ -109,7 +103,6 @@ const toEditForm = (f) => ({
   gratuit: Boolean(f.gratuit),
 });
 
-/** fetch + gestion d'erreur : lève une Error avec le message adapté au statut HTTP. */
 const api = async (url, { method = "GET", body, msgs = {}, fallback = "Une erreur est survenue.", parse = false } = {}) => {
   const res = await fetch(url, {
     method,
@@ -152,8 +145,6 @@ const getPageNumbers = (current, total) => {
   return pages;
 };
 
-/* ───────────────────────── Petits composants ───────────────────────── */
-
 const Tag = ({ cls = "", children }) => <span className={`${tagCls} ${cls}`}>{children}</span>;
 
 const CardBtn = ({ cls, ...props }) => <button type="button" {...props} className={`${cardBtn} ${cls}`} />;
@@ -165,7 +156,6 @@ const Loading = ({ text, height }) => (
   </div>
 );
 
-/** Liste d'<option> : éléments "valeur" ou ["valeur", "libellé"], avec option vide facultative. */
 const Options = ({ list, empty }) => (
   <>
     {empty && <option value="">{empty}</option>}
@@ -350,8 +340,6 @@ function DateFilter({ inputRef, value, onChange, label }) {
   );
 }
 
-/* ───────────────────────── Carte de formation ───────────────────────── */
-
 function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription, onAvis, onInscrits, onEdit, onDelete }) {
   const statut = STATUT_UI[f.statut] || STATUT_UI.en_attente;
   const accepted = f.statut === "acceptee";
@@ -359,6 +347,7 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
   const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
   const count = `${f.nombreInscrits ?? 0}${f.capaciteMax != null ? `/${f.capaciteMax}` : ""} inscrits`;
   const inscribing = busyInscription === f.id;
+  const canView = f.isMine || f.canViewDetails;
 
   return (
     <div className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md">
@@ -462,11 +451,20 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
 
       <div className="mt-auto pt-5">
         <div className="flex flex-wrap gap-2 border-t border-[#E6E1D5] pt-4">
-          <Link to={`/dashboard/medecin/formations/${f.id}`} className={`${cardBtn} border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]`}>
-            <Eye size={14} /> Voir
-          </Link>
+          {canView ? (
+            <Link to={`/dashboard/medecin/formations/${f.id}`} className={`${cardBtn} border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]`}>
+              <Eye size={14} /> Voir
+            </Link>
+          ) : (
+            <span
+              title="Inscrivez-vous pour voir les détails et les avis"
+              className={`${cardBtn} cursor-not-allowed border-[#E6E1D5] bg-[#FAF8F5] text-[#737873]`}
+            >
+              <Lock size={14} /> Détails verrouillés
+            </span>
+          )}
 
-          {accepted && (
+          {accepted && canView && (
             <CardBtn onClick={() => onAvis(f)} cls="border-amber-200 bg-amber-50/60 text-[#0F3D3E] hover:bg-amber-50">
               <MessageSquare size={14} className="text-amber-500" /> Avis ({f.nombreAvis ?? 0})
             </CardBtn>
@@ -515,8 +513,6 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
   );
 }
 
-/* ───────────────────────── Page principale ───────────────────────── */
-
 export default function MesFormations() {
   const [formations, setFormations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -527,9 +523,9 @@ export default function MesFormations() {
   const [busyFavori, setBusyFavori] = useState(null);
   const [busyInscription, setBusyInscription] = useState(null);
 
-  const [del, setDel] = useState(null);   // { item, busy, error }
-  const [edit, setEdit] = useState(null); // { formation, form, loading, saving, error, failed }
-  const [ins, setIns] = useState(null);   // { formation, list, loading, error, search }
+  const [del, setDel] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [ins, setIns] = useState(null);
   const [avisFormation, setAvisFormation] = useState(null);
 
   const dateRefs = { dateDebut: useRef(null), dateFin: useRef(null) };
@@ -575,7 +571,6 @@ export default function MesFormations() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  /* ── Inscrits ── */
   const openInscrits = async (formation) => {
     setIns({
       formation,
@@ -598,7 +593,6 @@ export default function MesFormations() {
     }
   };
 
-  /* ── Modification ── */
   const openEdit = async (formation) => {
     setEdit({ formation, form: toEditForm(formation), loading: true, saving: false, error: null, failed: false });
     try {
@@ -673,7 +667,6 @@ export default function MesFormations() {
     }
   };
 
-  /* ── Favori / inscription / suppression ── */
   const toggleFavori = async (f) => {
     if (busyFavori || f.statut !== "acceptee") return;
     setBusyFavori(f.id);
@@ -726,7 +719,6 @@ export default function MesFormations() {
     }
   };
 
-  /* ── Filtrage, tri, pagination ── */
   const { search, statut, specialite, niveau, langue, publicCible, sort, dateDebut, dateFin } = filters;
   const q = search.trim().toLowerCase();
   const tabTest = TABS.find((t) => t.key === activeTab).test;
@@ -791,13 +783,11 @@ export default function MesFormations() {
     { key: "sort", label: "Trier les formations", width: "sm:w-56", Icon: ArrowUpDown, opts: SORT_OPTIONS },
   ];
 
-  /* ── Inscrits filtrés ── */
   const iq = ins?.search.trim().toLowerCase();
   const filteredInscrits = (ins?.list || []).filter(
     (p) => !iq || ["email", "nom", "prenom", "profil"].some((k) => p[k]?.toLowerCase().includes(iq))
   );
 
-  /* ── Champs du formulaire d'édition ── */
   const field = (name, label, { as: As = "input", ...props } = {}) => (
     <div>
       <label className={labelClass}>{label}</label>
@@ -924,14 +914,12 @@ export default function MesFormations() {
         )}
       </div>
 
-      {/* Modal : Notes & avis */}
       {avisFormation && (
         <Modal title="Notes & Avis" subtitle={avisFormation.titre} onClose={() => setAvisFormation(null)}>
           <FormationAvisSection formation={avisFormation} onFormationUpdated={syncFormation} />
         </Modal>
       )}
 
-      {/* Modal : Liste des inscrits */}
       {ins && (
         <Modal
           title="Liste des inscrits"
@@ -1006,7 +994,6 @@ export default function MesFormations() {
         </Modal>
       )}
 
-      {/* Modal : Modifier la formation */}
       {edit && (
         <Modal
           wide
@@ -1093,7 +1080,6 @@ export default function MesFormations() {
         </Modal>
       )}
 
-      {/* Modal : Confirmation de suppression */}
       {del && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">

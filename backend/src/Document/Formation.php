@@ -407,7 +407,7 @@ class Formation
                 $this->avis[$index]['note'] = $note;
                 $this->avis[$index]['commentaire'] = $cleanCommentaire;
                 $this->avis[$index]['updatedAt'] = $now;
-                return false; // Mise à jour d'un avis existant
+                return false;
             }
         }
 
@@ -419,7 +419,7 @@ class Formation
             'updatedAt'   => $now,
         ];
 
-        return true; // Nouvel avis ajouté
+        return true;
     }
 
     public function supprimerAvis(string $userIdentifier): bool
