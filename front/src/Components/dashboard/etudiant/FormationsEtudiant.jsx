@@ -15,6 +15,12 @@ const SPECIALITES = [
   "Ophtalmologie", "Médecine d'urgence", "Biologie médicale",
 ];
 
+const PUBLICS_CIBLES = [
+  "Étudiants en médecine",
+  "Médecins généralistes",
+  "Médecins spécialistes",
+];
+
 const NIVEAUX_ORDRE = { "Débutant": 1, "Intermédiaire": 2, "Avancé": 3 };
 
 const SORT_OPTIONS = [
@@ -38,6 +44,15 @@ const INITIAL_FILTERS = {
 };
 
 const formatDate = (d) => (d ? new Date(d).toLocaleDateString("fr-FR") : null);
+
+const normalizePublics = (v) =>
+  Array.isArray(v)
+    ? v.filter(Boolean)
+    : typeof v === "string" && v.trim()
+      ? v.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+
+const formatPublics = (v) => normalizePublics(v).join(", ");
 
 const toYMD = (d) => {
   if (!d) return null;
@@ -74,8 +89,10 @@ const SORTERS = {
   payant_desc: (a, b) => getPrix(b) - getPrix(a),
   niveau_asc: (a, b) => (NIVEAUX_ORDRE[a.niveau] || 99) - (NIVEAUX_ORDRE[b.niveau] || 99),
   niveau_desc: (a, b) => (NIVEAUX_ORDRE[b.niveau] || 0) - (NIVEAUX_ORDRE[a.niveau] || 0),
+  publicCible_asc: (a, b) => compareText(formatPublics(a.publicCible), formatPublics(b.publicCible)),
+  publicCible_desc: (a, b) => compareText(formatPublics(b.publicCible), formatPublics(a.publicCible)),
 };
-["specialite", "langue", "publicCible"].forEach((k) => {
+["specialite", "langue"].forEach((k) => {
   SORTERS[`${k}_asc`] = (a, b) => compareText(a[k], b[k]);
   SORTERS[`${k}_desc`] = (a, b) => compareText(b[k], a[k]);
 });
@@ -268,6 +285,7 @@ function InscriptionButton({ f, busy, onClick, variant }) {
 function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription, onDetails }) {
   const complet = isFull(f);
   const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
+  const publicsLabel = formatPublics(f.publicCible);
 
   return (
     <div className="flex flex-col justify-between rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md">
@@ -322,8 +340,8 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
           {f.langue && (
             <span className="inline-flex items-center gap-1"><Globe size={14} /> {f.langue}</span>
           )}
-          {f.publicCible && (
-            <span className="inline-flex items-center gap-1"><UserCheck size={14} /> {f.publicCible}</span>
+          {publicsLabel && (
+            <span className="inline-flex items-center gap-1"><UserCheck size={14} /> {publicsLabel}</span>
           )}
           <span className={`inline-flex items-center gap-1 ${complet ? "font-semibold text-red-600" : ""}`}>
             <Users size={14} />
@@ -362,6 +380,7 @@ function FormationModal({ f, busyFavori, busyInscription, onFavori, onInscriptio
     : "Non précisée";
   const horaires =
     (f.heureDebut || f.heureFin) ? ` • ${f.heureDebut || "?"} - ${f.heureFin || "?"}` : "";
+  const publicsLabel = formatPublics(f.publicCible);
 
   const infos = [
     [Stethoscope, "Spécialité", f.specialite],
@@ -371,7 +390,7 @@ function FormationModal({ f, busyFavori, busyInscription, onFavori, onInscriptio
     [Users, "Places", f.capaciteMax != null
       ? `${f.nombreInscrits ?? 0} / ${f.capaciteMax} inscrits`
       : `${f.nombreInscrits ?? 0} inscrits (illimité)`],
-    [Users, "Public cible", f.publicCible],
+    [Users, "Publics cibles", publicsLabel],
     [Calendar, "Période", periode + horaires, true],
     [User, "Formateur", f.canViewDetails ? f.createdBy : null, true],
   ].filter((row) => row[2]);
@@ -616,7 +635,6 @@ export default function FormationsEtudiant() {
   const inscritsCount = formations.filter((f) => f.isInscrit).length;
   const niveaux = unique((f) => f.niveau);
   const langues = unique((f) => f.langue);
-  const publicsCibles = unique((f) => f.publicCible?.trim());
 
   const q = search.trim().toLowerCase();
   const sortedFormations = formations
@@ -624,17 +642,20 @@ export default function FormationsEtudiant() {
       if (onlyFavoris && !f.isFavori) return false;
       if (onlyInscrits && !f.isInscrit) return false;
 
+      const publics = normalizePublics(f.publicCible);
+      const publicsText = publics.join(", ");
+
       const matchText =
         !q ||
         f.titre?.toLowerCase().includes(q) ||
         f.specialite?.toLowerCase().includes(q) ||
-        f.publicCible?.toLowerCase().includes(q);
+        publicsText.toLowerCase().includes(q);
       if (!matchText) return false;
 
       if (specialite && f.specialite !== specialite) return false;
       if (niveau && f.niveau !== niveau) return false;
       if (langue && f.langue !== langue) return false;
-      if (publicCible && f.publicCible?.trim() !== publicCible) return false;
+      if (publicCible && !publics.includes(publicCible)) return false;
 
       if (sortBy === "gratuit" && !f.gratuit) return false;
       if ((sortBy === "payant_asc" || sortBy === "payant_desc") && f.gratuit) return false;
@@ -769,16 +790,14 @@ export default function FormationsEtudiant() {
                   width="sm:w-40"
                 />
 
-                {publicsCibles.length > 0 && (
-                  <FilterSelect
-                    value={publicCible}
-                    onChange={(v) => setFilter("publicCible", v)}
-                    label="Filtrer par public cible"
-                    allLabel="Public cible : Tous"
-                    options={publicsCibles}
-                    width="sm:w-52"
-                  />
-                )}
+                <FilterSelect
+                  value={publicCible}
+                  onChange={(v) => setFilter("publicCible", v)}
+                  label="Filtrer par public cible"
+                  allLabel="Public cible : Tous"
+                  options={PUBLICS_CIBLES}
+                  width="sm:w-52"
+                />
 
                 <div className="relative w-full sm:w-auto">
                   <ArrowUpDown

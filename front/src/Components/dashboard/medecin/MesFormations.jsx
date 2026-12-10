@@ -12,8 +12,9 @@ const ITEMS_PER_PAGE = 4;
 const AUTH_MSG = "Non connecté. Veuillez vous reconnecter.";
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Anglais", "Arabe"];
+const PUBLICS_CIBLES = ["Étudiants en médecine", "Médecins généralistes", "Médecins spécialistes"];
 const NIVEAUX_ORDRE = Object.fromEntries(NIVEAUX.map((n, i) => [n, i + 1]));
-const TEXT_SORTS = ["specialite", "langue", "publicCible"];
+const TEXT_SORTS = ["specialite", "langue"];
 
 const STATUT_UI = {
   en_attente: { label: "En attente de validation", cls: "bg-amber-100 text-amber-700" },
@@ -59,7 +60,7 @@ const INITIAL_FILTERS = {
 };
 
 const INITIAL_EDIT_FORM = {
-  titre: "", description: "", specialite: "", niveau: "", langue: "Français", publicCible: "",
+  titre: "", description: "", specialite: "", niveau: "", langue: "Français", publicCible: [],
   programme: "", duree: "", capaciteMax: "", dateDebut: "", dateFin: "", heureDebut: "",
   heureFin: "", prix: "", gratuit: false, objectifs: "",
 };
@@ -87,6 +88,15 @@ const isFull = (f) => f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax
 const trimOrNull = (v) => v.trim() || null;
 const patch = (setter) => (p) => setter((prev) => prev && { ...prev, ...p });
 
+const normalizePublics = (v) =>
+  Array.isArray(v)
+    ? v.filter(Boolean)
+    : typeof v === "string" && v.trim()
+      ? v.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+
+const formatPublics = (v) => normalizePublics(v).join(", ");
+
 const toYMD = (d) => {
   const dt = new Date(d);
   if (!d || Number.isNaN(dt.getTime())) return null;
@@ -95,6 +105,7 @@ const toYMD = (d) => {
 
 const toEditForm = (f) => ({
   ...Object.fromEntries(Object.entries(INITIAL_EDIT_FORM).map(([k, def]) => [k, f[k] ?? def])),
+  publicCible: normalizePublics(f.publicCible),
   dateDebut: toDateInput(f.dateDebut),
   dateFin: toDateInput(f.dateFin),
   heureDebut: toTimeInput(f.heureDebut),
@@ -348,6 +359,7 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
   const count = `${f.nombreInscrits ?? 0}${f.capaciteMax != null ? `/${f.capaciteMax}` : ""} inscrits`;
   const inscribing = busyInscription === f.id;
   const canView = f.isMine || f.canViewDetails;
+  const publicsLabel = formatPublics(f.publicCible);
 
   return (
     <div className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md">
@@ -413,7 +425,7 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
       <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#737873]">
         <span className={metaCls}><Clock size={14} /> {f.duree}h</span>
         {f.langue && <span className={metaCls}><Globe size={14} /> {f.langue}</span>}
-        {f.publicCible && <span className={metaCls}><UserCheck size={14} /> {f.publicCible}</span>}
+        {publicsLabel && <span className={metaCls}><UserCheck size={14} /> {publicsLabel}</span>}
         {f.isMine ? (
           <button
             type="button"
@@ -620,11 +632,27 @@ export default function MesFormations() {
       },
     }));
 
+  const toggleEditPublicCible = (item) =>
+    setEdit((prev) => {
+      const current = prev.form.publicCible;
+      const exists = current.includes(item);
+      return {
+        ...prev,
+        form: {
+          ...prev.form,
+          publicCible: exists ? current.filter((v) => v !== item) : [...current, item],
+        },
+      };
+    });
+
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     const { formation, form } = edit;
     const { dateDebut, dateFin, heureDebut, heureFin } = form;
 
+    if (!form.publicCible || form.publicCible.length === 0) {
+      return patchEdit({ error: "Veuillez sélectionner au moins un public cible." });
+    }
     if (dateDebut && dateFin && dateFin < dateDebut) {
       return patchEdit({ error: "La date de fin ne peut pas être antérieure à la date de début." });
     }
@@ -642,7 +670,7 @@ export default function MesFormations() {
           specialite: form.specialite || null,
           niveau: form.niveau || null,
           langue: form.langue || "Français",
-          publicCible: trimOrNull(form.publicCible),
+          publicCible: form.publicCible,
           programme: trimOrNull(form.programme),
           duree: Number(form.duree),
           capaciteMax: form.capaciteMax !== "" ? Number(form.capaciteMax) : null,
@@ -728,14 +756,16 @@ export default function MesFormations() {
   const filtered = formations.filter((f) => {
     const d1 = toYMD(f.dateDebut);
     const d2 = toYMD(f.dateFin);
+    const publics = normalizePublics(f.publicCible);
+    const publicsText = publics.join(", ");
     return (
       tabTest(f) &&
-      (!q || [f.titre, f.specialite, f.publicCible].some((v) => v?.toLowerCase().includes(q))) &&
+      (!q || [f.titre, f.specialite, publicsText].some((v) => v?.toLowerCase().includes(q))) &&
       (!statut || (f.statut || "en_attente") === statut) &&
       (!specialite || f.specialite === specialite) &&
       (!niveau || f.niveau === niveau) &&
       (!langue || f.langue === langue) &&
-      (!publicCible || f.publicCible?.trim() === publicCible) &&
+      (!publicCible || publics.includes(publicCible)) &&
       !(sort === "gratuit" && !f.gratuit) &&
       !(["payant_asc", "payant_desc"].includes(sort) && f.gratuit) &&
       (!dateDebut || (d1 && d1 >= dateDebut)) &&
@@ -754,6 +784,8 @@ export default function MesFormations() {
       case "payant_desc": return num(b.prix) - num(a.prix);
       case "niveau_asc": return (NIVEAUX_ORDRE[a.niveau] || 99) - (NIVEAUX_ORDRE[b.niveau] || 99);
       case "niveau_desc": return (NIVEAUX_ORDRE[b.niveau] || 0) - (NIVEAUX_ORDRE[a.niveau] || 0);
+      case "publicCible_asc": return cmp(formatPublics(a.publicCible), formatPublics(b.publicCible));
+      case "publicCible_desc": return cmp(formatPublics(b.publicCible), formatPublics(a.publicCible));
       default: break;
     }
     const [key, dir] = sort.split("_");
@@ -779,7 +811,7 @@ export default function MesFormations() {
     { key: "langue", label: "Filtrer par langue", all: "Langue : Toutes", width: "sm:w-44",
       opts: orDefault(unique((f) => f.langue), LANGUES) },
     { key: "publicCible", label: "Filtrer par public cible", all: "Public cible : Tous", width: "sm:w-52",
-      opts: unique((f) => f.publicCible?.trim()) },
+      opts: PUBLICS_CIBLES },
     { key: "sort", label: "Trier les formations", width: "sm:w-56", Icon: ArrowUpDown, opts: SORT_OPTIONS },
   ];
 
@@ -1039,7 +1071,37 @@ export default function MesFormations() {
                 {field("langue", "Langue", { as: "select", children: <Options list={LANGUES} /> })}
               </div>
 
-              {field("publicCible", "Public cible", { type: "text", placeholder: "Ex: Étudiants en médecine (DCEM2 - Internes), médecins généralistes" })}
+              <div>
+                <label className="mb-2 flex items-center gap-1.5 text-sm font-medium text-[#0F3D3E]">
+                  <Users size={15} className="text-[#0F3D3E]" />
+                  <span>Publics cibles * (plusieurs choix possibles)</span>
+                </label>
+                <div
+                  role="group"
+                  aria-label="Publics cibles"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-5 py-3"
+                >
+                  {PUBLICS_CIBLES.map((item) => {
+                    const selected = edit.form.publicCible.includes(item);
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => toggleEditPublicCible(item)}
+                        aria-pressed={selected}
+                        className={`rounded-full px-4 py-1.5 text-sm transition ${
+                          selected
+                            ? "bg-[#0F3D3E] font-medium text-white shadow-sm"
+                            : "font-normal text-[#1E2320] hover:bg-[#F3EFE6] hover:text-[#0F3D3E]"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {field("description", "Description *", { as: "textarea", rows: 4, required: true, placeholder: "Décrivez le contenu de la formation..." })}
               {field("programme", "Programme détaillé", { as: "textarea", rows: 5, placeholder: "Module 1 : ...\nModule 2 : ..." })}
 

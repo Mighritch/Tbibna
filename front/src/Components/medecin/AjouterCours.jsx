@@ -24,8 +24,6 @@ const PUBLICS_CIBLES = [
   "Étudiants en médecine",
   "Médecins généralistes",
   "Médecins spécialistes",
-  "Infirmiers & Personnel paramédical",
-  "Patients & Grand public",
 ];
 
 const SPECIALITES_COURS = [

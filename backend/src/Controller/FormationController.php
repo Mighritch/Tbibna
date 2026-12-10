@@ -103,6 +103,11 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Le titre et la description sont obligatoires'], 400);
         }
 
+        $publicsCibles = $this->normalizePublicsCibles($data['publicCible'] ?? []);
+        if (empty($publicsCibles)) {
+            return $this->json(['error' => 'Veuillez sélectionner au moins un public cible valide'], 400);
+        }
+
         $gratuit = (bool) ($data['gratuit'] ?? false);
         $capaciteMax = isset($data['capaciteMax']) && $data['capaciteMax'] !== '' && $data['capaciteMax'] !== null
             ? (int) $data['capaciteMax']
@@ -123,7 +128,7 @@ class FormationController extends AbstractController
             ->setSpecialite(trim((string) ($data['specialite'] ?? '')) ?: null)
             ->setNiveau(trim((string) ($data['niveau'] ?? '')) ?: null)
             ->setLangue(trim((string) ($data['langue'] ?? '')) ?: null)
-            ->setPublicCible(trim((string) ($data['publicCible'] ?? '')) ?: null)
+            ->setPublicCible($publicsCibles)
             ->setProgramme(trim((string) ($data['programme'] ?? '')) ?: null)
             ->setDuree((int) ($data['duree'] ?? 0))
             ->setCapaciteMax($capaciteMax)
@@ -451,7 +456,11 @@ class FormationController extends AbstractController
             $formation->setLangue(trim((string) $data['langue']) ?: null);
         }
         if (array_key_exists('publicCible', $data)) {
-            $formation->setPublicCible(trim((string) $data['publicCible']) ?: null);
+            $publicsCibles = $this->normalizePublicsCibles($data['publicCible']);
+            if (empty($publicsCibles)) {
+                return $this->json(['error' => 'Veuillez sélectionner au moins un public cible valide'], 400);
+            }
+            $formation->setPublicCible($publicsCibles);
         }
         if (array_key_exists('programme', $data)) {
             $formation->setProgramme(trim((string) $data['programme']) ?: null);
@@ -622,6 +631,23 @@ class FormationController extends AbstractController
         $this->dm->flush();
 
         return $this->json(null, 204);
+    }
+
+    private function normalizePublicsCibles(mixed $raw): array
+    {
+        $items = is_array($raw)
+            ? $raw
+            : (is_string($raw) ? explode(',', $raw) : []);
+
+        $cleaned = [];
+        foreach ($items as $item) {
+            $val = trim((string) $item);
+            if (in_array($val, Formation::PUBLICS_CIBLES_AUTORISES, true) && !in_array($val, $cleaned, true)) {
+                $cleaned[] = $val;
+            }
+        }
+
+        return $cleaned;
     }
 
     private function notifierPublicationFormation(Formation $formation, ?string $excludeMedecinUserId): void

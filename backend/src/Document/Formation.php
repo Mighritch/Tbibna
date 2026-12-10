@@ -12,6 +12,17 @@ class Formation
     public const STATUT_ACCEPTEE = 'acceptee';
     public const STATUT_REFUSEE = 'refusee';
 
+    public const METHODE_CARTE = 'carte';
+    public const METHODE_VIREMENT = 'virement';
+    public const PAIEMENT_EN_ATTENTE = 'en_attente';
+    public const PAIEMENT_PAYE = 'paye';
+
+    public const PUBLICS_CIBLES_AUTORISES = [
+        'Étudiants en médecine',
+        'Médecins généralistes',
+        'Médecins spécialistes',
+    ];
+
     #[ODM\Id]
     private ?string $id = null;
 
@@ -30,8 +41,8 @@ class Formation
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $langue = null;
 
-    #[ODM\Field(type: "string", nullable: true)]
-    private ?string $publicCible = null;
+    #[ODM\Field(type: "raw", nullable: true)]
+    private array|string|null $publicCible = [];
 
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $programme = null;
@@ -83,6 +94,9 @@ class Formation
 
     #[ODM\Field(type: "collection")]
     private array $avis = [];
+
+    #[ODM\Field(type: "collection")]
+    private array $paiements = [];
 
     public function getId(): ?string
     {
@@ -144,14 +158,32 @@ class Formation
         return $this;
     }
 
-    public function getPublicCible(): ?string
+    public function getPublicCible(): array
     {
-        return $this->publicCible;
+        if (is_array($this->publicCible)) {
+            return $this->publicCible;
+        }
+
+        if (is_string($this->publicCible) && trim($this->publicCible) !== '') {
+            return array_values(array_filter(array_map('trim', explode(',', $this->publicCible))));
+        }
+
+        return [];
     }
 
-    public function setPublicCible(?string $publicCible): static
+    public function setPublicCible(array|string|null $publicCible): static
     {
-        $this->publicCible = $publicCible;
+        if (is_string($publicCible)) {
+            $publicCible = explode(',', $publicCible);
+        }
+
+        $this->publicCible = is_array($publicCible)
+            ? array_values(array_unique(array_filter(
+                array_map(static fn($item) => trim((string) $item), $publicCible),
+                static fn(string $item) => $item !== ''
+            )))
+            : [];
+
         return $this;
     }
 
@@ -446,5 +478,89 @@ class Formation
 
         $sum = array_reduce($this->avis, fn(int $carry, array $item) => $carry + (int) ($item['note'] ?? 0), 0);
         return round($sum / $total, 1);
+    }
+
+    public function isPaiementRequis(): bool
+    {
+        return $this->gratuit !== true && (float) $this->prix > 0;
+    }
+
+    public function getPaiements(): array
+    {
+        return $this->paiements;
+    }
+
+    public function getPaiementBy(?string $userIdentifier): ?array
+    {
+        if (!$userIdentifier) {
+            return null;
+        }
+
+        foreach ($this->paiements as $item) {
+            if (($item['userEmail'] ?? null) === $userIdentifier) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    public function hasPaiementValide(?string $userIdentifier): bool
+    {
+        if (!$this->isPaiementRequis()) {
+            return true;
+        }
+
+        $paiement = $this->getPaiementBy($userIdentifier);
+
+        return $paiement !== null && ($paiement['statut'] ?? null) === self::PAIEMENT_PAYE;
+    }
+
+    public function enregistrerPaiement(
+        string $userIdentifier,
+        string $methode,
+        string $statut,
+        string $reference,
+        ?string $carteDerniers4 = null,
+        ?string $carteMarque = null
+    ): void {
+        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+
+        $this->supprimerPaiement($userIdentifier);
+
+        $this->paiements[] = [
+            'userEmail'      => $userIdentifier,
+            'methode'        => $methode,
+            'statut'         => $statut,
+            'montant'        => (float) $this->prix,
+            'reference'      => $reference,
+            'carteDerniers4' => $carteDerniers4,
+            'carteMarque'    => $carteMarque,
+            'createdAt'      => $now,
+            'updatedAt'      => $now,
+        ];
+    }
+
+    public function changerStatutPaiement(string $userIdentifier, string $statut): bool
+    {
+        foreach ($this->paiements as $index => $item) {
+            if (($item['userEmail'] ?? null) === $userIdentifier) {
+                $this->paiements[$index]['statut'] = $statut;
+                $this->paiements[$index]['updatedAt'] = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function supprimerPaiement(string $userIdentifier): bool
+    {
+        $initialCount = count($this->paiements);
+        $this->paiements = array_values(
+            array_filter($this->paiements, fn(array $item) => ($item['userEmail'] ?? null) !== $userIdentifier)
+        );
+
+        return count($this->paiements) < $initialCount;
     }
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Save, Loader2 } from "lucide-react";
+import { ArrowLeft, Save, Loader2, Users } from "lucide-react";
 
 const inputClass =
   "w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/10";
@@ -30,6 +30,12 @@ const SPECIALITES = [
   "Biologie médicale",
 ];
 
+const PUBLICS_CIBLES = [
+  "Étudiants en médecine",
+  "Médecins généralistes",
+  "Médecins spécialistes",
+];
+
 export default function AjouterFormation({ isAdmin = false }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -41,7 +47,7 @@ export default function AjouterFormation({ isAdmin = false }) {
     specialite: "",
     niveau: "",
     langue: "Français",
-    publicCible: "",
+    publicCible: [],
     programme: "",
     duree: "",
     capaciteMax: "",
@@ -63,10 +69,28 @@ export default function AjouterFormation({ isAdmin = false }) {
     }));
   };
 
+  const togglePublicCible = (item) => {
+    setForm((prev) => {
+      const exists = prev.publicCible.includes(item);
+      return {
+        ...prev,
+        publicCible: exists
+          ? prev.publicCible.filter((v) => v !== item)
+          : [...prev.publicCible, item],
+      };
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+
+    if (form.publicCible.length === 0) {
+      setError("Veuillez sélectionner au moins un public cible.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const response = await fetch("http://localhost:8000/api/formations", {
@@ -96,7 +120,7 @@ export default function AjouterFormation({ isAdmin = false }) {
             const err = await response.json();
             message = err.error || err.message || message;
           } catch {
-            // Ignore les erreurs de parsing JSON et conserve le message par défaut
+            // La réponse n'est pas au format JSON valide, on conserve le message par défaut
           }
         }
 
@@ -205,15 +229,34 @@ export default function AjouterFormation({ isAdmin = false }) {
             </div>
 
             <div>
-              <label className={labelClass}>Public cible</label>
-              <input
-                type="text"
-                name="publicCible"
-                value={form.publicCible}
-                onChange={handleChange}
-                className={inputClass}
-                placeholder="Ex: Étudiants en médecine (DCEM2 - Internes), médecins généralistes"
-              />
+              <label className="mb-2 flex items-center gap-1.5 text-sm font-medium text-[#0F3D3E]">
+                <Users size={15} className="text-[#0F3D3E]" />
+                <span>Publics cibles * (plusieurs choix possibles)</span>
+              </label>
+              <div
+                role="group"
+                aria-label="Publics cibles"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-5 py-3"
+              >
+                {PUBLICS_CIBLES.map((item) => {
+                  const selected = form.publicCible.includes(item);
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => togglePublicCible(item)}
+                      aria-pressed={selected}
+                      className={`rounded-full px-4 py-1.5 text-sm transition ${
+                        selected
+                          ? "bg-[#0F3D3E] font-medium text-white shadow-sm"
+                          : "font-normal text-[#1E2320] hover:bg-[#F3EFE6] hover:text-[#0F3D3E]"
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>
