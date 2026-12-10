@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen, Clock, Eye, Calendar, Search, X, ArrowUpDown, Filter, CheckCircle2, Target, User, UserCheck,
-  Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered, UserPlus, Loader2, Check, Lock
+  Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered, UserPlus, Loader2, Check, Lock, Award
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 
@@ -66,6 +66,33 @@ const isFull = (f) => f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax
 
 const request = (path, method = "GET") =>
   fetch(`${API}${path}`, { method, credentials: "include", headers: { Accept: "application/json" } });
+
+const downloadCertificatPdf = async (f) => {
+  const res = await fetch(`${API}/${f.id}/certificat`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/pdf, application/json" },
+  });
+  if (!res.ok) {
+    let msg = "Impossible de télécharger le certificat PDF.";
+    try {
+      const err = await res.json();
+      msg = err.error || err.message || msg;
+    } catch {
+      // Réponse non JSON (conservation du message d'erreur par défaut)
+    }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `certificat-${f.certificatNumero || f.id}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+};
 
 const getPageNumbers = (current, total) => {
   if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
@@ -282,7 +309,7 @@ function InscriptionButton({ f, busy, onClick, variant }) {
   );
 }
 
-function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription, onDetails }) {
+function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onDetails }) {
   const complet = isFull(f);
   const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
   const publicsLabel = formatPublics(f.publicCible);
@@ -368,13 +395,23 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
           {f.canViewDetails ? <Eye size={15} /> : <Lock size={15} />}
           {f.canViewDetails ? `Détails & Avis (${f.nombreAvis ?? 0})` : "Aperçu"}
         </button>
+        {f.isInscrit && (
+          <button
+            type="button"
+            onClick={(e) => onCertificat(e, f)}
+            disabled={busyCertificat}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37] bg-[#FAF8F5] px-4 py-2.5 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#F3EFE6] disabled:opacity-50"
+          >
+            {busyCertificat ? <Loader2 size={15} className="animate-spin" /> : <><Award size={15} className="text-[#D4AF37]" /> Certificat PDF</>}
+          </button>
+        )}
         <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="card" />
       </div>
     </div>
   );
 }
 
-function FormationModal({ f, busyFavori, busyInscription, onFavori, onInscription, onClose, onUpdated }) {
+function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onClose, onUpdated }) {
   const periode = f.dateDebut
     ? `${formatDate(f.dateDebut)}${f.dateFin ? ` au ${formatDate(f.dateFin)}` : ""}`
     : "Non précisée";
@@ -485,7 +522,17 @@ function FormationModal({ f, busyFavori, busyInscription, onFavori, onInscriptio
             {f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"}
           </button>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {f.isInscrit && (
+              <button
+                type="button"
+                onClick={(e) => onCertificat(e, f)}
+                disabled={busyCertificat}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#D4AF37] bg-[#FAF8F5] px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#F3EFE6] disabled:opacity-50"
+              >
+                {busyCertificat ? <Loader2 size={16} className="animate-spin" /> : <><Award size={16} className="text-[#D4AF37]" /> Télécharger certificat PDF</>}
+              </button>
+            )}
             <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="modal" />
             <button
               type="button"
@@ -514,6 +561,7 @@ export default function FormationsEtudiant() {
   const [error, setError] = useState(null);
   const [togglingIds, setTogglingIds] = useState({});
   const [inscribingIds, setInscribingIds] = useState({});
+  const [certificatIds, setCertificatIds] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [selectedFormation, setSelectedFormation] = useState(null);
@@ -610,6 +658,20 @@ export default function FormationsEtudiant() {
           throw new Error(msg);
         }
         syncFormationState(await res.json());
+      } catch (err) {
+        console.error(err);
+        alert(err.message);
+      }
+    });
+  };
+
+  const handleDownloadCertificat = async (e, formation) => {
+    if (e) e.stopPropagation();
+    if (certificatIds[formation.id] || !formation.isInscrit) return;
+
+    await withBusy(setCertificatIds, formation.id, async () => {
+      try {
+        await downloadCertificatPdf(formation);
       } catch (err) {
         console.error(err);
         alert(err.message);
@@ -875,8 +937,10 @@ export default function FormationsEtudiant() {
                   f={f}
                   busyFavori={Boolean(togglingIds[f.id])}
                   busyInscription={Boolean(inscribingIds[f.id])}
+                  busyCertificat={Boolean(certificatIds[f.id])}
                   onFavori={handleToggleFavori}
                   onInscription={handleToggleInscription}
+                  onCertificat={handleDownloadCertificat}
                   onDetails={setSelectedFormation}
                 />
               ))}
@@ -897,8 +961,10 @@ export default function FormationsEtudiant() {
           f={selectedFormation}
           busyFavori={Boolean(togglingIds[selectedFormation.id])}
           busyInscription={Boolean(inscribingIds[selectedFormation.id])}
+          busyCertificat={Boolean(certificatIds[selectedFormation.id])}
           onFavori={handleToggleFavori}
           onInscription={handleToggleInscription}
+          onCertificat={handleDownloadCertificat}
           onClose={() => setSelectedFormation(null)}
           onUpdated={syncFormationState}
         />

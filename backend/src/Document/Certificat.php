@@ -5,14 +5,10 @@ namespace App\Document;
 use App\Repository\CertificatRepository;
 use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
 
-/**
- * Certificat délivré automatiquement lorsqu'une soumission obtient une note >= 10/20.
- * Les informations affichées sur le PDF sont "figées" (snapshot) au moment de la
- * délivrance : le certificat reste valide même si le compte ou l'activité est modifié.
- */
 #[ODM\Document(collection: 'certificats', repositoryClass: CertificatRepository::class)]
 #[ODM\UniqueIndex(keys: ['numero' => 'asc'])]
-#[ODM\UniqueIndex(keys: ['soumission' => 'asc'])]
+#[ODM\UniqueIndex(keys: ['soumission' => 'asc'], sparse: true)]
+#[ODM\UniqueIndex(keys: ['formation' => 'asc', 'participantEmail' => 'asc'], sparse: true)]
 class Certificat
 {
     #[ODM\Id]
@@ -29,6 +25,15 @@ class Certificat
 
     #[ODM\ReferenceOne(targetDocument: Etudiant::class, storeAs: 'id')]
     private ?Etudiant $etudiant = null;
+
+    #[ODM\ReferenceOne(targetDocument: Formation::class, storeAs: 'id')]
+    private ?Formation $formation = null;
+
+    #[ODM\Field(type: 'string', nullable: true)]
+    private ?string $participantEmail = null;
+
+    #[ODM\Field(type: 'string')]
+    private string $type = 'activite';
 
     #[ODM\Field(type: 'string')]
     private string $nomBeneficiaire = '';
@@ -68,6 +73,15 @@ class Certificat
 
     public function getEtudiant(): ?Etudiant { return $this->etudiant; }
     public function setEtudiant(?Etudiant $e): self { $this->etudiant = $e; return $this; }
+
+    public function getFormation(): ?Formation { return $this->formation; }
+    public function setFormation(?Formation $f): self { $this->formation = $f; return $this; }
+
+    public function getParticipantEmail(): ?string { return $this->participantEmail; }
+    public function setParticipantEmail(?string $v): self { $this->participantEmail = $v; return $this; }
+
+    public function getType(): string { return $this->type; }
+    public function setType(string $v): self { $this->type = $v; return $this; }
 
     public function getNomBeneficiaire(): string { return $this->nomBeneficiaire; }
     public function setNomBeneficiaire(string $v): self { $this->nomBeneficiaire = $v; return $this; }

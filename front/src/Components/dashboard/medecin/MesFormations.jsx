@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Plus, BookOpen, Clock, Eye, Pencil, Trash2, Loader2, AlertTriangle, Calendar, Search, X,
   ArrowUpDown, Filter, Heart, UserCheck, ChevronLeft, ChevronRight, Users, Globe, AlertCircle, Save,
-  UserPlus, CheckCircle2, Check, Mail, MessageSquare, Lock,
+  UserPlus, CheckCircle2, Check, Mail, MessageSquare, Lock, Award,
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 
@@ -142,6 +142,33 @@ const fetchFormations = async () => {
   });
   const data = await res.json();
   return Array.isArray(data) ? data : [];
+};
+
+const downloadCertificatPdf = async (f) => {
+  const res = await fetch(`${API}/${f.id}/certificat`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/pdf, application/json" },
+  });
+  if (!res.ok) {
+    let msg = "Impossible de télécharger le certificat PDF.";
+    try {
+      const err = await res.json();
+      msg = err.error || err.message || msg;
+    } catch {
+      // Réponse non JSON (utilisation du message d'erreur par défaut)
+    }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `certificat-${f.certificatNumero || f.id}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 };
 
 const getPageNumbers = (current, total) => {
@@ -351,13 +378,26 @@ function DateFilter({ inputRef, value, onChange, label }) {
   );
 }
 
-function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription, onAvis, onInscrits, onEdit, onDelete }) {
+function FormationCard({
+  f,
+  busyFavori,
+  busyInscription,
+  busyCertificat,
+  onFavori,
+  onInscription,
+  onCertificat,
+  onAvis,
+  onInscrits,
+  onEdit,
+  onDelete,
+}) {
   const statut = STATUT_UI[f.statut] || STATUT_UI.en_attente;
   const accepted = f.statut === "acceptee";
   const full = isFull(f);
   const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
   const count = `${f.nombreInscrits ?? 0}${f.capaciteMax != null ? `/${f.capaciteMax}` : ""} inscrits`;
   const inscribing = busyInscription === f.id;
+  const downloadingCert = busyCertificat === f.id;
   const canView = f.isMine || f.canViewDetails;
   const publicsLabel = formatPublics(f.publicCible);
 
@@ -482,6 +522,20 @@ function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription
             </CardBtn>
           )}
 
+          {!f.isMine && accepted && f.isInscrit && (
+            <CardBtn
+              onClick={() => onCertificat(f)}
+              disabled={downloadingCert}
+              cls="border-[#D4AF37] bg-[#FAF8F5] text-[#0F3D3E] hover:bg-[#F3EFE6] disabled:opacity-50"
+            >
+              {downloadingCert ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <><Award size={14} className="text-[#D4AF37]" /> Certificat PDF</>
+              )}
+            </CardBtn>
+          )}
+
           {!f.isMine && accepted && (
             <CardBtn
               onClick={() => onInscription(f)}
@@ -534,6 +588,7 @@ export default function MesFormations() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [busyFavori, setBusyFavori] = useState(null);
   const [busyInscription, setBusyInscription] = useState(null);
+  const [busyCertificat, setBusyCertificat] = useState(null);
 
   const [del, setDel] = useState(null);
   const [edit, setEdit] = useState(null);
@@ -726,6 +781,19 @@ export default function MesFormations() {
       alert(err.message);
     } finally {
       setBusyInscription(null);
+    }
+  };
+
+  const handleDownloadCertificat = async (f) => {
+    if (busyCertificat || !f.isInscrit) return;
+    setBusyCertificat(f.id);
+    try {
+      await downloadCertificatPdf(f);
+    } catch (err) {
+      console.error(err);
+      alert(err.message);
+    } finally {
+      setBusyCertificat(null);
     }
   };
 
@@ -932,8 +1000,10 @@ export default function MesFormations() {
                   f={f}
                   busyFavori={busyFavori}
                   busyInscription={busyInscription}
+                  busyCertificat={busyCertificat}
                   onFavori={toggleFavori}
                   onInscription={toggleInscription}
+                  onCertificat={handleDownloadCertificat}
                   onAvis={setAvisFormation}
                   onInscrits={openInscrits}
                   onEdit={openEdit}

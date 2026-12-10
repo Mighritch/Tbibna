@@ -4,7 +4,10 @@ namespace App\Service;
 
 use App\Document\Activite;
 use App\Document\Certificat;
+use App\Document\Etudiant;
+use App\Document\Formation;
 use App\Document\SoumissionActivite;
+use App\Document\User;
 use App\Repository\CertificatRepository;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -20,10 +23,6 @@ class CertificatService
         private CertificatRepository $certificatRepository,
     ) {}
 
-    /**
-     * Génère (une seule fois) le certificat d'une soumission si la note est >= 10/20.
-     * Idempotent : si le certificat existe déjà, il est simplement retourné.
-     */
     public function genererSiEligible(SoumissionActivite $soumission): ?Certificat
     {
         $note = $soumission->getNote();
@@ -46,6 +45,7 @@ class CertificatService
 
         $certificat = new Certificat();
         $certificat
+            ->setType('activite')
             ->setSoumission($soumission)
             ->setActivite($activite)
             ->setEtudiant($etudiant)
@@ -62,9 +62,48 @@ class CertificatService
         return $certificat;
     }
 
-    /**
-     * Retourne le contenu binaire du PDF (A4 paysage).
-     */
+    public function genererPourFormation(Formation $formation, string $userEmail): ?Certificat
+    {
+        if (!$formation->isInscritBy($userEmail)) {
+            return null;
+        }
+
+        $existant = $this->certificatRepository->findOneByFormationAndEmail($formation, $userEmail);
+        if ($existant) {
+            return $existant;
+        }
+
+        $userRepo = $this->dm->getRepository(User::class);
+        $participant = $userRepo->findOneBy(['email' => $userEmail]);
+        $etudiantDoc = $this->dm->getRepository(Etudiant::class)->findOneBy(['email' => $userEmail]);
+
+        $nomBeneficiaire = $this->nomCompletDepuisUser($participant, $userEmail);
+        $nomFormateur = null;
+
+        if ($formation->getCreatedBy()) {
+            $createur = $userRepo->findOneBy(['email' => $formation->getCreatedBy()]);
+            $nomFormateur = $this->nomCompletDepuisUser($createur, $formation->getCreatedBy(), true);
+        }
+
+        $certificat = new Certificat();
+        $certificat
+            ->setType('formation')
+            ->setFormation($formation)
+            ->setEtudiant($etudiantDoc)
+            ->setParticipantEmail($userEmail)
+            ->setNote(0.0)
+            ->setTitreActivite($formation->getTitre() ?? 'Formation médicale')
+            ->setCategorie($formation->getSpecialite())
+            ->setDureeMinutes(($formation->getDuree() ?? 0) * 60)
+            ->setNomBeneficiaire($nomBeneficiaire)
+            ->setNomMedecin($nomFormateur);
+
+        $this->dm->persist($certificat);
+        $this->dm->flush();
+
+        return $certificat;
+    }
+
     public function genererPdf(Certificat $certificat): string
     {
         $options = new Options();
@@ -83,16 +122,37 @@ class CertificatService
     {
         $e = static fn (?string $v): string => htmlspecialchars($v ?? '', ENT_QUOTES, 'UTF-8');
 
-        $nom      = $e($c->getNomBeneficiaire());
-        $titre    = $e($c->getTitreActivite());
-        $numero   = $e($c->getNumero());
-        $note     = $this->formatNote($c->getNote());
-        $date     = $this->dateFr($c->getDelivreLe());
-        $categorie = $c->getCategorie() ? '<div class="meta">Catégorie : ' . $e($c->getCategorie()) . '</div>' : '';
-        $duree    = $c->getDureeMinutes() ? '<div class="meta">Durée : ' . (int) $c->getDureeMinutes() . ' min</div>' : '';
-        $medecin  = $c->getNomMedecin()
-            ? '<div class="signature-nom">' . $e($c->getNomMedecin()) . '</div><div class="signature-role">Responsable de l\'activité</div>'
-            : '<div class="signature-role">Responsable de l\'activité</div>';
+        $isFormation = $c->getType() === 'formation';
+        $nom         = $e($c->getNomBeneficiaire());
+        $titre       = $e($c->getTitreActivite());
+        $numero      = $e($c->getNumero());
+        $date        = $this->dateFr($c->getDelivreLe());
+
+        $titreCert   = $isFormation ? 'Certificat de participation' : 'Certificat de réussite';
+        $sousTitre   = $isFormation ? 'Plateforme de formations médicales' : 'Plateforme d\'activités médicales';
+        $actionTexte = $isFormation ? 'pour avoir participé avec succès à la formation' : 'pour avoir réalisé avec succès l\'activité';
+        $roleLabel   = $isFormation ? 'Formateur responsable' : 'Responsable de l\'activité';
+
+        $categorie = $c->getCategorie()
+            ? '<div class="meta">' . ($isFormation ? 'Spécialité' : 'Catégorie') . ' : ' . $e($c->getCategorie()) . '</div>'
+            : '';
+
+        if ($c->getDureeMinutes()) {
+            $dureeTexte = $isFormation
+                ? ((int) round($c->getDureeMinutes() / 60)) . ' h'
+                : ((int) $c->getDureeMinutes()) . ' min';
+            $duree = '<div class="meta">Durée : ' . $dureeTexte . '</div>';
+        } else {
+            $duree = '';
+        }
+
+        $noteHtml = !$isFormation
+            ? '<div class="note">Note obtenue : ' . $this->formatNote($c->getNote()) . ' / 20</div>'
+            : '<div class="note">Attestation officielle de participation</div>';
+
+        $medecin = $c->getNomMedecin()
+            ? '<div class="signature-nom">' . $e($c->getNomMedecin()) . '</div><div class="signature-role">' . $roleLabel . '</div>'
+            : '<div class="signature-role">' . $roleLabel . '</div>';
 
         return <<<HTML
 <!DOCTYPE html>
@@ -121,17 +181,17 @@ class CertificatService
 <body>
   <div class="page">
     <p class="brand">TBIBNA</p>
-    <div class="titre-cert">Certificat de réussite</div>
-    <div class="sous-titre">Plateforme d'activités médicales</div>
+    <div class="titre-cert">{$titreCert}</div>
+    <div class="sous-titre">{$sousTitre}</div>
 
     <p class="decerne">Ce certificat est décerné à</p>
     <div class="nom">{$nom}</div>
 
-    <p class="texte">pour avoir réalisé avec succès l'activité</p>
+    <p class="texte">{$actionTexte}</p>
     <div class="activite">« {$titre} »</div>
     {$categorie}
     {$duree}
-    <div class="note">Note obtenue : {$note} / 20</div>
+    {$noteHtml}
 
     <table class="pied">
       <tr>
@@ -146,9 +206,26 @@ class CertificatService
 HTML;
     }
 
-    // ------------------------------------------------------------------
-    // Helpers
-    // ------------------------------------------------------------------
+    private function nomCompletDepuisUser(?User $user, string $defaut, bool $forcePrefixeDr = false): string
+    {
+        if (!$user) {
+            return $defaut;
+        }
+
+        $prenom = method_exists($user, 'getPrenom') ? ($user->getPrenom() ?? '') : '';
+        $nom    = method_exists($user, 'getNom') ? ($user->getNom() ?? '') : '';
+        $full   = trim($prenom . ' ' . $nom);
+
+        if ($full === '') {
+            return $defaut;
+        }
+
+        if ($forcePrefixeDr || in_array('ROLE_MEDECIN', $user->getRoles(), true)) {
+            return str_starts_with($full, 'Dr.') ? $full : 'Dr. ' . $full;
+        }
+
+        return $full;
+    }
 
     private function nomUtilisateur(object $profil, string $defaut): string
     {
@@ -162,7 +239,6 @@ HTML;
                 return trim($prenom . ' ' . $nom) ?: $defaut;
             }
         } catch (DocumentNotFoundException) {
-            // compte supprimé
         }
 
         return $defaut;

@@ -5,11 +5,14 @@ namespace App\Controller;
 use App\Document\Formation;
 use App\Document\Notification;
 use App\Document\User;
+use App\Repository\CertificatRepository;
 use App\Repository\FormationRepository;
+use App\Service\CertificatService;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -24,7 +27,9 @@ class FormationController extends AbstractController
 
     public function __construct(
         private DocumentManager $dm,
-        private FormationRepository $repository
+        private FormationRepository $repository,
+        private CertificatRepository $certificatRepository,
+        private CertificatService $certificatService
     ) {}
 
     #[Route('', name: 'api_formations_list', methods: ['GET'])]
@@ -293,8 +298,43 @@ class FormationController extends AbstractController
         }
 
         $this->dm->flush();
+        $this->certificatService->genererPourFormation($formation, $userIdentifier);
 
         return $this->json($this->serialize($formation));
+    }
+
+    #[Route('/{id}/certificat', name: 'api_formations_certificat_pdf', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function downloadCertificat(string $id): Response
+    {
+        if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+            return $this->json(['error' => 'Accès réservé aux étudiants et aux médecins'], 403);
+        }
+
+        $formation = $this->repository->find($id);
+
+        if (!$formation || $formation->getStatut() !== Formation::STATUT_ACCEPTEE) {
+            return $this->json(['error' => 'Formation non trouvée ou non validée'], 404);
+        }
+
+        $userIdentifier = $this->getUser()->getUserIdentifier();
+
+        if (!$formation->isInscritBy($userIdentifier)) {
+            return $this->json(['error' => 'Vous devez être inscrit(e) à cette formation pour obtenir votre certificat'], 403);
+        }
+
+        $certificat = $this->certificatService->genererPourFormation($formation, $userIdentifier);
+        if (!$certificat) {
+            return $this->json(['error' => 'Impossible de générer le certificat'], 400);
+        }
+
+        $pdfContent = $this->certificatService->genererPdf($certificat);
+        $filename = sprintf('certificat-%s.pdf', $certificat->getNumero());
+
+        return new Response($pdfContent, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('attachment; filename="%s"', $filename),
+        ]);
     }
 
     #[Route('/{id}/inscription', name: 'api_formations_desinscrire', methods: ['DELETE'])]
@@ -815,39 +855,44 @@ class FormationController extends AbstractController
             && $f->getStatut() === Formation::STATUT_ACCEPTEE
             && $isInscrit;
 
+        $certificat = ($isInscrit && $userIdentifier)
+            ? $this->certificatRepository->findOneByFormationAndEmail($f, $userIdentifier)
+            : null;
+
         return [
-            'id'              => $f->getId(),
-            'titre'           => $f->getTitre(),
-            'description'     => $f->getDescription(),
-            'specialite'      => $f->getSpecialite(),
-            'niveau'          => $f->getNiveau(),
-            'langue'          => $f->getLangue(),
-            'publicCible'     => $f->getPublicCible(),
-            'programme'       => $canViewDetails ? $f->getProgramme() : null,
-            'duree'           => $f->getDuree(),
-            'capaciteMax'     => $f->getCapaciteMax(),
-            'nombreInscrits'  => $f->getNombreInscrits(),
-            'dateDebut'       => $f->getDateDebut()?->format('Y-m-d'),
-            'dateFin'         => $f->getDateFin()?->format('Y-m-d'),
-            'heureDebut'      => $f->getHeureDebut(),
-            'heureFin'        => $f->getHeureFin(),
-            'prix'            => $f->getPrix(),
-            'gratuit'         => $f->isGratuit(),
-            'objectifs'       => $canViewDetails ? $f->getObjectifs() : null,
-            'statut'          => $f->getStatut(),
-            'motifRefus'      => $canViewMotif ? $f->getMotifRefus() : null,
-            'createdBy'       => $f->getCreatedBy(),
-            'isMine'          => $isMine,
-            'isFavori'        => $f->isFavoriBy($userIdentifier),
-            'isInscrit'       => $isInscrit,
-            'inscritsBy'      => $canViewMotif ? $f->getInscritsBy() : [],
-            'inscritsDetails' => $canViewMotif ? $this->resolveInscritsDetails($f) : [],
-            'moyenneNote'     => $f->getMoyenneNote(),
-            'nombreAvis'      => $f->getNombreAvis(),
-            'avisList'        => $canViewDetails ? $this->resolveAvisDetails($f, $userIdentifier) : [],
-            'monAvis'         => $canViewDetails ? $f->getAvisBy($userIdentifier) : null,
-            'canRate'         => $canRate,
-            'canViewDetails'  => $canViewDetails,
+            'id'               => $f->getId(),
+            'titre'            => $f->getTitre(),
+            'description'      => $f->getDescription(),
+            'specialite'       => $f->getSpecialite(),
+            'niveau'           => $f->getNiveau(),
+            'langue'           => $f->getLangue(),
+            'publicCible'      => $f->getPublicCible(),
+            'programme'        => $canViewDetails ? $f->getProgramme() : null,
+            'duree'            => $f->getDuree(),
+            'capaciteMax'      => $f->getCapaciteMax(),
+            'nombreInscrits'   => $f->getNombreInscrits(),
+            'dateDebut'        => $f->getDateDebut()?->format('Y-m-d'),
+            'dateFin'          => $f->getDateFin()?->format('Y-m-d'),
+            'heureDebut'       => $f->getHeureDebut(),
+            'heureFin'         => $f->getHeureFin(),
+            'prix'             => $f->getPrix(),
+            'gratuit'          => $f->isGratuit(),
+            'objectifs'        => $canViewDetails ? $f->getObjectifs() : null,
+            'statut'           => $f->getStatut(),
+            'motifRefus'       => $canViewMotif ? $f->getMotifRefus() : null,
+            'createdBy'        => $f->getCreatedBy(),
+            'isMine'           => $isMine,
+            'isFavori'         => $f->isFavoriBy($userIdentifier),
+            'isInscrit'        => $isInscrit,
+            'certificatNumero' => $certificat?->getNumero(),
+            'inscritsBy'       => $canViewMotif ? $f->getInscritsBy() : [],
+            'inscritsDetails'  => $canViewMotif ? $this->resolveInscritsDetails($f) : [],
+            'moyenneNote'      => $f->getMoyenneNote(),
+            'nombreAvis'       => $f->getNombreAvis(),
+            'avisList'         => $canViewDetails ? $this->resolveAvisDetails($f, $userIdentifier) : [],
+            'monAvis'          => $canViewDetails ? $f->getAvisBy($userIdentifier) : null,
+            'canRate'          => $canRate,
+            'canViewDetails'   => $canViewDetails,
         ];
     }
 }
