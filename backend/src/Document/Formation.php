@@ -81,6 +81,9 @@ class Formation
     #[ODM\Field(type: "collection")]
     private array $inscritsBy = [];
 
+    #[ODM\Field(type: "collection")]
+    private array $avis = [];
+
     public function getId(): ?string
     {
         return $this->id;
@@ -372,5 +375,76 @@ class Formation
         );
         $this->nombreInscrits = count($this->inscritsBy);
         return true;
+    }
+
+    public function getAvis(): array
+    {
+        return $this->avis;
+    }
+
+    public function getAvisBy(?string $userIdentifier): ?array
+    {
+        if (!$userIdentifier) {
+            return null;
+        }
+
+        foreach ($this->avis as $item) {
+            if (($item['userEmail'] ?? null) === $userIdentifier) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    public function ajouterOuModifierAvis(string $userIdentifier, int $note, ?string $commentaire = null): bool
+    {
+        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $cleanCommentaire = $commentaire !== null && trim($commentaire) !== '' ? trim($commentaire) : null;
+
+        foreach ($this->avis as $index => $item) {
+            if (($item['userEmail'] ?? null) === $userIdentifier) {
+                $this->avis[$index]['note'] = $note;
+                $this->avis[$index]['commentaire'] = $cleanCommentaire;
+                $this->avis[$index]['updatedAt'] = $now;
+                return false; // Mise à jour d'un avis existant
+            }
+        }
+
+        $this->avis[] = [
+            'userEmail'   => $userIdentifier,
+            'note'        => $note,
+            'commentaire' => $cleanCommentaire,
+            'createdAt'   => $now,
+            'updatedAt'   => $now,
+        ];
+
+        return true; // Nouvel avis ajouté
+    }
+
+    public function supprimerAvis(string $userIdentifier): bool
+    {
+        $initialCount = count($this->avis);
+        $this->avis = array_values(
+            array_filter($this->avis, fn(array $item) => ($item['userEmail'] ?? null) !== $userIdentifier)
+        );
+
+        return count($this->avis) < $initialCount;
+    }
+
+    public function getNombreAvis(): int
+    {
+        return count($this->avis);
+    }
+
+    public function getMoyenneNote(): ?float
+    {
+        $total = count($this->avis);
+        if ($total === 0) {
+            return null;
+        }
+
+        $sum = array_reduce($this->avis, fn(int $carry, array $item) => $carry + (int) ($item['note'] ?? 0), 0);
+        return round($sum / $total, 1);
     }
 }

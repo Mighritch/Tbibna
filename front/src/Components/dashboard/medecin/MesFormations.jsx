@@ -3,17 +3,27 @@ import { Link } from "react-router-dom";
 import {
   Plus, BookOpen, Clock, Eye, Pencil, Trash2, Loader2, AlertTriangle, Calendar, Search, X,
   ArrowUpDown, Filter, Heart, UserCheck, ChevronLeft, ChevronRight, Users, Globe, AlertCircle, Save,
-  UserPlus, CheckCircle2, Check, Mail
+  UserPlus, CheckCircle2, Check, Mail, MessageSquare,
 } from "lucide-react";
+import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
+
+/* ───────────────────────── Constantes ───────────────────────── */
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
+const AUTH_MSG = "Non connecté. Veuillez vous reconnecter.";
+const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
+const LANGUES = ["Français", "Anglais", "Arabe"];
+const NIVEAUX_ORDRE = Object.fromEntries(NIVEAUX.map((n, i) => [n, i + 1]));
+const TEXT_SORTS = ["specialite", "langue", "publicCible"];
 
 const STATUT_UI = {
   en_attente: { label: "En attente de validation", cls: "bg-amber-100 text-amber-700" },
   acceptee: { label: "Acceptée", cls: "bg-green-100 text-green-700" },
   refusee: { label: "Refusée", cls: "bg-red-100 text-red-700" },
 };
+
+const PROFIL_CLS = { "Médecin": "bg-[#F3EFE6] text-[#0F3D3E]", "Étudiant": "bg-emerald-50 text-emerald-700" };
 
 const SPECIALITES = [
   "Premiers secours", "Simulation médicale", "Anatomie", "Cardiologie", "Chirurgie", "Pédiatrie",
@@ -22,24 +32,33 @@ const SPECIALITES = [
   "Ophtalmologie", "Médecine d'urgence", "Biologie médicale",
 ];
 
-const NIVEAUX_ORDRE = { "Débutant": 1, "Intermédiaire": 2, "Avancé": 3 };
+const SORT_OPTIONS = [
+  ["", "Trier par : Défaut"],
+  ["note_desc", "Note : Mieux notées"],
+  ["niveau_asc", "Niveau : Débutant → Avancé"],
+  ["niveau_desc", "Niveau : Avancé → Débutant"],
+  ["specialite_asc", "Spécialité : A → Z"],
+  ["specialite_desc", "Spécialité : Z → A"],
+  ["langue_asc", "Langue : A → Z"],
+  ["langue_desc", "Langue : Z → A"],
+  ["publicCible_asc", "Public cible : A → Z"],
+  ["publicCible_desc", "Public cible : Z → A"],
+  ["gratuit", "Tarif : Gratuit uniquement"],
+  ["payant_asc", "Prix : Croissant"],
+  ["payant_desc", "Prix : Décroissant"],
+];
 
-const inputClass =
-  "w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/10";
-const labelClass = "block text-sm font-medium text-[#0F3D3E] mb-1.5";
-const errBox = "rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700";
-const emptyBox = "rounded-2xl border border-dashed border-[#E6E1D5] bg-white py-16 text-center";
-const pageBtn =
-  "inline-flex items-center gap-1 rounded-xl border border-[#E6E1D5] bg-white px-3 py-2 text-sm font-medium text-[#0F3D3E] shadow-sm transition hover:bg-[#F3EFE6] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white";
-const cardBtn =
-  "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition";
-const modalBtn = "rounded-xl border border-[#E6E1D5] bg-white px-6 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5] disabled:opacity-60";
-const activeCls = "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]";
-const idleCls = "border-[#E6E1D5] bg-white text-[#0F3D3E]";
-const tagCls = "rounded-full px-2.5 py-0.5 text-xs font-medium";
-const iconCls = "pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]";
-const arrowCls = "pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#737873]";
-const metaCls = "inline-flex items-center gap-1";
+const TABS = [
+  { key: "toutes", label: "Toutes", test: () => true },
+  { key: "mine", label: "Mes formations", test: (f) => f.isMine },
+  { key: "autres", label: "Formations confrères", test: (f) => !f.isMine },
+  { key: "inscrits", label: "Mes inscriptions", test: (f) => f.isInscrit, Icon: CheckCircle2, on: "text-emerald-300", off: "text-[#2A6B59]" },
+  { key: "favoris", label: "Mes favoris", test: (f) => f.isFavori, Icon: Heart, on: "fill-red-400 text-red-400", off: "text-red-500" },
+];
+
+const INITIAL_FILTERS = {
+  search: "", statut: "", specialite: "", niveau: "", langue: "", publicCible: "", sort: "", dateDebut: "", dateFin: "",
+};
 
 const INITIAL_EDIT_FORM = {
   titre: "", description: "", specialite: "", niveau: "", langue: "Français", publicCible: "",
@@ -47,45 +66,79 @@ const INITIAL_EDIT_FORM = {
   heureFin: "", prix: "", gratuit: false, objectifs: "",
 };
 
+/* ───────────────────────── Styles ───────────────────────── */
+
+const inputClass =
+  "w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm focus:border-[#0F3D3E] focus:outline-none focus:ring-2 focus:ring-[#0F3D3E]/10 disabled:opacity-50";
+const labelClass = "block text-sm font-medium text-[#0F3D3E] mb-1.5";
+const errBox = "rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700";
+const emptyBox = "rounded-2xl border border-dashed border-[#E6E1D5] bg-white py-16 text-center";
+const pageBtn =
+  "inline-flex items-center gap-1 rounded-xl border border-[#E6E1D5] bg-white px-3 py-2 text-sm font-medium text-[#0F3D3E] shadow-sm transition hover:bg-[#F3EFE6] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white";
+const cardBtn = "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition";
+const modalBtn = "rounded-xl border border-[#E6E1D5] bg-white px-6 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5] disabled:opacity-60";
+const closeBtn = "flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E1D5] bg-white text-[#0F3D3E] transition hover:bg-[#F3EFE6] disabled:opacity-60";
+const activeCls = "border-[#0F3D3E] bg-[#F3EFE6] text-[#0F3D3E]";
+const idleCls = "border-[#E6E1D5] bg-white text-[#0F3D3E]";
+const tagCls = "rounded-full px-2.5 py-0.5 text-xs font-medium";
+const metaCls = "inline-flex items-center gap-1";
+const grid2 = "grid gap-6 sm:grid-cols-2";
+
+/* ───────────────────────── Utilitaires ───────────────────────── */
+
 const toDateInput = (v) => (v ? String(v).slice(0, 10) : "");
 const toTimeInput = (v) => (v ? String(v).slice(0, 5) : "");
 const formatDate = (d) => (d ? new Date(d).toLocaleDateString("fr-FR") : null);
+const isFull = (f) => f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax;
+const trimOrNull = (v) => v.trim() || null;
+const patch = (setter) => (p) => setter((prev) => prev && { ...prev, ...p });
 
 const toYMD = (d) => {
-  if (!d) return null;
   const dt = new Date(d);
-  if (Number.isNaN(dt.getTime())) return null;
+  if (!d || Number.isNaN(dt.getTime())) return null;
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 };
 
 const toEditForm = (f) => ({
-  titre: f.titre ?? "",
-  description: f.description ?? "",
-  specialite: f.specialite ?? "",
-  niveau: f.niveau ?? "",
-  langue: f.langue ?? "Français",
-  publicCible: f.publicCible ?? "",
-  programme: f.programme ?? "",
-  duree: f.duree ?? "",
-  capaciteMax: f.capaciteMax ?? "",
+  ...Object.fromEntries(Object.entries(INITIAL_EDIT_FORM).map(([k, def]) => [k, f[k] ?? def])),
   dateDebut: toDateInput(f.dateDebut),
   dateFin: toDateInput(f.dateFin),
   heureDebut: toTimeInput(f.heureDebut),
   heureFin: toTimeInput(f.heureFin),
   prix: f.gratuit ? "" : f.prix ?? "",
   gratuit: Boolean(f.gratuit),
-  objectifs: f.objectifs ?? "",
 });
 
-const apiFetch = (url, method = "GET", body) =>
-  fetch(url, {
+/** fetch + gestion d'erreur : lève une Error avec le message adapté au statut HTTP. */
+const api = async (url, { method = "GET", body, msgs = {}, fallback = "Une erreur est survenue.", parse = false } = {}) => {
+  const res = await fetch(url, {
     method,
     credentials: "include",
     headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
+  if (res.ok) return res;
 
-const httpMessage = (status, messages, fallback) => messages[status] || fallback;
+  let message = msgs[res.status] || fallback;
+  if (parse && !msgs[res.status]) {
+    try {
+      const err = await res.json();
+      message = err.error || err.message || message;
+    } catch (parseError) {
+      console.error(parseError);
+    }
+  }
+  throw new Error(message);
+};
+
+const fetchFormations = async () => {
+  const res = await api(`${API}/catalogue-medecin`, {
+    msgs: { 401: AUTH_MSG, 403: "Accès réservé aux médecins." },
+    fallback: "Erreur lors du chargement des formations.",
+  });
+  const data = await res.json();
+  return Array.isArray(data) ? data : [];
+};
 
 const getPageNumbers = (current, total) => {
   if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
@@ -98,6 +151,84 @@ const getPageNumbers = (current, total) => {
   pages.push(total);
   return pages;
 };
+
+/* ───────────────────────── Petits composants ───────────────────────── */
+
+const Tag = ({ cls = "", children }) => <span className={`${tagCls} ${cls}`}>{children}</span>;
+
+const CardBtn = ({ cls, ...props }) => <button type="button" {...props} className={`${cardBtn} ${cls}`} />;
+
+const Loading = ({ text, height }) => (
+  <div className={`flex ${height} items-center justify-center gap-2 text-sm text-[#737873]`}>
+    <Loader2 size={18} className="animate-spin" />
+    {text}
+  </div>
+);
+
+/** Liste d'<option> : éléments "valeur" ou ["valeur", "libellé"], avec option vide facultative. */
+const Options = ({ list, empty }) => (
+  <>
+    {empty && <option value="">{empty}</option>}
+    {list.map((o) => {
+      const [v, l = v] = [].concat(o);
+      return <option key={v} value={v}>{l}</option>;
+    })}
+  </>
+);
+
+function SearchBox({ value, onChange, placeholder, wrapCls = "", inputCls, size = 18 }) {
+  return (
+    <div className={`relative ${wrapCls}`}>
+      <Search size={size} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={`w-full rounded-xl border border-[#E6E1D5] text-sm text-[#0F3D3E] placeholder-[#737873] focus:border-[#0F3D3E] focus:outline-none ${inputCls}`}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Effacer la recherche"
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737873] hover:text-[#0F3D3E]"
+        >
+          <X size={size - 2} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Modal({ title, subtitle, onClose, closeDisabled, wide, toolbar, footer, children }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div
+        className={`flex w-full flex-col overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white shadow-2xl ${
+          wide ? "max-h-[90vh] max-w-3xl" : "max-h-[85vh] max-w-2xl"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">{title}</h2>
+            <p className="mt-0.5 line-clamp-1 text-xs text-[#737873]">{subtitle}</p>
+          </div>
+          <button type="button" disabled={closeDisabled} onClick={onClose} aria-label="Fermer" className={closeBtn}>
+            <X size={18} />
+          </button>
+        </div>
+        {toolbar}
+        <div className={`flex-1 overflow-y-auto p-6 ${wide ? "sm:p-8" : ""}`}>{children}</div>
+        <div className="flex flex-wrap justify-end gap-3 border-t border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
+          {footer || (
+            <button type="button" onClick={onClose} className={modalBtn}>Fermer</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Pagination({ currentPage, totalPages, totalItems, onPageChange }) {
   if (totalPages <= 1) return null;
@@ -143,7 +274,7 @@ function Pagination({ currentPage, totalPages, totalItems, onPageChange }) {
   );
 }
 
-function FilterSelect({ value, onChange, label, width, icon: Icon, children }) {
+function FilterSelect({ value, onChange, label, all, width, Icon, opts }) {
   const select = (
     <select
       value={value}
@@ -153,41 +284,52 @@ function FilterSelect({ value, onChange, label, width, icon: Icon, children }) {
         Icon ? "appearance-none py-2.5 pl-9 pr-8" : "px-3.5 py-2.5"
       } ${value ? activeCls : idleCls}`}
     >
-      {children}
+      <Options list={opts} empty={all} />
     </select>
   );
   if (!Icon) return select;
   return (
     <div className="relative w-full sm:w-auto">
-      <Icon size={15} className={iconCls} />
+      <Icon size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]" />
       {select}
-      <span className={arrowCls}>▼</span>
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#737873]">▼</span>
     </div>
   );
 }
 
-function DateFilter({ inputRef, value, onChange, onOpen, onClear, prefix, placeholder, clearLabel }) {
+function DateFilter({ inputRef, value, onChange, label }) {
+  const open = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    if (typeof el.showPicker === "function") el.showPicker();
+    else {
+      el.focus();
+      el.click();
+    }
+  };
+  const prefix = label[0].toUpperCase() + label.slice(1);
+
   return (
     <div className="relative w-full sm:w-auto">
       <button
         type="button"
-        onClick={onOpen}
+        onClick={open}
         className={`inline-flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition sm:w-44 ${
           value ? activeCls : `${idleCls} hover:bg-[#FAF8F5]`
         }`}
       >
         <span className="inline-flex items-center gap-2 truncate">
           <Calendar size={15} className="shrink-0 text-[#737873]" />
-          <span className="truncate">{value ? `${prefix} : ${formatDate(value)}` : placeholder}</span>
+          <span className="truncate">{value ? `${prefix} : ${formatDate(value)}` : `Date ${label}`}</span>
         </span>
         {value && (
           <span
             role="button"
             tabIndex={0}
-            aria-label={clearLabel}
-            onClick={(e) => { e.stopPropagation(); onClear(); }}
+            aria-label={`Effacer la date de ${label}`}
+            onClick={(e) => { e.stopPropagation(); onChange(""); }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); onClear(); }
+              if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); onChange(""); }
             }}
             className="rounded-full p-0.5 text-[#737873] hover:bg-white hover:text-[#0F3D3E]"
           >
@@ -208,69 +350,192 @@ function DateFilter({ inputRef, value, onChange, onOpen, onClear, prefix, placeh
   );
 }
 
-function Field({ label, className = "", children }) {
+/* ───────────────────────── Carte de formation ───────────────────────── */
+
+function FormationCard({ f, busyFavori, busyInscription, onFavori, onInscription, onAvis, onInscrits, onEdit, onDelete }) {
+  const statut = STATUT_UI[f.statut] || STATUT_UI.en_attente;
+  const accepted = f.statut === "acceptee";
+  const full = isFull(f);
+  const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
+  const count = `${f.nombreInscrits ?? 0}${f.capaciteMax != null ? `/${f.capaciteMax}` : ""} inscrits`;
+  const inscribing = busyInscription === f.id;
+
   return (
-    <div className={className}>
-      <label className={labelClass}>{label}</label>
-      {children}
+    <div className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {f.isMine ? (
+            <Tag cls={statut.cls}>{statut.label}</Tag>
+          ) : (
+            <Tag cls="inline-flex items-center gap-1 bg-[#F3EFE6] text-[#0F3D3E]">
+              <UserCheck size={12} /> Confrère
+            </Tag>
+          )}
+          {f.isInscrit && (
+            <Tag cls="inline-flex items-center gap-1 bg-[#0F3D3E] text-white">
+              <Check size={12} /> Inscrit
+            </Tag>
+          )}
+          {f.specialite && <Tag cls="bg-[#F3EFE6] text-[#0F3D3E]">{f.specialite}</Tag>}
+          {f.niveau && <Tag cls="bg-[#FAF8F5] text-[#737873]">{f.niveau}</Tag>}
+        </div>
+
+        {accepted && (
+          <button
+            type="button"
+            disabled={busyFavori === f.id}
+            onClick={() => onFavori(f)}
+            title={favLabel}
+            aria-label={favLabel}
+            className={`rounded-full p-2 transition disabled:opacity-50 ${
+              f.isFavori
+                ? "bg-red-50 text-red-600 hover:bg-red-100"
+                : "bg-[#FAF8F5] text-[#737873] hover:bg-[#F3EFE6] hover:text-red-500"
+            }`}
+          >
+            <Heart size={16} className={f.isFavori ? "fill-red-500 text-red-500" : ""} />
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="line-clamp-2 font-semibold text-[#0F3D3E]">{f.titre}</h3>
+        {f.gratuit ? (
+          <Tag cls="bg-green-100 text-green-700">Gratuit</Tag>
+        ) : (
+          <Tag cls="whitespace-nowrap bg-[#FAF8F5] text-[#0F3D3E]">{f.prix} DT</Tag>
+        )}
+      </div>
+
+      {accepted && (
+        <div className="mt-1.5">
+          <StarRatingDisplay note={f.moyenneNote} count={f.nombreAvis ?? 0} />
+        </div>
+      )}
+
+      {!f.isMine && f.createdBy && (
+        <p className="mt-1 truncate text-xs text-[#737873]">
+          Proposée par : <span className="font-medium text-[#0F3D3E]">{f.createdBy}</span>
+        </p>
+      )}
+
+      <p className="mt-2 line-clamp-2 text-sm text-[#737873]">{f.description}</p>
+
+      <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#737873]">
+        <span className={metaCls}><Clock size={14} /> {f.duree}h</span>
+        {f.langue && <span className={metaCls}><Globe size={14} /> {f.langue}</span>}
+        {f.publicCible && <span className={metaCls}><UserCheck size={14} /> {f.publicCible}</span>}
+        {f.isMine ? (
+          <button
+            type="button"
+            onClick={() => onInscrits(f)}
+            className={`${metaCls} underline decoration-dotted underline-offset-2 transition hover:text-[#0F3D3E] ${
+              full ? "font-semibold text-red-600" : "font-medium text-[#0F3D3E]"
+            }`}
+          >
+            <Users size={14} />
+            {count}
+          </button>
+        ) : (
+          <span className={`${metaCls} ${full ? "font-semibold text-red-600" : ""}`}>
+            <Users size={14} />
+            {count}
+          </span>
+        )}
+        {f.dateDebut && (
+          <span className={metaCls}>
+            <Calendar size={14} /> {formatDate(f.dateDebut)}
+            {f.dateFin && ` → ${formatDate(f.dateFin)}`}
+            {(f.heureDebut || f.heureFin) && ` (${f.heureDebut || "?"}-${f.heureFin || "?"})`}
+          </span>
+        )}
+      </div>
+
+      {f.isMine && f.statut === "refusee" && f.motifRefus && (
+        <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+          <p className="flex items-center gap-1 font-semibold">
+            <AlertCircle size={13} /> Motif du refus :
+          </p>
+          <p className="mt-1">{f.motifRefus}</p>
+        </div>
+      )}
+
+      <div className="mt-auto pt-5">
+        <div className="flex flex-wrap gap-2 border-t border-[#E6E1D5] pt-4">
+          <Link to={`/dashboard/medecin/formations/${f.id}`} className={`${cardBtn} border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]`}>
+            <Eye size={14} /> Voir
+          </Link>
+
+          {accepted && (
+            <CardBtn onClick={() => onAvis(f)} cls="border-amber-200 bg-amber-50/60 text-[#0F3D3E] hover:bg-amber-50">
+              <MessageSquare size={14} className="text-amber-500" /> Avis ({f.nombreAvis ?? 0})
+            </CardBtn>
+          )}
+
+          {!f.isMine && accepted && (
+            <CardBtn
+              onClick={() => onInscription(f)}
+              disabled={inscribing || (!f.isInscrit && full)}
+              cls={`disabled:cursor-not-allowed disabled:opacity-50 ${
+                f.isInscrit
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                  : full
+                    ? "border-gray-200 bg-gray-100 text-gray-500"
+                    : "border-[#0F3D3E] bg-[#0F3D3E] text-white hover:bg-[#082829]"
+              }`}
+            >
+              {inscribing ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : f.isInscrit ? (
+                <><CheckCircle2 size={14} /> Inscrit (Annuler)</>
+              ) : full ? (
+                "Complet"
+              ) : (
+                <><UserPlus size={14} /> S'inscrire</>
+              )}
+            </CardBtn>
+          )}
+
+          {f.isMine && (
+            <>
+              <CardBtn onClick={() => onInscrits(f)} cls="border-[#0F3D3E]/20 bg-[#F3EFE6]/60 text-[#0F3D3E] hover:bg-[#F3EFE6]">
+                <Users size={14} /> Inscrits ({f.nombreInscrits ?? 0})
+              </CardBtn>
+              <CardBtn onClick={() => onEdit(f)} cls="border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]">
+                <Pencil size={14} /> Modifier
+              </CardBtn>
+              <CardBtn onClick={() => onDelete(f)} cls="border-red-200 text-red-600 hover:bg-red-50">
+                <Trash2 size={14} /> Supprimer
+              </CardBtn>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-function Modal({ children, className }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className={className}>{children}</div>
-    </div>
-  );
-}
+/* ───────────────────────── Page principale ───────────────────────── */
 
 export default function MesFormations() {
   const [formations, setFormations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("toutes");
-  const [togglingFavoriId, setTogglingFavoriId] = useState(null);
-  const [inscribingId, setInscribingId] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [busyFavori, setBusyFavori] = useState(null);
+  const [busyInscription, setBusyInscription] = useState(null);
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statutFilter, setStatutFilter] = useState("");
-  const [specialiteFilter, setSpecialiteFilter] = useState("");
-  const [niveauFilter, setNiveauFilter] = useState("");
-  const [langueFilter, setLangueFilter] = useState("");
-  const [publicCibleFilter, setPublicCibleFilter] = useState("");
-  const [sortBy, setSortBy] = useState("");
-  const [dateDebutFilter, setDateDebutFilter] = useState("");
-  const [dateFinFilter, setDateFinFilter] = useState("");
-  const dateDebutInputRef = useRef(null);
-  const dateFinInputRef = useRef(null);
+  const [del, setDel] = useState(null);   // { item, busy, error }
+  const [edit, setEdit] = useState(null); // { formation, form, loading, saving, error, failed }
+  const [ins, setIns] = useState(null);   // { formation, list, loading, error, search }
+  const [avisFormation, setAvisFormation] = useState(null);
 
-  const [toDelete, setToDelete] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState(null);
-
-  const [editingFormation, setEditingFormation] = useState(null);
-  const [editForm, setEditForm] = useState(INITIAL_EDIT_FORM);
-  const [loadingEdit, setLoadingEdit] = useState(false);
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [editError, setEditError] = useState(null);
-  const [editLoadFailed, setEditLoadFailed] = useState(false);
-
-  const [inscritsModalFormation, setInscritsModalFormation] = useState(null);
-  const [inscritsList, setInscritsList] = useState([]);
-  const [loadingInscrits, setLoadingInscrits] = useState(false);
-  const [inscritsError, setInscritsError] = useState(null);
-  const [inscritsSearch, setInscritsSearch] = useState("");
-
-  const fetchFormations = async () => {
-    const res = await apiFetch(`${API}/catalogue-medecin`);
-    if (res.status === 401) throw new Error("Non connecté. Veuillez vous reconnecter.");
-    if (res.status === 403) throw new Error("Accès réservé aux médecins.");
-    if (!res.ok) throw new Error("Erreur lors du chargement des formations.");
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
-  };
+  const dateRefs = { dateDebut: useRef(null), dateFin: useRef(null) };
+  const patchDel = patch(setDel);
+  const patchEdit = patch(setEdit);
+  const patchIns = patch(setIns);
 
   useEffect(() => {
     let cancelled = false;
@@ -284,380 +549,265 @@ export default function MesFormations() {
     return () => { cancelled = true; };
   }, []);
 
-  const withReset = (setter) => (value) => {
-    setCurrentPage(1);
-    setter(value);
+  const syncFormation = (updated) => {
+    setFormations((prev) => prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+    setAvisFormation((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
   };
 
-  const openInscritsModal = async (formation) => {
-    setInscritsModalFormation(formation);
-    setInscritsSearch("");
-    setInscritsError(null);
-    setInscritsList(Array.isArray(formation.inscritsDetails) ? formation.inscritsDetails : []);
-    setLoadingInscrits(true);
+  const setFilter = (key) => (value) => {
+    setPage(1);
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  };
 
+  const changeTab = (key) => {
+    setPage(1);
+    setActiveTab(key);
+  };
+
+  const resetAllFilters = () => {
+    setPage(1);
+    setActiveTab("toutes");
+    setFilters(INITIAL_FILTERS);
+  };
+
+  const changePage = (p) => {
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  /* ── Inscrits ── */
+  const openInscrits = async (formation) => {
+    setIns({
+      formation,
+      list: Array.isArray(formation.inscritsDetails) ? formation.inscritsDetails : [],
+      loading: true,
+      error: null,
+      search: "",
+    });
     try {
-      const res = await apiFetch(`${API}/${formation.id}/inscrits`);
-      if (res.status === 403) throw new Error("Accès réservé au créateur de la formation.");
-      if (res.status === 404) throw new Error("Formation introuvable.");
-      if (!res.ok) throw new Error("Erreur lors du chargement de la liste des inscrits.");
+      const res = await api(`${API}/${formation.id}/inscrits`, {
+        msgs: { 403: "Accès réservé au créateur de la formation.", 404: "Formation introuvable." },
+        fallback: "Erreur lors du chargement de la liste des inscrits.",
+      });
       const data = await res.json();
-      setInscritsList(Array.isArray(data.inscrits) ? data.inscrits : []);
+      patchIns({ list: Array.isArray(data.inscrits) ? data.inscrits : [] });
     } catch (err) {
-      setInscritsError(err.message);
+      patchIns({ error: err.message });
     } finally {
-      setLoadingInscrits(false);
+      patchIns({ loading: false });
     }
   };
 
-  const closeInscritsModal = () => {
-    setInscritsModalFormation(null);
-    setInscritsList([]);
-    setInscritsError(null);
-    setInscritsSearch("");
-  };
-
-  const openEditModal = async (formation) => {
-    setEditingFormation(formation);
-    setEditError(null);
-    setEditLoadFailed(false);
-    setLoadingEdit(true);
-    setEditForm(toEditForm(formation));
-
+  /* ── Modification ── */
+  const openEdit = async (formation) => {
+    setEdit({ formation, form: toEditForm(formation), loading: true, saving: false, error: null, failed: false });
     try {
-      const res = await apiFetch(`${API}/${formation.id}`);
-      if (res.status === 404) throw new Error("Formation introuvable.");
-      if (!res.ok) throw new Error("Erreur lors du chargement de la formation.");
-      setEditForm(toEditForm(await res.json()));
+      const res = await api(`${API}/${formation.id}`, {
+        msgs: { 404: "Formation introuvable." },
+        fallback: "Erreur lors du chargement de la formation.",
+      });
+      patchEdit({ form: toEditForm(await res.json()) });
     } catch (err) {
-      setEditError(err.message);
-      setEditLoadFailed(true);
+      patchEdit({ error: err.message, failed: true });
     } finally {
-      setLoadingEdit(false);
+      patchEdit({ loading: false });
     }
   };
 
-  const closeEditModal = () => {
-    if (savingEdit) return;
-    setEditingFormation(null);
-    setEditError(null);
-    setEditLoadFailed(false);
-  };
+  const closeEdit = () => !edit.saving && setEdit(null);
 
-  const handleEditChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setEditForm((prev) => ({
+  const handleEditChange = ({ target: { name, value, type, checked } }) =>
+    setEdit((prev) => ({
       ...prev,
-      [name]: type === "checkbox" ? checked : value,
-      ...(name === "gratuit" && checked ? { prix: "" } : {}),
+      form: {
+        ...prev.form,
+        [name]: type === "checkbox" ? checked : value,
+        ...(name === "gratuit" && checked ? { prix: "" } : {}),
+      },
     }));
-  };
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
-    if (!editingFormation) return;
-    setEditError(null);
-
-    const { dateDebut, dateFin, heureDebut, heureFin } = editForm;
+    const { formation, form } = edit;
+    const { dateDebut, dateFin, heureDebut, heureFin } = form;
 
     if (dateDebut && dateFin && dateFin < dateDebut) {
-      setEditError("La date de fin ne peut pas être antérieure à la date de début.");
-      return;
+      return patchEdit({ error: "La date de fin ne peut pas être antérieure à la date de début." });
     }
     if (dateDebut && dateFin && dateDebut === dateFin && heureDebut && heureFin && heureFin <= heureDebut) {
-      setEditError("L'heure de fin doit être postérieure à l'heure de début.");
-      return;
+      return patchEdit({ error: "L'heure de fin doit être postérieure à l'heure de début." });
     }
 
-    setSavingEdit(true);
-
+    patchEdit({ error: null, saving: true });
     try {
-      const response = await apiFetch(`${API}/${editingFormation.id}`, "PUT", {
-        titre: editForm.titre.trim(),
-        description: editForm.description.trim(),
-        specialite: editForm.specialite || null,
-        niveau: editForm.niveau || null,
-        langue: editForm.langue || "Français",
-        publicCible: editForm.publicCible.trim() || null,
-        programme: editForm.programme.trim() || null,
-        duree: Number(editForm.duree),
-        capaciteMax: editForm.capaciteMax !== "" ? Number(editForm.capaciteMax) : null,
-        dateDebut: dateDebut || null,
-        dateFin: dateFin || null,
-        heureDebut: heureDebut || null,
-        heureFin: heureFin || null,
-        prix: editForm.gratuit ? 0 : Number(editForm.prix || 0),
-        gratuit: editForm.gratuit,
-        objectifs: editForm.objectifs.trim() || null,
+      await api(`${API}/${formation.id}`, {
+        method: "PUT",
+        body: {
+          titre: form.titre.trim(),
+          description: form.description.trim(),
+          specialite: form.specialite || null,
+          niveau: form.niveau || null,
+          langue: form.langue || "Français",
+          publicCible: trimOrNull(form.publicCible),
+          programme: trimOrNull(form.programme),
+          duree: Number(form.duree),
+          capaciteMax: form.capaciteMax !== "" ? Number(form.capaciteMax) : null,
+          dateDebut: dateDebut || null,
+          dateFin: dateFin || null,
+          heureDebut: heureDebut || null,
+          heureFin: heureFin || null,
+          prix: form.gratuit ? 0 : Number(form.prix || 0),
+          gratuit: form.gratuit,
+          objectifs: trimOrNull(form.objectifs),
+        },
+        msgs: { 401: AUTH_MSG, 403: "Vous ne pouvez pas modifier cette formation.", 404: "Formation introuvable." },
+        fallback: "Erreur lors de la modification.",
+        parse: true,
       });
-
-      if (!response.ok) {
-        let message = httpMessage(
-          response.status,
-          {
-            401: "Non connecté. Veuillez vous reconnecter.",
-            403: "Vous ne pouvez pas modifier cette formation.",
-            404: "Formation introuvable.",
-          },
-          null
-        );
-        if (!message) {
-          message = "Erreur lors de la modification.";
-          try {
-            const err = await response.json();
-            message = err.error || err.message || message;
-          } catch (parseError) {
-            console.error(parseError);
-          }
-        }
-        throw new Error(message);
-      }
-
       setFormations(await fetchFormations());
-      setEditingFormation(null);
+      setEdit(null);
     } catch (err) {
-      setEditError(err.message);
+      patchEdit({ error: err.message });
     } finally {
-      setSavingEdit(false);
+      patchEdit({ saving: false });
     }
   };
 
-  const handleToggleFavori = async (formation) => {
-    if (togglingFavoriId || formation.statut !== "acceptee") return;
-    setTogglingFavoriId(formation.id);
-
+  /* ── Favori / inscription / suppression ── */
+  const toggleFavori = async (f) => {
+    if (busyFavori || f.statut !== "acceptee") return;
+    setBusyFavori(f.id);
     try {
-      const res = await apiFetch(`${API}/${formation.id}/favori`, "POST");
-      if (!res.ok) throw new Error("Impossible de mettre à jour les favoris.");
-      const updated = await res.json();
-      setFormations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      const res = await api(`${API}/${f.id}/favori`, { method: "POST", fallback: "Impossible de mettre à jour les favoris." });
+      syncFormation(await res.json());
     } catch (err) {
       console.error(err);
     } finally {
-      setTogglingFavoriId(null);
+      setBusyFavori(null);
     }
   };
 
-  const handleToggleInscription = async (formation) => {
-    if (inscribingId || formation.isMine || formation.statut !== "acceptee") return;
+  const toggleInscription = async (f) => {
+    if (busyInscription || f.isMine || f.statut !== "acceptee") return;
+    const already = Boolean(f.isInscrit);
+    if (!already && isFull(f)) return alert("Cette formation est complète.");
 
-    const isAlreadyInscrit = Boolean(formation.isInscrit);
-    const isComplet =
-      formation.capaciteMax != null && formation.nombreInscrits >= formation.capaciteMax;
-
-    if (!isAlreadyInscrit && isComplet) {
-      alert("Cette formation est complète.");
-      return;
-    }
-
-    setInscribingId(formation.id);
-
+    setBusyInscription(f.id);
     try {
-      const res = await apiFetch(
-        `${API}/${formation.id}/inscription`,
-        isAlreadyInscrit ? "DELETE" : "POST"
-      );
-
-      if (!res.ok) {
-        let msg = isAlreadyInscrit
-          ? "Impossible d'annuler votre inscription."
-          : "Impossible de finaliser l'inscription.";
-        try {
-          const errData = await res.json();
-          msg = errData.error || errData.message || msg;
-        } catch (parseErr) {
-          console.error(parseErr);
-        }
-        throw new Error(msg);
-      }
-
-      const updated = await res.json();
-      setFormations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      const res = await api(`${API}/${f.id}/inscription`, {
+        method: already ? "DELETE" : "POST",
+        fallback: already ? "Impossible d'annuler votre inscription." : "Impossible de finaliser l'inscription.",
+        parse: true,
+      });
+      syncFormation(await res.json());
     } catch (err) {
       console.error(err);
       alert(err.message);
     } finally {
-      setInscribingId(null);
+      setBusyInscription(null);
     }
   };
 
   const confirmDelete = async () => {
-    if (!toDelete) return;
-    setDeleting(true);
-    setDeleteError(null);
-
+    const { item } = del;
+    patchDel({ busy: true, error: null });
     try {
-      const res = await apiFetch(`${API}/${toDelete.id}`, "DELETE");
-      if (!res.ok) {
-        throw new Error(
-          httpMessage(
-            res.status,
-            {
-              401: "Non connecté. Veuillez vous reconnecter.",
-              403: "Vous ne pouvez pas supprimer cette formation.",
-              404: "Formation introuvable.",
-            },
-            "Erreur lors de la suppression."
-          )
-        );
-      }
-      setFormations((prev) => prev.filter((f) => f.id !== toDelete.id));
-      setToDelete(null);
+      await api(`${API}/${item.id}`, {
+        method: "DELETE",
+        msgs: { 401: AUTH_MSG, 403: "Vous ne pouvez pas supprimer cette formation.", 404: "Formation introuvable." },
+        fallback: "Erreur lors de la suppression.",
+      });
+      setFormations((prev) => prev.filter((f) => f.id !== item.id));
+      setDel(null);
     } catch (err) {
-      setDeleteError(err.message);
+      patchDel({ error: err.message });
     } finally {
-      setDeleting(false);
+      patchDel({ busy: false });
     }
   };
 
-  const openCalendar = (ref) => {
-    if (!ref.current) return;
-    if (typeof ref.current.showPicker === "function") ref.current.showPicker();
-    else {
-      ref.current.focus();
-      ref.current.click();
-    }
-  };
-
-  const handleTabChange = withReset(setActiveTab);
-  const handleSearchChange = withReset(setSearchQuery);
-
-  const countMine = formations.filter((f) => f.isMine).length;
-  const countAutres = formations.length - countMine;
-  const countInscrits = formations.filter((f) => f.isInscrit).length;
-  const countFavoris = formations.filter((f) => f.isFavori).length;
-
+  /* ── Filtrage, tri, pagination ── */
+  const { search, statut, specialite, niveau, langue, publicCible, sort, dateDebut, dateFin } = filters;
+  const q = search.trim().toLowerCase();
+  const tabTest = TABS.find((t) => t.key === activeTab).test;
   const unique = (fn) => [...new Set(formations.map(fn).filter(Boolean))];
-  const niveaux = unique((f) => f.niveau);
-  const langues = unique((f) => f.langue);
-  const publicsCibles = unique((f) => f.publicCible?.trim());
+  const orDefault = (list, def) => (list.length ? list : def);
 
-  const filteredFormations = formations.filter((f) => {
-    if (activeTab === "mine" && !f.isMine) return false;
-    if (activeTab === "autres" && f.isMine) return false;
-    if (activeTab === "inscrits" && !f.isInscrit) return false;
-    if (activeTab === "favoris" && !f.isFavori) return false;
-
-    const q = searchQuery.trim().toLowerCase();
-    if (
-      q &&
-      !(f.titre?.toLowerCase().includes(q) || f.specialite?.toLowerCase().includes(q) || f.publicCible?.toLowerCase().includes(q))
-    )
-      return false;
-
-    if (statutFilter && (f.statut || "en_attente") !== statutFilter) return false;
-    if (specialiteFilter && f.specialite !== specialiteFilter) return false;
-    if (niveauFilter && f.niveau !== niveauFilter) return false;
-    if (langueFilter && f.langue !== langueFilter) return false;
-    if (publicCibleFilter && f.publicCible?.trim() !== publicCibleFilter) return false;
-
-    if (sortBy === "gratuit" && !f.gratuit) return false;
-    if ((sortBy === "payant_asc" || sortBy === "payant_desc") && f.gratuit) return false;
-
-    if (dateDebutFilter) {
-      const d = toYMD(f.dateDebut);
-      if (!d || d < dateDebutFilter) return false;
-    }
-    if (dateFinFilter) {
-      const d = toYMD(f.dateFin);
-      if (!d || d > dateFinFilter) return false;
-    }
-    return true;
+  const filtered = formations.filter((f) => {
+    const d1 = toYMD(f.dateDebut);
+    const d2 = toYMD(f.dateFin);
+    return (
+      tabTest(f) &&
+      (!q || [f.titre, f.specialite, f.publicCible].some((v) => v?.toLowerCase().includes(q))) &&
+      (!statut || (f.statut || "en_attente") === statut) &&
+      (!specialite || f.specialite === specialite) &&
+      (!niveau || f.niveau === niveau) &&
+      (!langue || f.langue === langue) &&
+      (!publicCible || f.publicCible?.trim() === publicCible) &&
+      !(sort === "gratuit" && !f.gratuit) &&
+      !(["payant_asc", "payant_desc"].includes(sort) && f.gratuit) &&
+      (!dateDebut || (d1 && d1 >= dateDebut)) &&
+      (!dateFin || (d2 && d2 <= dateFin))
+    );
   });
 
-  const getPrix = (f) => Number(f.prix) || 0;
-  const getTime = (d) => (d ? new Date(d).getTime() : 0);
+  const num = (v) => Number(v) || 0;
+  const time = (d) => (d ? new Date(d).getTime() : 0);
   const cmp = (a, b) => (a || "").localeCompare(b || "", "fr", { sensitivity: "base" });
-  const textSorts = { specialite: "specialite", langue: "langue", publicCible: "publicCible" };
 
-  const sortedFormations = [...filteredFormations].sort((a, b) => {
-    if (sortBy === "payant_asc") return getPrix(a) - getPrix(b);
-    if (sortBy === "payant_desc") return getPrix(b) - getPrix(a);
-    if (sortBy === "niveau_asc") return (NIVEAUX_ORDRE[a.niveau] || 99) - (NIVEAUX_ORDRE[b.niveau] || 99);
-    if (sortBy === "niveau_desc") return (NIVEAUX_ORDRE[b.niveau] || 0) - (NIVEAUX_ORDRE[a.niveau] || 0);
-
-    const [key, dir] = sortBy.split("_");
-    if (textSorts[key] && (dir === "asc" || dir === "desc")) {
+  const sorted = [...filtered].sort((a, b) => {
+    switch (sort) {
+      case "note_desc": return num(b.moyenneNote) - num(a.moyenneNote);
+      case "payant_asc": return num(a.prix) - num(b.prix);
+      case "payant_desc": return num(b.prix) - num(a.prix);
+      case "niveau_asc": return (NIVEAUX_ORDRE[a.niveau] || 99) - (NIVEAUX_ORDRE[b.niveau] || 99);
+      case "niveau_desc": return (NIVEAUX_ORDRE[b.niveau] || 0) - (NIVEAUX_ORDRE[a.niveau] || 0);
+      default: break;
+    }
+    const [key, dir] = sort.split("_");
+    if (TEXT_SORTS.includes(key) && (dir === "asc" || dir === "desc")) {
       return dir === "asc" ? cmp(a[key], b[key]) : cmp(b[key], a[key]);
     }
-
-    if (dateDebutFilter) return getTime(a.dateDebut) - getTime(b.dateDebut);
-    if (dateFinFilter) return getTime(a.dateFin) - getTime(b.dateFin);
+    if (dateDebut) return time(a.dateDebut) - time(b.dateDebut);
+    if (dateFin) return time(a.dateFin) - time(b.dateFin);
     return 0;
   });
 
-  const totalPages = Math.max(1, Math.ceil(sortedFormations.length / ITEMS_PER_PAGE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedFormations = sortedFormations.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(sorted.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const visible = sorted.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+  const hasActiveFilter = activeTab !== "toutes" || Object.values(filters).some(Boolean);
 
-  const handlePageChange = (page) => {
-    setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  const selects = [
+    { key: "statut", label: "Filtrer par statut", all: "Statut : Tous", width: "sm:w-44", Icon: Filter,
+      opts: [["acceptee", "Acceptée"], ["en_attente", "En attente"], ["refusee", "Refusée"]] },
+    { key: "specialite", label: "Filtrer par spécialité", all: "Spécialité : Toutes", width: "sm:w-48", opts: SPECIALITES },
+    { key: "niveau", label: "Filtrer par niveau", all: "Niveau : Tous", width: "sm:w-44",
+      opts: orDefault(unique((f) => f.niveau), NIVEAUX) },
+    { key: "langue", label: "Filtrer par langue", all: "Langue : Toutes", width: "sm:w-44",
+      opts: orDefault(unique((f) => f.langue), LANGUES) },
+    { key: "publicCible", label: "Filtrer par public cible", all: "Public cible : Tous", width: "sm:w-52",
+      opts: unique((f) => f.publicCible?.trim()) },
+    { key: "sort", label: "Trier les formations", width: "sm:w-56", Icon: ArrowUpDown, opts: SORT_OPTIONS },
+  ];
 
-  const hasActiveFilter = Boolean(
-    activeTab !== "toutes" || searchQuery || statutFilter || specialiteFilter || niveauFilter ||
-      langueFilter || publicCibleFilter || sortBy || dateDebutFilter || dateFinFilter
+  /* ── Inscrits filtrés ── */
+  const iq = ins?.search.trim().toLowerCase();
+  const filteredInscrits = (ins?.list || []).filter(
+    (p) => !iq || ["email", "nom", "prenom", "profil"].some((k) => p[k]?.toLowerCase().includes(iq))
   );
 
-  const resetAllFilters = () => {
-    setCurrentPage(1);
-    setActiveTab("toutes");
-    [setSearchQuery, setStatutFilter, setSpecialiteFilter, setNiveauFilter, setLangueFilter,
-      setPublicCibleFilter, setSortBy, setDateDebutFilter, setDateFinFilter].forEach((s) => s(""));
-  };
-
-  const filteredInscrits = inscritsList.filter((item) => {
-    const q = inscritsSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.email?.toLowerCase().includes(q) ||
-      item.nom?.toLowerCase().includes(q) ||
-      item.prenom?.toLowerCase().includes(q) ||
-      item.profil?.toLowerCase().includes(q)
-    );
-  });
+  /* ── Champs du formulaire d'édition ── */
+  const field = (name, label, { as: As = "input", ...props } = {}) => (
+    <div>
+      <label className={labelClass}>{label}</label>
+      <As name={name} value={edit.form[name]} onChange={handleEditChange} className={inputClass} {...props} />
+    </div>
+  );
 
   if (loading) {
     return <div className="flex h-64 items-center justify-center text-[#737873]">Chargement des formations...</div>;
   }
-
-  const tabs = [
-    { key: "toutes", label: `Toutes (${formations.length})` },
-    { key: "mine", label: `Mes formations (${countMine})` },
-    { key: "autres", label: `Formations confrères (${countAutres})` },
-    { key: "inscrits", label: `Mes inscriptions (${countInscrits})`, check: true },
-    { key: "favoris", label: `Mes favoris (${countFavoris})`, heart: true },
-  ];
-
-  const sortOptions = [
-    ["", "Trier par : Défaut"],
-    ["niveau_asc", "Niveau : Débutant → Avancé"],
-    ["niveau_desc", "Niveau : Avancé → Débutant"],
-    ["specialite_asc", "Spécialité : A → Z"],
-    ["specialite_desc", "Spécialité : Z → A"],
-    ["langue_asc", "Langue : A → Z"],
-    ["langue_desc", "Langue : Z → A"],
-    ["publicCible_asc", "Public cible : A → Z"],
-    ["publicCible_desc", "Public cible : Z → A"],
-    ["gratuit", "Tarif : Gratuit uniquement"],
-    ["payant_asc", "Prix : Croissant"],
-    ["payant_desc", "Prix : Décroissant"],
-  ];
-
-  const options = (list) => list.map((v) => <option key={v} value={v}>{v}</option>);
-
-  const editInput = (name, props = {}) => (
-    <input name={name} value={editForm[name]} onChange={handleEditChange} className={inputClass} {...props} />
-  );
-  const editSelect = (name, children) => (
-    <select name={name} value={editForm[name]} onChange={handleEditChange} className={inputClass}>
-      {children}
-    </select>
-  );
-  const editTextarea = (name, rows, props = {}) => (
-    <textarea name={name} rows={rows} value={editForm[name]} onChange={handleEditChange} className={inputClass} {...props} />
-  );
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] py-10">
@@ -681,118 +831,51 @@ export default function MesFormations() {
         {!error && formations.length > 0 && (
           <>
             <div className="mb-6 flex flex-wrap gap-2 border-b border-[#E6E1D5] pb-4">
-              {tabs.map(({ key, label, heart, check }) => (
+              {TABS.map(({ key, label, test, Icon, on, off }) => (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => handleTabChange(key)}
-                  className={`rounded-xl px-4 py-2 text-sm font-medium transition ${heart || check ? "inline-flex items-center gap-1.5" : ""} ${
+                  onClick={() => changeTab(key)}
+                  className={`rounded-xl px-4 py-2 text-sm font-medium transition ${Icon ? "inline-flex items-center gap-1.5" : ""} ${
                     activeTab === key
                       ? "bg-[#0F3D3E] text-white shadow-sm"
                       : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#F3EFE6]"
                   }`}
                 >
-                  {check && (
-                    <CheckCircle2 size={15} className={activeTab === key ? "text-emerald-300" : "text-[#2A6B59]"} />
-                  )}
-                  {heart && (
-                    <Heart size={15} className={activeTab === key ? "fill-red-400 text-red-400" : "text-red-500"} />
-                  )}
-                  {label}
+                  {Icon && <Icon size={15} className={activeTab === key ? on : off} />}
+                  {label} ({formations.filter(test).length})
                 </button>
               ))}
             </div>
 
-            <div className="mb-6 flex flex-col gap-3">
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="relative w-full xl:max-w-xs">
-                  <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => handleSearchChange(e.target.value)}
-                    placeholder="Rechercher par titre, spécialité, public..."
-                    className="w-full rounded-xl border border-[#E6E1D5] bg-white py-2.5 pl-10 pr-10 text-sm text-[#0F3D3E] placeholder-[#737873] shadow-sm transition focus:border-[#0F3D3E] focus:outline-none"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => handleSearchChange("")}
-                      aria-label="Effacer la recherche"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737873] hover:text-[#0F3D3E]"
-                    >
-                      <X size={16} />
-                    </button>
-                  )}
-                </div>
+            <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <SearchBox
+                value={search}
+                onChange={setFilter("search")}
+                placeholder="Rechercher par titre, spécialité, public..."
+                wrapCls="w-full xl:max-w-xs"
+                inputCls="bg-white py-2.5 pl-10 pr-10 shadow-sm transition"
+              />
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <FilterSelect value={statutFilter} onChange={withReset(setStatutFilter)} label="Filtrer par statut" width="sm:w-44" icon={Filter}>
-                    <option value="">Statut : Tous</option>
-                    <option value="acceptee">Acceptée</option>
-                    <option value="en_attente">En attente</option>
-                    <option value="refusee">Refusée</option>
-                  </FilterSelect>
+              <div className="flex flex-wrap items-center gap-3">
+                {selects.filter((s) => s.opts.length > 0).map(({ key, ...s }) => (
+                  <FilterSelect key={key} value={filters[key]} onChange={setFilter(key)} {...s} />
+                ))}
 
-                  <FilterSelect value={specialiteFilter} onChange={withReset(setSpecialiteFilter)} label="Filtrer par spécialité" width="sm:w-48">
-                    <option value="">Spécialité : Toutes</option>
-                    {options(SPECIALITES)}
-                  </FilterSelect>
+                {[["dateDebut", "début"], ["dateFin", "fin"]].map(([key, label]) => (
+                  <DateFilter key={key} inputRef={dateRefs[key]} value={filters[key]} onChange={setFilter(key)} label={label} />
+                ))}
 
-                  <FilterSelect value={niveauFilter} onChange={withReset(setNiveauFilter)} label="Filtrer par niveau" width="sm:w-44">
-                    <option value="">Niveau : Tous</option>
-                    {options(niveaux.length > 0 ? niveaux : ["Débutant", "Intermédiaire", "Avancé"])}
-                  </FilterSelect>
-
-                  <FilterSelect value={langueFilter} onChange={withReset(setLangueFilter)} label="Filtrer par langue" width="sm:w-44">
-                    <option value="">Langue : Toutes</option>
-                    {options(langues.length > 0 ? langues : ["Français", "Anglais", "Arabe"])}
-                  </FilterSelect>
-
-                  {publicsCibles.length > 0 && (
-                    <FilterSelect value={publicCibleFilter} onChange={withReset(setPublicCibleFilter)} label="Filtrer par public cible" width="sm:w-52">
-                      <option value="">Public cible : Tous</option>
-                      {options(publicsCibles)}
-                    </FilterSelect>
-                  )}
-
-                  <FilterSelect value={sortBy} onChange={withReset(setSortBy)} label="Trier les formations" width="sm:w-56" icon={ArrowUpDown}>
-                    {sortOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </FilterSelect>
-
-                  <DateFilter
-                    inputRef={dateDebutInputRef}
-                    value={dateDebutFilter}
-                    onChange={withReset(setDateDebutFilter)}
-                    onOpen={() => openCalendar(dateDebutInputRef)}
-                    onClear={() => withReset(setDateDebutFilter)("")}
-                    prefix="Début"
-                    placeholder="Date début"
-                    clearLabel="Effacer la date de début"
-                  />
-
-                  <DateFilter
-                    inputRef={dateFinInputRef}
-                    value={dateFinFilter}
-                    onChange={withReset(setDateFinFilter)}
-                    onOpen={() => openCalendar(dateFinInputRef)}
-                    onClear={() => withReset(setDateFinFilter)("")}
-                    prefix="Fin"
-                    placeholder="Date fin"
-                    clearLabel="Effacer la date de fin"
-                  />
-
-                  {hasActiveFilter && (
-                    <button
-                      type="button"
-                      onClick={resetAllFilters}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-3.5 py-2.5 text-sm font-medium text-[#737873] transition hover:bg-[#F3EFE6] hover:text-[#0F3D3E]"
-                    >
-                      <X size={15} />
-                      Réinitialiser
-                    </button>
-                  )}
-                </div>
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-3.5 py-2.5 text-sm font-medium text-[#737873] transition hover:bg-[#F3EFE6] hover:text-[#0F3D3E]"
+                  >
+                    <X size={15} />
+                    Réinitialiser
+                  </button>
+                )}
               </div>
             </div>
           </>
@@ -808,7 +891,7 @@ export default function MesFormations() {
               Créer votre première formation →
             </Link>
           </div>
-        ) : !error && sortedFormations.length === 0 ? (
+        ) : !error && sorted.length === 0 ? (
           <div className={emptyBox}>
             <Filter className="mx-auto h-10 w-10 text-[#737873]" />
             <p className="mt-4 text-[#737873]">Aucune formation trouvée avec les critères sélectionnés.</p>
@@ -821,452 +904,197 @@ export default function MesFormations() {
         ) : (
           <>
             <div className="grid gap-6 sm:grid-cols-2">
-              {paginatedFormations.map((f) => {
-                const statut = STATUT_UI[f.statut] || STATUT_UI.en_attente;
-                const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
-                const isComplet = f.capaciteMax != null && f.nombreInscrits >= f.capaciteMax;
-                const isInscribing = inscribingId === f.id;
-                const inscritsCountText = f.capaciteMax != null
-                  ? `${f.nombreInscrits ?? 0}/${f.capaciteMax} inscrits`
-                  : `${f.nombreInscrits ?? 0} inscrits`;
-
-                return (
-                  <div key={f.id} className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:shadow-md">
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {f.isMine ? (
-                          <span className={`${tagCls} ${statut.cls}`}>{statut.label}</span>
-                        ) : (
-                          <span className={`inline-flex items-center gap-1 bg-[#F3EFE6] text-[#0F3D3E] ${tagCls}`}>
-                            <UserCheck size={12} />
-                            Confrère
-                          </span>
-                        )}
-                        {f.isInscrit && (
-                          <span className={`inline-flex items-center gap-1 bg-[#0F3D3E] text-white ${tagCls}`}>
-                            <Check size={12} /> Inscrit
-                          </span>
-                        )}
-                        {f.specialite && <span className={`bg-[#F3EFE6] text-[#0F3D3E] ${tagCls}`}>{f.specialite}</span>}
-                        {f.niveau && <span className={`bg-[#FAF8F5] text-[#737873] ${tagCls}`}>{f.niveau}</span>}
-                      </div>
-
-                      {f.statut === "acceptee" && (
-                        <button
-                          type="button"
-                          disabled={togglingFavoriId === f.id}
-                          onClick={() => handleToggleFavori(f)}
-                          title={favLabel}
-                          aria-label={favLabel}
-                          className={`rounded-full p-2 transition ${
-                            f.isFavori
-                              ? "bg-red-50 text-red-600 hover:bg-red-100"
-                              : "bg-[#FAF8F5] text-[#737873] hover:bg-[#F3EFE6] hover:text-red-500"
-                          } disabled:opacity-50`}
-                        >
-                          <Heart size={16} className={f.isFavori ? "fill-red-500 text-red-500" : ""} />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="line-clamp-2 font-semibold text-[#0F3D3E]">{f.titre}</h3>
-                      {f.gratuit ? (
-                        <span className={`bg-green-100 text-green-700 ${tagCls}`}>Gratuit</span>
-                      ) : (
-                        <span className={`whitespace-nowrap bg-[#FAF8F5] text-[#0F3D3E] ${tagCls}`}>{f.prix} DT</span>
-                      )}
-                    </div>
-
-                    {!f.isMine && f.createdBy && (
-                      <p className="mt-1 truncate text-xs text-[#737873]">
-                        Proposée par : <span className="font-medium text-[#0F3D3E]">{f.createdBy}</span>
-                      </p>
-                    )}
-
-                    <p className="mt-2 line-clamp-2 text-sm text-[#737873]">{f.description}</p>
-
-                    <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#737873]">
-                      <span className={metaCls}><Clock size={14} /> {f.duree}h</span>
-                      {f.langue && <span className={metaCls}><Globe size={14} /> {f.langue}</span>}
-                      {f.publicCible && <span className={metaCls}><UserCheck size={14} /> {f.publicCible}</span>}
-                      {f.isMine ? (
-                        <button
-                          type="button"
-                          onClick={() => openInscritsModal(f)}
-                          className={`${metaCls} underline decoration-dotted underline-offset-2 transition hover:text-[#0F3D3E] ${
-                            isComplet ? "font-semibold text-red-600" : "font-medium text-[#0F3D3E]"
-                          }`}
-                        >
-                          <Users size={14} />
-                          {inscritsCountText}
-                        </button>
-                      ) : (
-                        <span className={`${metaCls} ${isComplet ? "font-semibold text-red-600" : ""}`}>
-                          <Users size={14} />
-                          {inscritsCountText}
-                        </span>
-                      )}
-                      {f.dateDebut && (
-                        <span className={metaCls}>
-                          <Calendar size={14} /> {formatDate(f.dateDebut)}
-                          {f.dateFin && ` → ${formatDate(f.dateFin)}`}
-                          {(f.heureDebut || f.heureFin) && ` (${f.heureDebut || "?"}-${f.heureFin || "?"})`}
-                        </span>
-                      )}
-                    </div>
-
-                    {f.isMine && f.statut === "refusee" && f.motifRefus && (
-                      <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                        <p className="flex items-center gap-1 font-semibold">
-                          <AlertCircle size={13} /> Motif du refus :
-                        </p>
-                        <p className="mt-1">{f.motifRefus}</p>
-                      </div>
-                    )}
-
-                    <div className="mt-auto pt-5">
-                      <div className="flex flex-wrap gap-2 border-t border-[#E6E1D5] pt-4">
-                        <Link
-                          to={`/dashboard/medecin/formations/${f.id}`}
-                          className={`${cardBtn} border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]`}
-                        >
-                          <Eye size={14} /> Voir
-                        </Link>
-                        {!f.isMine && f.statut === "acceptee" && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleInscription(f)}
-                            disabled={isInscribing || (!f.isInscrit && isComplet)}
-                            className={`${cardBtn} disabled:cursor-not-allowed disabled:opacity-50 ${
-                              f.isInscrit
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                                : isComplet
-                                  ? "border-gray-200 bg-gray-100 text-gray-500"
-                                  : "border-[#0F3D3E] bg-[#0F3D3E] text-white hover:bg-[#082829]"
-                            }`}
-                          >
-                            {isInscribing ? (
-                              <Loader2 size={14} className="animate-spin" />
-                            ) : f.isInscrit ? (
-                              <>
-                                <CheckCircle2 size={14} /> Inscrit (Annuler)
-                              </>
-                            ) : isComplet ? (
-                              "Complet"
-                            ) : (
-                              <>
-                                <UserPlus size={14} /> S'inscrire
-                              </>
-                            )}
-                          </button>
-                        )}
-                        {f.isMine && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openInscritsModal(f)}
-                              className={`${cardBtn} border-[#0F3D3E]/20 bg-[#F3EFE6]/60 text-[#0F3D3E] hover:bg-[#F3EFE6]`}
-                            >
-                              <Users size={14} /> Inscrits ({f.nombreInscrits ?? 0})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(f)}
-                              className={`${cardBtn} border-[#E6E1D5] text-[#0F3D3E] hover:bg-[#FAF8F5]`}
-                            >
-                              <Pencil size={14} /> Modifier
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { setDeleteError(null); setToDelete(f); }}
-                              className={`${cardBtn} border-red-200 text-red-600 hover:bg-red-50`}
-                            >
-                              <Trash2 size={14} /> Supprimer
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              {visible.map((f) => (
+                <FormationCard
+                  key={f.id}
+                  f={f}
+                  busyFavori={busyFavori}
+                  busyInscription={busyInscription}
+                  onFavori={toggleFavori}
+                  onInscription={toggleInscription}
+                  onAvis={setAvisFormation}
+                  onInscrits={openInscrits}
+                  onEdit={openEdit}
+                  onDelete={(item) => setDel({ item, busy: false, error: null })}
+                />
+              ))}
             </div>
-
-            <Pagination
-              currentPage={safePage}
-              totalPages={totalPages}
-              totalItems={sortedFormations.length}
-              onPageChange={handlePageChange}
-            />
+            <Pagination currentPage={safePage} totalPages={totalPages} totalItems={sorted.length} onPageChange={changePage} />
           </>
         )}
       </div>
 
-      {inscritsModalFormation && (
-        <Modal className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white shadow-2xl">
-          <div className="flex items-start justify-between gap-4 border-b border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
-            <div>
-              <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">Liste des inscrits</h2>
-              <p className="mt-0.5 line-clamp-1 text-xs text-[#737873]">
-                {inscritsModalFormation.titre} •{" "}
-                <span className="font-semibold text-[#0F3D3E]">
-                  {inscritsModalFormation.capaciteMax != null
-                    ? `${inscritsList.length} / ${inscritsModalFormation.capaciteMax} places`
-                    : `${inscritsList.length} inscrit(s)`}
-                </span>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={closeInscritsModal}
-              aria-label="Fermer"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E1D5] bg-white text-[#0F3D3E] transition hover:bg-[#F3EFE6]"
-            >
-              <X size={18} />
-            </button>
-          </div>
+      {/* Modal : Notes & avis */}
+      {avisFormation && (
+        <Modal title="Notes & Avis" subtitle={avisFormation.titre} onClose={() => setAvisFormation(null)}>
+          <FormationAvisSection formation={avisFormation} onFormationUpdated={syncFormation} />
+        </Modal>
+      )}
 
-          {!loadingInscrits && !inscritsError && inscritsList.length > 0 && (
-            <div className="border-b border-[#E6E1D5] bg-white px-6 py-3">
-              <div className="relative">
-                <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737873]" />
-                <input
-                  type="text"
-                  value={inscritsSearch}
-                  onChange={(e) => setInscritsSearch(e.target.value)}
+      {/* Modal : Liste des inscrits */}
+      {ins && (
+        <Modal
+          title="Liste des inscrits"
+          onClose={() => setIns(null)}
+          subtitle={
+            <>
+              {ins.formation.titre} •{" "}
+              <span className="font-semibold text-[#0F3D3E]">
+                {ins.formation.capaciteMax != null
+                  ? `${ins.list.length} / ${ins.formation.capaciteMax} places`
+                  : `${ins.list.length} inscrit(s)`}
+              </span>
+            </>
+          }
+          toolbar={
+            !ins.loading && !ins.error && ins.list.length > 0 && (
+              <div className="border-b border-[#E6E1D5] bg-white px-6 py-3">
+                <SearchBox
+                  value={ins.search}
+                  onChange={(v) => patchIns({ search: v })}
                   placeholder="Rechercher un participant par nom, email ou profil..."
-                  className="w-full rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] py-2 pl-9 pr-9 text-sm text-[#0F3D3E] placeholder-[#737873] focus:border-[#0F3D3E] focus:bg-white focus:outline-none"
+                  size={16}
+                  inputCls="bg-[#FAF8F5] py-2 pl-9 pr-9 focus:bg-white"
                 />
-                {inscritsSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setInscritsSearch("")}
-                    aria-label="Effacer la recherche"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737873] hover:text-[#0F3D3E]"
+              </div>
+            )
+          }
+        >
+          {ins.loading ? (
+            <Loading height="h-40" text="Chargement de la liste des inscrits..." />
+          ) : ins.error ? (
+            <div className={errBox}>{ins.error}</div>
+          ) : ins.list.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-[#FAF8F5] py-12 text-center">
+              <Users className="mx-auto h-10 w-10 text-[#737873]" />
+              <p className="mt-3 text-sm font-medium text-[#0F3D3E]">Aucun inscrit pour le moment</p>
+              <p className="mt-1 text-xs text-[#737873]">
+                Les participants apparaîtront ici dès leur inscription à votre formation.
+              </p>
+            </div>
+          ) : filteredInscrits.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[#737873]">Aucun inscrit ne correspond à votre recherche.</p>
+          ) : (
+            <ul className="divide-y divide-[#E6E1D5] rounded-xl border border-[#E6E1D5] bg-white">
+              {filteredInscrits.map((p, i) => {
+                const fullName = `${p.prenom || ""} ${p.nom || ""}`.trim();
+                return (
+                  <li
+                    key={p.email || i}
+                    className="flex flex-col justify-between gap-3 px-4 py-3.5 transition hover:bg-[#FAF8F5] sm:flex-row sm:items-center"
                   >
-                    <X size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="flex-1 overflow-y-auto p-6">
-            {loadingInscrits ? (
-              <div className="flex h-40 items-center justify-center gap-2 text-sm text-[#737873]">
-                <Loader2 size={18} className="animate-spin" />
-                Chargement de la liste des inscrits...
-              </div>
-            ) : inscritsError ? (
-              <div className={errBox}>{inscritsError}</div>
-            ) : inscritsList.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-[#FAF8F5] py-12 text-center">
-                <Users className="mx-auto h-10 w-10 text-[#737873]" />
-                <p className="mt-3 text-sm font-medium text-[#0F3D3E]">Aucun inscrit pour le moment</p>
-                <p className="mt-1 text-xs text-[#737873]">
-                  Les participants apparaîtront ici dès leur inscription à votre formation.
-                </p>
-              </div>
-            ) : filteredInscrits.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[#737873]">
-                Aucun inscrit ne correspond à votre recherche.
-              </p>
-            ) : (
-              <ul className="divide-y divide-[#E6E1D5] rounded-xl border border-[#E6E1D5] bg-white">
-                {filteredInscrits.map((participant, index) => {
-                  const fullName = `${participant.prenom || ""} ${participant.nom || ""}`.trim();
-                  const initial = (fullName || participant.email || "?").charAt(0).toUpperCase();
-
-                  return (
-                    <li
-                      key={participant.email || index}
-                      className="flex flex-col justify-between gap-3 px-4 py-3.5 transition hover:bg-[#FAF8F5] sm:flex-row sm:items-center"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F3D3E] text-sm font-semibold text-white">
-                          {initial}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#0F3D3E]">
-                            {fullName || participant.email}
-                          </p>
-                          <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[#737873]">
-                            <Mail size={12} className="shrink-0" />
-                            <span className="truncate">{participant.email}</span>
-                          </p>
-                        </div>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F3D3E] text-sm font-semibold text-white">
+                        {(fullName || p.email || "?").charAt(0).toUpperCase()}
                       </div>
-
-                      <span
-                        className={`self-start rounded-full px-3 py-1 text-xs font-medium sm:self-center ${
-                          participant.profil === "Médecin"
-                            ? "bg-[#F3EFE6] text-[#0F3D3E]"
-                            : participant.profil === "Étudiant"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-gray-100 text-gray-700"
-                        }`}
-                      >
-                        {participant.profil}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          <div className="flex justify-end border-t border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
-            <button type="button" onClick={closeInscritsModal} className={modalBtn}>
-              Fermer
-            </button>
-          </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#0F3D3E]">{fullName || p.email}</p>
+                        <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[#737873]">
+                          <Mail size={12} className="shrink-0" />
+                          <span className="truncate">{p.email}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`self-start rounded-full px-3 py-1 text-xs font-medium sm:self-center ${PROFIL_CLS[p.profil] || "bg-gray-100 text-gray-700"}`}>
+                      {p.profil}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Modal>
       )}
 
-      {editingFormation && (
-        <Modal className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white shadow-2xl">
-          <div className="flex items-start justify-between gap-4 border-b border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4">
-            <div>
-              <h2 className="font-serif text-xl font-semibold text-[#0F3D3E]">Modifier la formation</h2>
-              <p className="text-xs text-[#737873]">
-                Après modification, la formation sera de nouveau soumise à validation
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={savingEdit}
-              onClick={closeEditModal}
-              aria-label="Fermer"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E1D5] bg-white text-[#0F3D3E] transition hover:bg-[#F3EFE6] disabled:opacity-60"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-6 sm:p-8">
-            {loadingEdit ? (
-              <div className="flex h-48 items-center justify-center gap-2 text-sm text-[#737873]">
-                <Loader2 size={18} className="animate-spin" />
-                Chargement des détails de la formation...
-              </div>
-            ) : editLoadFailed ? (
-              <div className={errBox}>{editError}</div>
-            ) : (
-              <form id="edit-formation-form" onSubmit={handleEditSubmit} className="space-y-6">
-                {editError && <div className={errBox}>{editError}</div>}
-
-                <Field label="Titre de la formation *">
-                  {editInput("titre", { type: "text", required: true, placeholder: "Ex: Gestes d'urgence et réanimation cardio-pulmonaire" })}
-                </Field>
-
-                <div className="grid gap-6 sm:grid-cols-3">
-                  <Field label="Spécialité">
-                    {editSelect("specialite", <><option value="">Sélectionner...</option>{options(SPECIALITES)}</>)}
-                  </Field>
-                  <Field label="Niveau">
-                    {editSelect("niveau", <><option value="">Sélectionner...</option>{options(["Débutant", "Intermédiaire", "Avancé"])}</>)}
-                  </Field>
-                  <Field label="Langue">{editSelect("langue", options(["Français", "Anglais", "Arabe"]))}</Field>
-                </div>
-
-                <Field label="Public cible">
-                  {editInput("publicCible", { type: "text", placeholder: "Ex: Étudiants en médecine (DCEM2 - Internes), médecins généralistes" })}
-                </Field>
-
-                <Field label="Description *">
-                  {editTextarea("description", 4, { required: true, placeholder: "Décrivez le contenu de la formation..." })}
-                </Field>
-
-                <Field label="Programme détaillé">
-                  {editTextarea("programme", 5, { placeholder: "Module 1 : ...\nModule 2 : ..." })}
-                </Field>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <Field label="Durée (heures) *">
-                    {editInput("duree", { type: "number", required: true, min: "1", placeholder: "Ex: 40" })}
-                  </Field>
-                  <Field label="Capacité maximale (places)">
-                    {editInput("capaciteMax", { type: "number", min: "1", placeholder: "Ex: 30" })}
-                  </Field>
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <Field label="Date de début">{editInput("dateDebut", { type: "date" })}</Field>
-                  <Field label="Date de fin">
-                    {editInput("dateFin", { type: "date", min: editForm.dateDebut || undefined })}
-                  </Field>
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <Field label="Heure de début">{editInput("heureDebut", { type: "time" })}</Field>
-                  <Field label="Heure de fin">{editInput("heureFin", { type: "time" })}</Field>
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <Field label="Prix (DT)">
-                    <input
-                      type="number"
-                      name="prix"
-                      min="0"
-                      step="0.01"
-                      value={editForm.prix}
-                      onChange={handleEditChange}
-                      disabled={editForm.gratuit}
-                      className={`${inputClass} disabled:opacity-50`}
-                      placeholder="0.00"
-                    />
-                  </Field>
-                  <div className="flex items-end">
-                    <label className="flex cursor-pointer select-none items-center gap-3">
-                      <input
-                        type="checkbox"
-                        name="gratuit"
-                        checked={editForm.gratuit}
-                        onChange={handleEditChange}
-                        className="h-5 w-5 rounded border-[#E6E1D5] text-[#0F3D3E] focus:ring-[#0F3D3E]"
-                      />
-                      <span className="text-sm font-medium text-[#0F3D3E]">Formation gratuite</span>
-                    </label>
-                  </div>
-                </div>
-
-                <Field label="Objectifs pédagogiques">
-                  {editTextarea("objectifs", 3, { placeholder: "Ce que l'étudiant saura faire à la fin de la formation..." })}
-                </Field>
-              </form>
-            )}
-          </div>
-
-          <div className="flex flex-col-reverse gap-3 border-t border-[#E6E1D5] bg-[#FAF8F5] px-6 py-4 sm:flex-row sm:justify-end">
-            <button type="button" disabled={savingEdit} onClick={closeEditModal} className={modalBtn}>
-              Annuler
-            </button>
-            {!loadingEdit && !editLoadFailed && (
-              <button
-                type="submit"
-                form="edit-formation-form"
-                disabled={savingEdit}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#0F3D3E]/20 transition hover:bg-[#082829] disabled:opacity-60"
-              >
-                {savingEdit ? (
-                  <>
-                    <Loader2 size={18} className="animate-spin" />
-                    Enregistrement...
-                  </>
-                ) : (
-                  <>
-                    <Save size={18} />
-                    Enregistrer les modifications
-                  </>
-                )}
+      {/* Modal : Modifier la formation */}
+      {edit && (
+        <Modal
+          wide
+          title="Modifier la formation"
+          subtitle="Après modification, la formation sera de nouveau soumise à validation"
+          onClose={closeEdit}
+          closeDisabled={edit.saving}
+          footer={
+            <>
+              <button type="button" disabled={edit.saving} onClick={closeEdit} className={modalBtn}>
+                Annuler
               </button>
-            )}
-          </div>
+              {!edit.loading && !edit.failed && (
+                <button
+                  type="submit"
+                  form="edit-formation-form"
+                  disabled={edit.saving}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#0F3D3E]/20 transition hover:bg-[#082829] disabled:opacity-60"
+                >
+                  {edit.saving ? (
+                    <><Loader2 size={18} className="animate-spin" /> Enregistrement...</>
+                  ) : (
+                    <><Save size={18} /> Enregistrer les modifications</>
+                  )}
+                </button>
+              )}
+            </>
+          }
+        >
+          {edit.loading ? (
+            <Loading height="h-48" text="Chargement des détails de la formation..." />
+          ) : edit.failed ? (
+            <div className={errBox}>{edit.error}</div>
+          ) : (
+            <form id="edit-formation-form" onSubmit={handleEditSubmit} className="space-y-6">
+              {edit.error && <div className={errBox}>{edit.error}</div>}
+
+              {field("titre", "Titre de la formation *", { type: "text", required: true, placeholder: "Ex: Gestes d'urgence et réanimation cardio-pulmonaire" })}
+
+              <div className="grid gap-6 sm:grid-cols-3">
+                {field("specialite", "Spécialité", { as: "select", children: <Options list={SPECIALITES} empty="Sélectionner..." /> })}
+                {field("niveau", "Niveau", { as: "select", children: <Options list={NIVEAUX} empty="Sélectionner..." /> })}
+                {field("langue", "Langue", { as: "select", children: <Options list={LANGUES} /> })}
+              </div>
+
+              {field("publicCible", "Public cible", { type: "text", placeholder: "Ex: Étudiants en médecine (DCEM2 - Internes), médecins généralistes" })}
+              {field("description", "Description *", { as: "textarea", rows: 4, required: true, placeholder: "Décrivez le contenu de la formation..." })}
+              {field("programme", "Programme détaillé", { as: "textarea", rows: 5, placeholder: "Module 1 : ...\nModule 2 : ..." })}
+
+              <div className={grid2}>
+                {field("duree", "Durée (heures) *", { type: "number", required: true, min: "1", placeholder: "Ex: 40" })}
+                {field("capaciteMax", "Capacité maximale (places)", { type: "number", min: "1", placeholder: "Ex: 30" })}
+              </div>
+
+              <div className={grid2}>
+                {field("dateDebut", "Date de début", { type: "date" })}
+                {field("dateFin", "Date de fin", { type: "date", min: edit.form.dateDebut || undefined })}
+              </div>
+
+              <div className={grid2}>
+                {field("heureDebut", "Heure de début", { type: "time" })}
+                {field("heureFin", "Heure de fin", { type: "time" })}
+              </div>
+
+              <div className={grid2}>
+                {field("prix", "Prix (DT)", { type: "number", min: "0", step: "0.01", disabled: edit.form.gratuit, placeholder: "0.00" })}
+                <div className="flex items-end">
+                  <label className="flex cursor-pointer select-none items-center gap-3">
+                    <input
+                      type="checkbox"
+                      name="gratuit"
+                      checked={edit.form.gratuit}
+                      onChange={handleEditChange}
+                      className="h-5 w-5 rounded border-[#E6E1D5] text-[#0F3D3E] focus:ring-[#0F3D3E]"
+                    />
+                    <span className="text-sm font-medium text-[#0F3D3E]">Formation gratuite</span>
+                  </label>
+                </div>
+              </div>
+
+              {field("objectifs", "Objectifs pédagogiques", { as: "textarea", rows: 3, placeholder: "Ce que l'étudiant saura faire à la fin de la formation..." })}
+            </form>
+          )}
         </Modal>
       )}
 
-      {toDelete && (
+      {/* Modal : Confirmation de suppression */}
+      {del && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start gap-3">
@@ -1276,32 +1104,25 @@ export default function MesFormations() {
               <div>
                 <h2 className="font-semibold text-[#0F3D3E]">Supprimer la formation ?</h2>
                 <p className="mt-1 text-sm text-[#737873]">
-                  « {toDelete.titre} » sera définitivement supprimée. Cette action est irréversible.
+                  « {del.item.titre} » sera définitivement supprimée. Cette action est irréversible.
                 </p>
               </div>
             </div>
 
-            {deleteError && <div className={`mt-4 ${errBox}`}>{deleteError}</div>}
+            {del.error && <div className={`mt-4 ${errBox}`}>{del.error}</div>}
 
             <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setToDelete(null)}
-                className="rounded-xl border border-[#E6E1D5] px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5] disabled:opacity-60"
-              >
+              <button type="button" disabled={del.busy} onClick={() => setDel(null)} className={`${modalBtn} px-5`}>
                 Annuler
               </button>
               <button
                 type="button"
-                disabled={deleting}
+                disabled={del.busy}
                 onClick={confirmDelete}
                 className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
               >
-                {deleting ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" /> Suppression...
-                  </>
+                {del.busy ? (
+                  <><Loader2 size={16} className="animate-spin" /> Suppression...</>
                 ) : (
                   "Supprimer"
                 )}

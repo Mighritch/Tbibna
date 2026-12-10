@@ -318,6 +318,91 @@ class FormationController extends AbstractController
         return $this->json($this->serialize($formation));
     }
 
+    #[Route('/{id}/avis', name: 'api_formations_save_avis', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function saveAvis(string $id, Request $request): JsonResponse
+    {
+        if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+            return $this->json(['error' => 'Seuls les étudiants et les médecins peuvent noter une formation'], 403);
+        }
+
+        $formation = $this->repository->find($id);
+
+        if (!$formation || $formation->getStatut() !== Formation::STATUT_ACCEPTEE) {
+            return $this->json(['error' => 'Formation non trouvée ou non validée'], 404);
+        }
+
+        $userIdentifier = $this->getUser()->getUserIdentifier();
+
+        if ($formation->getCreatedBy() === $userIdentifier) {
+            return $this->json(['error' => 'Vous ne pouvez pas évaluer votre propre formation'], 403);
+        }
+
+        if (!$formation->isInscritBy($userIdentifier)) {
+            return $this->json(['error' => 'Vous devez être inscrit(e) à cette formation pour laisser une note ou un avis'], 403);
+        }
+
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data)) {
+            return $this->json(['error' => 'Données invalides'], 400);
+        }
+
+        $note = isset($data['note']) ? (int) $data['note'] : 0;
+        if ($note < 1 || $note > 5) {
+            return $this->json(['error' => 'La note doit être comprise entre 1 et 5'], 400);
+        }
+
+        $commentaire = isset($data['commentaire']) ? trim((string) $data['commentaire']) : null;
+        if ($commentaire !== null && mb_strlen($commentaire) > 1000) {
+            return $this->json(['error' => 'Le commentaire ne doit pas dépasser 1000 caractères'], 400);
+        }
+
+        $isNew = $formation->ajouterOuModifierAvis($userIdentifier, $note, $commentaire);
+
+        if ($isNew && $formation->getCreatedBy()) {
+            $createur = $this->dm->getRepository(User::class)->findOneBy(['email' => $formation->getCreatedBy()]);
+            if ($createur) {
+                $notification = new Notification();
+                $notification
+                    ->setType('nouvel_avis_formation')
+                    ->setTitre('Nouvel avis sur votre formation')
+                    ->setMessage(sprintf('%s a attribué %d/5 à votre formation « %s ».', $userIdentifier, $note, $formation->getTitre()))
+                    ->setLien('/dashboard/medecin/formations')
+                    ->setDestinataireUserId((string) $createur->getId());
+                $this->dm->persist($notification);
+            }
+        }
+
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
+    #[Route('/{id}/avis', name: 'api_formations_delete_avis', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function deleteAvis(string $id): JsonResponse
+    {
+        if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+            return $this->json(['error' => 'Accès refusé'], 403);
+        }
+
+        $formation = $this->repository->find($id);
+
+        if (!$formation) {
+            return $this->json(['error' => 'Formation non trouvée'], 404);
+        }
+
+        $userIdentifier = $this->getUser()->getUserIdentifier();
+
+        if (!$formation->supprimerAvis($userIdentifier)) {
+            return $this->json(['error' => 'Aucun avis trouvé à supprimer'], 404);
+        }
+
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
     #[Route('/{id}', name: 'api_formations_update', methods: ['PUT', 'PATCH'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function update(string $id, Request $request): JsonResponse
@@ -613,11 +698,74 @@ class FormationController extends AbstractController
         return $details;
     }
 
+    private function resolveAvisDetails(Formation $formation, ?string $currentUserIdentifier): array
+    {
+        $rawAvis = $formation->getAvis();
+        if (empty($rawAvis)) {
+            return [];
+        }
+
+        $emails = array_values(array_unique(array_filter(array_map(
+            fn(array $a) => $a['userEmail'] ?? null,
+            $rawAvis
+        ))));
+
+        $users = !empty($emails)
+            ? $this->dm->getRepository(User::class)->findBy(['email' => ['$in' => $emails]])
+            : [];
+
+        $usersByEmail = [];
+        foreach ($users as $user) {
+            $usersByEmail[$user->getEmail()] = $user;
+        }
+
+        $resolved = [];
+        foreach ($rawAvis as $item) {
+            $email = $item['userEmail'] ?? '';
+            $user = $usersByEmail[$email] ?? null;
+            $roles = $user ? $user->getRoles() : [];
+
+            $profil = 'Participant';
+            if (in_array('ROLE_MEDECIN', $roles, true)) {
+                $profil = 'Médecin';
+            } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
+                $profil = 'Étudiant';
+            }
+
+            $nom = $user && method_exists($user, 'getNom') ? ($user->getNom() ?? '') : '';
+            $prenom = $user && method_exists($user, 'getPrenom') ? ($user->getPrenom() ?? '') : '';
+            $fullName = trim($prenom . ' ' . $nom);
+
+            $resolved[] = [
+                'userEmail'   => $email,
+                'auteur'      => $fullName !== '' ? $fullName : $email,
+                'profil'      => $profil,
+                'note'        => (int) ($item['note'] ?? 0),
+                'commentaire' => $item['commentaire'] ?? null,
+                'createdAt'   => $item['createdAt'] ?? null,
+                'updatedAt'   => $item['updatedAt'] ?? null,
+                'isMine'      => $currentUserIdentifier !== null && $email === $currentUserIdentifier,
+            ];
+        }
+
+        usort($resolved, fn(array $a, array $b) => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
+
+        return $resolved;
+    }
+
     private function serialize(Formation $f): array
     {
         $userIdentifier = $this->getUser()?->getUserIdentifier();
         $canViewMotif = $this->isGranted('ROLE_ADMIN')
             || ($userIdentifier !== null && $f->getCreatedBy() === $userIdentifier);
+
+        $isEligibleRole = $this->isGranted('ROLE_ETUDIANT') || $this->isGranted('ROLE_MEDECIN');
+        $isMine = $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier;
+        $isInscrit = $f->isInscritBy($userIdentifier);
+        $canRate = $isEligibleRole
+            && !$isMine
+            && $f->getStatut() === Formation::STATUT_ACCEPTEE
+            && $isInscrit;
 
         return [
             'id'              => $f->getId(),
@@ -641,11 +789,16 @@ class FormationController extends AbstractController
             'statut'          => $f->getStatut(),
             'motifRefus'      => $canViewMotif ? $f->getMotifRefus() : null,
             'createdBy'       => $f->getCreatedBy(),
-            'isMine'          => $userIdentifier !== null && $f->getCreatedBy() === $userIdentifier,
+            'isMine'          => $isMine,
             'isFavori'        => $f->isFavoriBy($userIdentifier),
-            'isInscrit'       => $f->isInscritBy($userIdentifier),
+            'isInscrit'       => $isInscrit,
             'inscritsBy'      => $canViewMotif ? $f->getInscritsBy() : [],
             'inscritsDetails' => $canViewMotif ? $this->resolveInscritsDetails($f) : [],
+            'moyenneNote'     => $f->getMoyenneNote(),
+            'nombreAvis'      => $f->getNombreAvis(),
+            'avisList'        => $this->resolveAvisDetails($f, $userIdentifier),
+            'monAvis'         => $f->getAvisBy($userIdentifier),
+            'canRate'         => $canRate,
         ];
     }
 }
