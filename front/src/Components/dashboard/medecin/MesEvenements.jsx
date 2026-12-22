@@ -18,6 +18,10 @@ import {
   UserCheck,
   ChevronLeft,
   ChevronRight,
+  Tag,
+  Stethoscope,
+  CalendarCog,
+  X,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -26,6 +30,33 @@ const fmt = (iso) =>
     : "—";
 
 const ITEMS_PER_PAGE = 4;
+
+const INITIAL_FORM = {
+  titre: "",
+  typeEvenement: "congres",
+  specialite: "",
+  publicCible: "les_deux",
+  description: "",
+  programme: "",
+  objectifs: "",
+  dateDebut: "",
+  dateFin: "",
+  localisation: "",
+  nombreDeParticipant: "",
+  prix: "0",
+};
+
+const TYPES_LABELS = {
+  congres: "Congrès",
+  conference: "Conférence",
+  seminaire: "Séminaire",
+};
+
+const PUBLICS_LABELS = {
+  etudiants: "Étudiants",
+  medecins: "Médecins",
+  les_deux: "Étudiants et médecins",
+};
 
 const STATUTS = {
   en_attente: {
@@ -65,6 +96,57 @@ const TRIS = {
   },
 };
 
+const inputClass =
+  "w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#181919] outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10";
+
+function Field({ label, error, children }) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-sm font-semibold text-[#0F3D3E]">{label}</label>
+      {children}
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+function toDatetimeLocal(isoString) {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+function validateForm(f) {
+  const e = {};
+  if (!f.titre.trim()) e.titre = "Le titre est obligatoire.";
+  if (!["congres", "conference", "seminaire"].includes(f.typeEvenement)) {
+    e.typeEvenement = "Le type d'évènement est obligatoire.";
+  }
+  if (!f.specialite.trim()) e.specialite = "La spécialité est obligatoire.";
+  if (!["etudiants", "medecins", "les_deux"].includes(f.publicCible)) {
+    e.publicCible = "Le public cible est obligatoire.";
+  }
+  if (!f.description.trim()) e.description = "La description est obligatoire.";
+  if (!f.programme.trim()) e.programme = "Le programme est obligatoire.";
+  if (!f.objectifs.trim()) e.objectifs = "Les objectifs sont obligatoires.";
+  if (!f.localisation.trim()) e.localisation = "La localisation est obligatoire.";
+  if (!f.dateDebut) e.dateDebut = "La date de début est obligatoire.";
+  if (!f.dateFin) e.dateFin = "La date de fin est obligatoire.";
+  if (f.dateDebut && f.dateFin && new Date(f.dateFin) <= new Date(f.dateDebut)) {
+    e.dateFin = "La date de fin doit être postérieure à la date de début.";
+  }
+  if (!Number.isInteger(Number(f.nombreDeParticipant)) || Number(f.nombreDeParticipant) < 1) {
+    e.nombreDeParticipant = "Le nombre de participants doit être supérieur à 0.";
+  }
+  if (f.prix === "" || Number(f.prix) < 0 || Number.isNaN(Number(f.prix))) {
+    e.prix = "Le prix ne peut pas être négatif.";
+  }
+  return e;
+}
+
 export default function MesEvenements() {
   const [evenements, setEvenements] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,11 +154,16 @@ export default function MesEvenements() {
   const [deletingId, setDeletingId] = useState(null);
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
 
-  // Onglet actif : "tous" | "mine" | "autres" | "favoris"
   const [activeTab, setActiveTab] = useState("tous");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("date");
   const [currentPage, setCurrentPage] = useState(1);
+
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState(INITIAL_FORM);
+  const [editErrors, setEditErrors] = useState({});
+  const [editGlobalError, setEditGlobalError] = useState("");
+  const [editSubmitting, setEditSubmitting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,7 +215,6 @@ export default function MesEvenements() {
   }, [evenements, activeTab, search, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
-  // Valeur dérivée : on évite un useEffect pour clamper la page
   const safeCurrentPage = Math.min(currentPage, totalPages);
 
   const paginatedEvenements = useMemo(() => {
@@ -188,7 +274,97 @@ export default function MesEvenements() {
     }
   };
 
-  // Handlers qui remettent la page à 1
+  const openEditModal = (ev) => {
+    setEditingId(ev.id);
+    setEditForm({
+      titre: ev.titre ?? "",
+      typeEvenement: ev.typeEvenement ?? "congres",
+      specialite: ev.specialite ?? "",
+      publicCible: ev.publicCible ?? "les_deux",
+      description: ev.description ?? "",
+      programme: ev.programme ?? "",
+      objectifs: ev.objectifs ?? "",
+      dateDebut: toDatetimeLocal(ev.dateDebut),
+      dateFin: toDatetimeLocal(ev.dateFin),
+      localisation: ev.localisation ?? "",
+      nombreDeParticipant: String(ev.nombreDeParticipant ?? ""),
+      prix: String(ev.prix ?? "0"),
+    });
+    setEditErrors({});
+    setEditGlobalError("");
+  };
+
+  const closeEditModal = () => {
+    if (editSubmitting) return;
+    setEditingId(null);
+    setEditErrors({});
+    setEditGlobalError("");
+  };
+
+  const handleEditChange = (e) => {
+    const { name, value } = e.target;
+    setEditForm((prev) => ({ ...prev, [name]: value }));
+    setEditErrors((prev) => ({ ...prev, [name]: undefined }));
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    setEditGlobalError("");
+
+    const clientErrors = validateForm(editForm);
+    if (Object.keys(clientErrors).length) {
+      setEditErrors(clientErrors);
+      return;
+    }
+
+    setEditSubmitting(true);
+    try {
+      const res = await fetch(`/api/evenements/${editingId}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          titre: editForm.titre.trim(),
+          typeEvenement: editForm.typeEvenement,
+          specialite: editForm.specialite.trim(),
+          publicCible: editForm.publicCible,
+          description: editForm.description.trim(),
+          programme: editForm.programme.trim(),
+          objectifs: editForm.objectifs.trim(),
+          localisation: editForm.localisation.trim(),
+          dateDebut: editForm.dateDebut,
+          dateFin: editForm.dateFin,
+          nombreDeParticipant: Number(editForm.nombreDeParticipant),
+          prix: Number(editForm.prix),
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 422) {
+        setEditErrors(data.errors || {});
+        setEditGlobalError(data.message || "Formulaire invalide.");
+        return;
+      }
+
+      if (!res.ok) {
+        setEditGlobalError(
+          data.message || "Une erreur est survenue lors de la modification."
+        );
+        return;
+      }
+
+      setEvenements((prev) =>
+        prev.map((item) => (item.id === data.id ? data : item))
+      );
+      setEditingId(null);
+    } catch {
+      setEditGlobalError("Impossible de contacter le serveur.");
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     setCurrentPage(1);
@@ -224,7 +400,6 @@ export default function MesEvenements() {
         </Link>
       </div>
 
-      {/* Onglets de navigation */}
       {!loading && evenements.length > 0 && (
         <div className="mb-6 flex flex-wrap gap-2 border-b border-[#E6E1D5] pb-4">
           <button
@@ -273,7 +448,6 @@ export default function MesEvenements() {
         </div>
       )}
 
-      {/* Recherche et tri */}
       <div className="mb-8 flex flex-col gap-3 sm:flex-row">
         <div className="relative w-full sm:w-80">
           <Search
@@ -359,14 +533,10 @@ export default function MesEvenements() {
                         disabled={togglingFavoriId === e.id}
                         onClick={() => handleToggleFavori(e)}
                         title={
-                          e.isFavori
-                            ? "Retirer des favoris"
-                            : "Ajouter aux favoris"
+                          e.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"
                         }
                         aria-label={
-                          e.isFavori
-                            ? "Retirer des favoris"
-                            : "Ajouter aux favoris"
+                          e.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"
                         }
                         className={`rounded-full p-2 transition ${
                           e.isFavori
@@ -385,8 +555,28 @@ export default function MesEvenements() {
 
                 <h2 className="text-lg font-semibold text-[#0F3D3E]">{e.titre}</h2>
 
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  {e.typeEvenement && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0F3D3E] px-2.5 py-0.5 font-semibold text-white">
+                      <Tag size={12} />
+                      {TYPES_LABELS[e.typeEvenement] ?? e.typeEvenement}
+                    </span>
+                  )}
+                  {e.specialite && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-2.5 py-0.5 font-medium text-[#0F3D3E]">
+                      <Stethoscope size={12} className="text-[#2A6B59]" />
+                      {e.specialite}
+                    </span>
+                  )}
+                  {e.publicCible && (
+                    <span className="rounded-full bg-[#EBF3F0] px-2.5 py-0.5 font-medium text-[#2A6B59]">
+                      {PUBLICS_LABELS[e.publicCible] ?? e.publicCible}
+                    </span>
+                  )}
+                </div>
+
                 {!e.isMine && e.auteurNom && (
-                  <p className="mt-1 text-xs text-[#737873]">
+                  <p className="mt-2 text-xs text-[#737873]">
                     Organisé par :{" "}
                     <span className="font-semibold text-[#0F3D3E]">
                       Dr. {e.auteurNom}
@@ -440,12 +630,13 @@ export default function MesEvenements() {
 
                 {e.isMine && (
                   <>
-                    <Link
-                      to={`/dashboard/medecin/evenements/modifier/${e.id}`}
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(e)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3D3E]/20 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E] hover:text-white"
                     >
                       <Pencil size={14} /> Modifier
-                    </Link>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(e.id, e.titre)}
@@ -463,7 +654,6 @@ export default function MesEvenements() {
         })}
       </div>
 
-      {/* Contrôles de pagination */}
       {!loading && !error && totalPages > 1 && (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E1D5] pt-6">
           <p className="text-sm text-[#737873]">
@@ -483,22 +673,20 @@ export default function MesEvenements() {
             </button>
 
             <div className="flex items-center gap-1">
-              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
-                (page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => setCurrentPage(page)}
-                    className={`h-9 w-9 rounded-xl text-sm font-semibold transition ${
-                      safeCurrentPage === page
-                        ? "bg-[#0F3D3E] text-white shadow-sm"
-                        : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#0F3D3E]"
-                    }`}
-                  >
-                    {page}
-                  </button>
-                )
-              )}
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  className={`h-9 w-9 rounded-xl text-sm font-semibold transition ${
+                    safeCurrentPage === page
+                      ? "bg-[#0F3D3E] text-white shadow-sm"
+                      : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#0F3D3E]"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
             </div>
 
             <button
@@ -509,6 +697,207 @@ export default function MesEvenements() {
             >
               Suivant <ChevronRight size={16} />
             </button>
+          </div>
+        </div>
+      )}
+
+      {editingId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F3D3E]/50 p-4 backdrop-blur-sm"
+          onClick={closeEditModal}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-2xl sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0F3D3E] text-[#D4AF37]">
+                  <CalendarCog size={22} />
+                </span>
+                <div>
+                  <h2 className="font-serif text-2xl font-semibold text-[#0F3D3E]">
+                    Modifier l&apos;évènement
+                  </h2>
+                  <p className="text-xs text-[#737873]">
+                    Toute modification nécessitera une nouvelle validation par
+                    l&apos;administrateur.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeEditModal}
+                disabled={editSubmitting}
+                aria-label="Fermer"
+                className="rounded-lg p-2 text-[#737873] transition hover:bg-[#FAF8F5] hover:text-[#0F3D3E] disabled:opacity-50"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {editGlobalError && (
+              <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {editGlobalError}
+              </div>
+            )}
+
+            <form onSubmit={handleEditSubmit} noValidate className="space-y-5">
+              <Field label="Titre" error={editErrors.titre}>
+                <input
+                  name="titre"
+                  value={editForm.titre}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </Field>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Type d'évènement" error={editErrors.typeEvenement}>
+                  <select
+                    name="typeEvenement"
+                    value={editForm.typeEvenement}
+                    onChange={handleEditChange}
+                    className={inputClass}
+                  >
+                    <option value="congres">Congrès</option>
+                    <option value="conference">Conférence</option>
+                    <option value="seminaire">Séminaire</option>
+                  </select>
+                </Field>
+
+                <Field label="Public cible" error={editErrors.publicCible}>
+                  <select
+                    name="publicCible"
+                    value={editForm.publicCible}
+                    onChange={handleEditChange}
+                    className={inputClass}
+                  >
+                    <option value="etudiants">Étudiants</option>
+                    <option value="medecins">Médecins</option>
+                    <option value="les_deux">Les deux</option>
+                  </select>
+                </Field>
+              </div>
+
+              <Field label="Spécialité" error={editErrors.specialite}>
+                <input
+                  name="specialite"
+                  value={editForm.specialite}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </Field>
+
+              <Field label="Description" error={editErrors.description}>
+                <textarea
+                  name="description"
+                  rows={4}
+                  value={editForm.description}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </Field>
+
+              <Field label="Programme d'évènement" error={editErrors.programme}>
+                <textarea
+                  name="programme"
+                  rows={4}
+                  value={editForm.programme}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </Field>
+
+              <Field label="Objectifs d'évènement" error={editErrors.objectifs}>
+                <textarea
+                  name="objectifs"
+                  rows={3}
+                  value={editForm.objectifs}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </Field>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Date et heure de début" error={editErrors.dateDebut}>
+                  <input
+                    type="datetime-local"
+                    name="dateDebut"
+                    value={editForm.dateDebut}
+                    onChange={handleEditChange}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="Date et heure de fin" error={editErrors.dateFin}>
+                  <input
+                    type="datetime-local"
+                    name="dateFin"
+                    value={editForm.dateFin}
+                    onChange={handleEditChange}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <Field label="Localisation" error={editErrors.localisation}>
+                <input
+                  name="localisation"
+                  value={editForm.localisation}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </Field>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field
+                  label="Nombre de participants"
+                  error={editErrors.nombreDeParticipant}
+                >
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    name="nombreDeParticipant"
+                    value={editForm.nombreDeParticipant}
+                    onChange={handleEditChange}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="Prix (DT)" error={editErrors.prix}>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="prix"
+                    value={editForm.prix}
+                    onChange={handleEditChange}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={closeEditModal}
+                  disabled={editSubmitting}
+                  className="rounded-xl border border-[#0F3D3E]/15 px-6 py-3 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5] disabled:opacity-50"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSubmitting}
+                  className="rounded-xl bg-[#0F3D3E] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[#0F3D3E]/20 transition hover:bg-[#082829] disabled:opacity-60"
+                >
+                  {editSubmitting
+                    ? "Enregistrement..."
+                    : "Enregistrer les modifications"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

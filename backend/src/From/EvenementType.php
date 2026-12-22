@@ -4,6 +4,7 @@ namespace App\Form;
 
 use App\Document\Evenement;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
@@ -11,6 +12,7 @@ use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\GreaterThan;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
@@ -27,11 +29,60 @@ class EvenementType extends AbstractType
                 'empty_data' => '',
                 'constraints' => [new NotBlank(message: 'Le titre est obligatoire.')],
             ])
+            ->add('typeEvenement', ChoiceType::class, [
+                'label' => "Type d'évènement",
+                'choices' => [
+                    'Congrès' => Evenement::TYPE_CONGRES,
+                    'Conférence' => Evenement::TYPE_CONFERENCE,
+                    'Séminaire' => Evenement::TYPE_SEMINAIRE,
+                ],
+                'placeholder' => 'Choisir un type',
+                'constraints' => [
+                    new NotBlank(message: "Le type d'évènement est obligatoire."),
+                    new Choice(
+                        choices: Evenement::TYPES,
+                        message: "Le type d'évènement est invalide."
+                    ),
+                ],
+            ])
+            ->add('specialite', TextType::class, [
+                'label' => 'Spécialité',
+                'empty_data' => '',
+                'constraints' => [new NotBlank(message: 'La spécialité est obligatoire.')],
+            ])
+            ->add('publicCible', ChoiceType::class, [
+                'label' => 'Public cible',
+                'choices' => [
+                    'Étudiants' => Evenement::PUBLIC_ETUDIANTS,
+                    'Médecins' => Evenement::PUBLIC_MEDECINS,
+                    'Les deux' => Evenement::PUBLIC_LES_DEUX,
+                ],
+                'placeholder' => 'Choisir un public cible',
+                'constraints' => [
+                    new NotBlank(message: 'Le public cible est obligatoire.'),
+                    new Choice(
+                        choices: Evenement::PUBLICS_CIBLES,
+                        message: 'Le public cible est invalide.'
+                    ),
+                ],
+            ])
             ->add('description', TextareaType::class, [
                 'label' => 'Description',
                 'empty_data' => '',
                 'attr' => ['rows' => 5],
                 'constraints' => [new NotBlank(message: 'La description est obligatoire.')],
+            ])
+            ->add('programme', TextareaType::class, [
+                'label' => "Programme d'évènement",
+                'empty_data' => '',
+                'attr' => ['rows' => 5],
+                'constraints' => [new NotBlank(message: 'Le programme est obligatoire.')],
+            ])
+            ->add('objectifs', TextareaType::class, [
+                'label' => "Objectifs d'évènement",
+                'empty_data' => '',
+                'attr' => ['rows' => 4],
+                'constraints' => [new NotBlank(message: 'Les objectifs sont obligatoires.')],
             ])
             ->add('dateDebut', DateTimeType::class, [
                 'label' => 'Date et heure de début',

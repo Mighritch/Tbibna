@@ -13,7 +13,6 @@ class EvenementRepository extends ServiceDocumentRepository
         parent::__construct($registry, Evenement::class);
     }
 
-    /** Évènements acceptés par l'admin = visibles sur la plateforme */
     public function findPublies(): array
     {
         return $this->findBy(
@@ -22,7 +21,6 @@ class EvenementRepository extends ServiceDocumentRepository
         );
     }
 
-    /** Évènements publiés mis en favoris par un utilisateur */
     public function findFavorisByUser(string $userId): array
     {
         return $this->findBy(
@@ -34,16 +32,11 @@ class EvenementRepository extends ServiceDocumentRepository
         );
     }
 
-    /** Évènements d'un médecin (tous statuts) */
     public function findByAuteur(string $auteurId): array
     {
         return $this->findBy(['auteurId' => $auteurId], ['dateDebut' => 'DESC']);
     }
 
-    /**
-     * Espace médecin :
-     * Ses propres évènements (tous statuts) + les évènements acceptés des autres médecins
-     */
     public function findForMedecin(string $auteurId): array
     {
         $qb = $this->createQueryBuilder();
@@ -58,7 +51,6 @@ class EvenementRepository extends ServiceDocumentRepository
         return $qb->getQuery()->execute()->toArray();
     }
 
-    /** Vue admin : tous les évènements, filtrables par statut */
     public function findForAdmin(?string $statut = null): array
     {
         $criteria = $statut ? ['statut' => $statut] : [];

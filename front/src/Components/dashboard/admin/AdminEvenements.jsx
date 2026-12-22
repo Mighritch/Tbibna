@@ -11,9 +11,23 @@ import {
   CheckCircle2,
   XCircle,
   Eye,
+  Tag,
+  Stethoscope,
 } from "lucide-react";
 
 const API = "/api/admin/evenements";
+
+const TYPES_LABELS = {
+  congres: "Congrès",
+  conference: "Conférence",
+  seminaire: "Séminaire",
+};
+
+const PUBLICS_LABELS = {
+  etudiants: "Étudiants",
+  medecins: "Médecins",
+  les_deux: "Étudiants et médecins",
+};
 
 const STATUTS = {
   en_attente: {
@@ -98,9 +112,9 @@ export default function AdminEvenements() {
   };
 
   const refuser = (id) => {
-    const motif = window.prompt("Motif du refus (optionnel) :");
-    if (motif === null) return;
-    decider(id, "refuser", { motif });
+    const motifRefus = window.prompt("Motif du refus (optionnel) :");
+    if (motifRefus === null) return;
+    decider(id, "refuser", { motifRefus });
   };
 
   const parStatut = useMemo(() => {
@@ -124,7 +138,6 @@ export default function AdminEvenements() {
         Un évènement n&apos;est visible sur la plateforme qu&apos;après votre acceptation.
       </p>
 
-      {/* Filtres par statut avec compteurs */}
       <div className="mt-6 flex flex-wrap gap-2">
         {ORDRE.map((valeur) => {
           const actif = filtre === valeur;
@@ -208,7 +221,27 @@ export default function AdminEvenements() {
                       </span>
                     </div>
 
-                    <p className="mt-1 text-xs text-[#737873]">
+                    <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                      {e.typeEvenement && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#0F3D3E] px-2.5 py-0.5 font-semibold text-white">
+                          <Tag size={12} />
+                          {TYPES_LABELS[e.typeEvenement] ?? e.typeEvenement}
+                        </span>
+                      )}
+                      {e.specialite && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-2.5 py-0.5 font-medium text-[#0F3D3E]">
+                          <Stethoscope size={12} className="text-[#2A6B59]" />
+                          {e.specialite}
+                        </span>
+                      )}
+                      {e.publicCible && (
+                        <span className="rounded-full bg-[#EBF3F0] px-2.5 py-0.5 font-medium text-[#2A6B59]">
+                          {PUBLICS_LABELS[e.publicCible] ?? e.publicCible}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-2 text-xs text-[#737873]">
                       Proposé par <strong>{e.auteurNom || "—"}</strong>
                     </p>
 

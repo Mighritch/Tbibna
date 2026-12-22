@@ -10,6 +10,8 @@ import {
   Heart,
   ChevronLeft,
   ChevronRight,
+  Stethoscope,
+  Tag,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -18,6 +20,18 @@ const fmt = (iso) =>
     : "—";
 
 const ITEMS_PER_PAGE = 4;
+
+const TYPES_LABELS = {
+  congres: "Congrès",
+  conference: "Conférence",
+  seminaire: "Séminaire",
+};
+
+const PUBLICS_LABELS = {
+  etudiants: "Étudiants",
+  medecins: "Médecins",
+  les_deux: "Étudiants et médecins",
+};
 
 const TRIS = {
   date: { label: "Date (par défaut)", fn: null },
@@ -88,7 +102,6 @@ export default function EvenementsEtudiant() {
         prev.map((e) => (e.id === id ? { ...e, isFavori: Boolean(data.isFavori) } : e))
       );
     } catch {
-      // Annule la mise à jour optimiste en cas d'erreur
       setEvenements((prev) =>
         prev.map((e) => (e.id === id ? { ...e, isFavori: current.isFavori } : e))
       );
@@ -220,25 +233,32 @@ export default function EvenementsEtudiant() {
             className="flex flex-col rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
           >
             <div className="mb-3 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => handleToggleFavori(e.id)}
-                disabled={Boolean(togglingIds[e.id])}
-                aria-label={
-                  e.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"
-                }
-                title={e.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"}
-                className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                  e.isFavori
-                    ? "border-red-200 bg-red-50 text-red-600"
-                    : "border-[#E6E1D5] bg-white text-[#737873] hover:border-red-200 hover:text-red-500"
-                }`}
-              >
-                <Heart
-                  size={17}
-                  className={e.isFavori ? "fill-red-500 text-red-500" : ""}
-                />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleToggleFavori(e.id)}
+                  disabled={Boolean(togglingIds[e.id])}
+                  aria-label={e.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"}
+                  title={e.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                    e.isFavori
+                      ? "border-red-200 bg-red-50 text-red-600"
+                      : "border-[#E6E1D5] bg-white text-[#737873] hover:border-red-200 hover:text-red-500"
+                  }`}
+                >
+                  <Heart
+                    size={17}
+                    className={e.isFavori ? "fill-red-500 text-red-500" : ""}
+                  />
+                </button>
+
+                {e.typeEvenement && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#0F3D3E] px-2.5 py-1 text-xs font-semibold text-white">
+                    <Tag size={12} />
+                    {TYPES_LABELS[e.typeEvenement] ?? e.typeEvenement}
+                  </span>
+                )}
+              </div>
 
               <span className="shrink-0 rounded-full bg-[#EBF3F0] px-3 py-1 text-xs font-bold text-[#2A6B59]">
                 {e.prix > 0 ? `${e.prix} DT` : "Gratuit"}
@@ -246,6 +266,22 @@ export default function EvenementsEtudiant() {
             </div>
 
             <h2 className="text-lg font-semibold text-[#0F3D3E]">{e.titre}</h2>
+
+            {(e.specialite || e.publicCible) && (
+              <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                {e.specialite && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-2.5 py-0.5 font-medium text-[#0F3D3E]">
+                    <Stethoscope size={12} className="text-[#2A6B59]" />
+                    {e.specialite}
+                  </span>
+                )}
+                {e.publicCible && (
+                  <span className="rounded-full bg-[#EBF3F0] px-2.5 py-0.5 font-medium text-[#2A6B59]">
+                    Public : {PUBLICS_LABELS[e.publicCible] ?? e.publicCible}
+                  </span>
+                )}
+              </div>
+            )}
 
             <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#737873]">
               {e.description}
@@ -277,7 +313,6 @@ export default function EvenementsEtudiant() {
         ))}
       </div>
 
-      {/* Contrôles de pagination */}
       {!loading && !error && totalPages > 1 && (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E1D5] pt-6">
           <p className="text-sm text-[#737873]">
@@ -299,29 +334,25 @@ export default function EvenementsEtudiant() {
             </button>
 
             <div className="flex items-center gap-1">
-              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
-                (page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => setCurrentPage(page)}
-                    className={`h-9 w-9 rounded-xl text-sm font-semibold transition ${
-                      safeCurrentPage === page
-                        ? "bg-[#2A6B59] text-white shadow-sm"
-                        : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#2A6B59]"
-                    }`}
-                  >
-                    {page}
-                  </button>
-                )
-              )}
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  className={`h-9 w-9 rounded-xl text-sm font-semibold transition ${
+                    safeCurrentPage === page
+                      ? "bg-[#2A6B59] text-white shadow-sm"
+                      : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#2A6B59]"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
             </div>
 
             <button
               type="button"
-              onClick={() =>
-                setCurrentPage((p) => Math.min(totalPages, p + 1))
-              }
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={safeCurrentPage === totalPages}
               className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1D5] bg-white px-3.5 py-2 text-sm font-medium text-[#0F3D3E] shadow-sm transition hover:border-[#2A6B59] disabled:cursor-not-allowed disabled:opacity-40"
             >

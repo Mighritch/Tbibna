@@ -121,7 +121,12 @@ class EvenementController extends AbstractController
 
         $evenement = (new Evenement())
             ->setTitre($validated['titre'])
+            ->setTypeEvenement($validated['typeEvenement'])
+            ->setSpecialite($validated['specialite'])
+            ->setPublicCible($validated['publicCible'])
             ->setDescription($validated['description'])
+            ->setProgramme($validated['programme'])
+            ->setObjectifs($validated['objectifs'])
             ->setDateDebut($validated['debut'])
             ->setDateFin($validated['fin'])
             ->setLocalisation($validated['localisation'])
@@ -132,7 +137,6 @@ class EvenementController extends AbstractController
             ->setStatut(Evenement::STATUT_EN_ATTENTE);
 
         $secondes = $validated['fin']->getTimestamp() - $validated['debut']->getTimestamp();
-
         $evenement->setDuree((int) ceil($secondes / 3600));
 
         $dm->persist($evenement);
@@ -182,7 +186,12 @@ class EvenementController extends AbstractController
 
         $evenement
             ->setTitre($validated['titre'])
+            ->setTypeEvenement($validated['typeEvenement'])
+            ->setSpecialite($validated['specialite'])
+            ->setPublicCible($validated['publicCible'])
             ->setDescription($validated['description'])
+            ->setProgramme($validated['programme'])
+            ->setObjectifs($validated['objectifs'])
             ->setDateDebut($validated['debut'])
             ->setDateFin($validated['fin'])
             ->setDuree((int) ceil($secondes / 3600))
@@ -294,7 +303,7 @@ class EvenementController extends AbstractController
             $data = [];
         }
 
-        $motif = trim((string) ($data['motif'] ?? ''));
+        $motif = trim((string) ($data['motifRefus'] ?? $data['motif'] ?? ''));
 
         $evenement
             ->setStatut(Evenement::STATUT_REFUSE)
@@ -310,10 +319,20 @@ class EvenementController extends AbstractController
     {
         $errors = [];
 
-        foreach (['titre', 'description', 'localisation'] as $champ) {
+        foreach (['titre', 'description', 'localisation', 'programme', 'specialite', 'objectifs'] as $champ) {
             if (trim((string) ($data[$champ] ?? '')) === '') {
                 $errors[$champ] = 'Ce champ est obligatoire.';
             }
+        }
+
+        $typeEvenement = trim((string) ($data['typeEvenement'] ?? ''));
+        if (!in_array($typeEvenement, Evenement::TYPES, true)) {
+            $errors['typeEvenement'] = "Le type d'évènement doit être Congrès, Conférence ou Séminaire.";
+        }
+
+        $publicCible = trim((string) ($data['publicCible'] ?? ''));
+        if (!in_array($publicCible, Evenement::PUBLICS_CIBLES, true)) {
+            $errors['publicCible'] = 'Le public cible doit être Étudiants, Médecins ou Les deux.';
         }
 
         $debut = $this->parseDate(
@@ -358,7 +377,12 @@ class EvenementController extends AbstractController
 
         return [
             'titre' => trim((string) $data['titre']),
+            'typeEvenement' => $typeEvenement,
+            'specialite' => trim((string) $data['specialite']),
+            'publicCible' => $publicCible,
             'description' => trim((string) $data['description']),
+            'programme' => trim((string) $data['programme']),
+            'objectifs' => trim((string) $data['objectifs']),
             'localisation' => trim((string) $data['localisation']),
             'debut' => $debut,
             'fin' => $fin,
@@ -422,7 +446,12 @@ class EvenementController extends AbstractController
         return [
             'id' => $e->getId(),
             'titre' => $e->getTitre(),
+            'typeEvenement' => $e->getTypeEvenement(),
+            'specialite' => $e->getSpecialite(),
+            'publicCible' => $e->getPublicCible(),
             'description' => $e->getDescription(),
+            'programme' => $e->getProgramme(),
+            'objectifs' => $e->getObjectifs(),
             'dateDebut' => $e->getDateDebut()?->format(\DateTimeInterface::ATOM),
             'dateFin' => $e->getDateFin()?->format(\DateTimeInterface::ATOM),
             'duree' => $e->getDuree(),

@@ -12,6 +12,26 @@ class Evenement
     public const STATUT_ACCEPTE    = 'accepte';
     public const STATUT_REFUSE     = 'refuse';
 
+    public const TYPE_CONGRES    = 'congres';
+    public const TYPE_CONFERENCE = 'conference';
+    public const TYPE_SEMINAIRE  = 'seminaire';
+
+    public const TYPES = [
+        self::TYPE_CONGRES,
+        self::TYPE_CONFERENCE,
+        self::TYPE_SEMINAIRE,
+    ];
+
+    public const PUBLIC_ETUDIANTS = 'etudiants';
+    public const PUBLIC_MEDECINS  = 'medecins';
+    public const PUBLIC_LES_DEUX  = 'les_deux';
+
+    public const PUBLICS_CIBLES = [
+        self::PUBLIC_ETUDIANTS,
+        self::PUBLIC_MEDECINS,
+        self::PUBLIC_LES_DEUX,
+    ];
+
     #[ODM\Id]
     private ?string $id = null;
 
@@ -20,6 +40,21 @@ class Evenement
 
     #[ODM\Field(type: "string")]
     private ?string $description = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $typeEvenement = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $programme = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $specialite = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $publicCible = null;
+
+    #[ODM\Field(type: "string")]
+    private ?string $objectifs = null;
 
     #[ODM\Field(type: "date")]
     private ?\DateTime $dateDebut = null;
@@ -54,7 +89,6 @@ class Evenement
     #[ODM\Field(type: "date", nullable: true)]
     private ?\DateTime $dateDecision = null;
 
-    /** @var string[] */
     #[ODM\Field(type: "collection")]
     private array $favorisUserIds = [];
 
@@ -82,6 +116,61 @@ class Evenement
     public function setDescription(string $description): static
     {
         $this->description = $description;
+        return $this;
+    }
+
+    public function getTypeEvenement(): ?string
+    {
+        return $this->typeEvenement;
+    }
+
+    public function setTypeEvenement(string $typeEvenement): static
+    {
+        $this->typeEvenement = $typeEvenement;
+        return $this;
+    }
+
+    public function getProgramme(): ?string
+    {
+        return $this->programme;
+    }
+
+    public function setProgramme(string $programme): static
+    {
+        $this->programme = $programme;
+        return $this;
+    }
+
+    public function getSpecialite(): ?string
+    {
+        return $this->specialite;
+    }
+
+    public function setSpecialite(string $specialite): static
+    {
+        $this->specialite = $specialite;
+        return $this;
+    }
+
+    public function getPublicCible(): ?string
+    {
+        return $this->publicCible;
+    }
+
+    public function setPublicCible(string $publicCible): static
+    {
+        $this->publicCible = $publicCible;
+        return $this;
+    }
+
+    public function getObjectifs(): ?string
+    {
+        return $this->objectifs;
+    }
+
+    public function setObjectifs(string $objectifs): static
+    {
+        $this->objectifs = $objectifs;
         return $this;
     }
 
@@ -206,7 +295,6 @@ class Evenement
         return $this;
     }
 
-    /** @return string[] */
     public function getFavorisUserIds(): array
     {
         return $this->favorisUserIds;

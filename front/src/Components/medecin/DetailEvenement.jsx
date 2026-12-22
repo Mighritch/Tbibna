@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -16,6 +15,10 @@ import {
   Trash2,
   Check,
   X,
+  Tag,
+  Stethoscope,
+  Target,
+  ListChecks,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -25,6 +28,18 @@ const fmt = (iso) =>
         timeStyle: "short",
       })
     : "—";
+
+const TYPES_LABELS = {
+  congres: "Congrès",
+  conference: "Conférence",
+  seminaire: "Séminaire",
+};
+
+const PUBLICS_LABELS = {
+  etudiants: "Étudiants",
+  medecins: "Médecins",
+  les_deux: "Étudiants et médecins",
+};
 
 const STATUTS = {
   en_attente: {
@@ -153,11 +168,11 @@ export default function DetailEvenement({ isAdmin = false }) {
   };
 
   const refuserAdmin = () => {
-    const motif = window.prompt("Motif du refus (optionnel) :");
+    const motifRefus = window.prompt("Motif du refus (optionnel) :");
 
-    if (motif === null) return;
+    if (motifRefus === null) return;
 
-    deciderAdmin("refuser", { motif });
+    deciderAdmin("refuser", { motifRefus });
   };
 
   if (loading) {
@@ -210,18 +225,32 @@ export default function DetailEvenement({ isAdmin = false }) {
       <div className="overflow-hidden rounded-2xl border border-[#E6E1D5] bg-white shadow-sm">
         <div className="border-b border-[#E6E1D5] bg-[#FAF8F5] p-6 sm:p-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${st.cls}`}
-            >
-              <StatutIcon size={14} />
-              {st.label}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${st.cls}`}
+              >
+                <StatutIcon size={14} />
+                {st.label}
+              </span>
+
+              {evenement.typeEvenement && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F3D3E] px-3.5 py-1.5 text-xs font-semibold text-white">
+                  <Tag size={13} />
+                  {TYPES_LABELS[evenement.typeEvenement] ?? evenement.typeEvenement}
+                </span>
+              )}
+
+              {evenement.specialite && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E1D5] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F3D3E]">
+                  <Stethoscope size={13} className="text-[#2A6B59]" />
+                  {evenement.specialite}
+                </span>
+              )}
+            </div>
 
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF3F0] px-4 py-1.5 text-sm font-bold text-[#2A6B59]">
               <Banknote size={16} />
-              {evenement.prix > 0
-                ? `${evenement.prix} DT`
-                : "Gratuit"}
+              {evenement.prix > 0 ? `${evenement.prix} DT` : "Gratuit"}
             </span>
           </div>
 
@@ -233,9 +262,7 @@ export default function DetailEvenement({ isAdmin = false }) {
             <p className="mt-2 inline-flex items-center gap-2 text-sm text-[#737873]">
               <User size={15} className="text-[#0F3D3E]" />
               Proposé par{" "}
-              <strong className="text-[#0F3D3E]">
-                {evenement.auteurNom}
-              </strong>
+              <strong className="text-[#0F3D3E]">{evenement.auteurNom}</strong>
             </p>
           )}
         </div>
@@ -250,23 +277,45 @@ export default function DetailEvenement({ isAdmin = false }) {
               </p>
             )}
 
-            {evenement.statut !== "en_attente" &&
-              evenement.dateDecision && (
-                <p className="mt-1 text-xs opacity-80">
-                  Décision enregistrée le {fmt(evenement.dateDecision)}
-                </p>
-              )}
+            {evenement.statut !== "en_attente" && evenement.dateDecision && (
+              <p className="mt-1 text-xs opacity-80">
+                Décision enregistrée le {fmt(evenement.dateDecision)}
+              </p>
+            )}
           </div>
 
           <div>
             <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#737873]">
               Description de l&apos;évènement
             </h2>
-
             <p className="whitespace-pre-line text-sm leading-relaxed text-[#181919] sm:text-base">
               {evenement.description}
             </p>
           </div>
+
+          {evenement.objectifs && (
+            <div>
+              <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#737873]">
+                <Target size={15} className="text-[#2A6B59]" />
+                Objectifs de l&apos;évènement
+              </h2>
+              <p className="whitespace-pre-line rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 text-sm leading-relaxed text-[#181919]">
+                {evenement.objectifs}
+              </p>
+            </div>
+          )}
+
+          {evenement.programme && (
+            <div>
+              <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#737873]">
+                <ListChecks size={15} className="text-[#2A6B59]" />
+                Programme de l&apos;évènement
+              </h2>
+              <p className="whitespace-pre-line rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 text-sm leading-relaxed text-[#181919]">
+                {evenement.programme}
+              </p>
+            </div>
+          )}
 
           <div>
             <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#737873]">
@@ -322,7 +371,7 @@ export default function DetailEvenement({ isAdmin = false }) {
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 sm:col-span-2">
+              <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
                 <Users size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
                 <div>
                   <p className="text-xs font-semibold text-[#737873]">
@@ -331,6 +380,18 @@ export default function DetailEvenement({ isAdmin = false }) {
                   <p className="mt-0.5 text-sm font-semibold text-[#0F3D3E]">
                     {evenement.nombreDeParticipant} participant
                     {evenement.nombreDeParticipant > 1 ? "s" : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+                <Users size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
+                <div>
+                  <p className="text-xs font-semibold text-[#737873]">
+                    Public cible
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-[#0F3D3E]">
+                    {PUBLICS_LABELS[evenement.publicCible] ?? evenement.publicCible ?? "—"}
                   </p>
                 </div>
               </div>

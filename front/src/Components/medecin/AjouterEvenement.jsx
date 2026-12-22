@@ -4,7 +4,12 @@ import { ArrowLeft, CalendarPlus } from "lucide-react";
 
 const INITIAL = {
   titre: "",
+  typeEvenement: "congres",
+  specialite: "",
+  publicCible: "les_deux",
   description: "",
+  programme: "",
+  objectifs: "",
   dateDebut: "",
   dateFin: "",
   localisation: "",
@@ -15,7 +20,16 @@ const INITIAL = {
 function validate(f) {
   const e = {};
   if (!f.titre.trim()) e.titre = "Le titre est obligatoire.";
+  if (!["congres", "conference", "seminaire"].includes(f.typeEvenement)) {
+    e.typeEvenement = "Le type d'évènement est obligatoire.";
+  }
+  if (!f.specialite.trim()) e.specialite = "La spécialité est obligatoire.";
+  if (!["etudiants", "medecins", "les_deux"].includes(f.publicCible)) {
+    e.publicCible = "Le public cible est obligatoire.";
+  }
   if (!f.description.trim()) e.description = "La description est obligatoire.";
+  if (!f.programme.trim()) e.programme = "Le programme est obligatoire.";
+  if (!f.objectifs.trim()) e.objectifs = "Les objectifs sont obligatoires.";
   if (!f.localisation.trim()) e.localisation = "La localisation est obligatoire.";
   if (!f.dateDebut) e.dateDebut = "La date de début est obligatoire.";
   if (!f.dateFin) e.dateFin = "La date de fin est obligatoire.";
@@ -75,7 +89,12 @@ export default function AjouterEvenement() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           titre: form.titre.trim(),
+          typeEvenement: form.typeEvenement,
+          specialite: form.specialite.trim(),
+          publicCible: form.publicCible,
           description: form.description.trim(),
+          programme: form.programme.trim(),
+          objectifs: form.objectifs.trim(),
           localisation: form.localisation.trim(),
           dateDebut: form.dateDebut,
           dateFin: form.dateFin,
@@ -134,11 +153,69 @@ export default function AjouterEvenement() {
             <input name="titre" value={form.titre} onChange={handleChange} className={inputClass} />
           </Field>
 
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Type d'évènement" error={errors.typeEvenement}>
+              <select
+                name="typeEvenement"
+                value={form.typeEvenement}
+                onChange={handleChange}
+                className={inputClass}
+              >
+                <option value="congres">Congrès</option>
+                <option value="conference">Conférence</option>
+                <option value="seminaire">Séminaire</option>
+              </select>
+            </Field>
+
+            <Field label="Public cible" error={errors.publicCible}>
+              <select
+                name="publicCible"
+                value={form.publicCible}
+                onChange={handleChange}
+                className={inputClass}
+              >
+                <option value="etudiants">Étudiants</option>
+                <option value="medecins">Médecins</option>
+                <option value="les_deux">Les deux</option>
+              </select>
+            </Field>
+          </div>
+
+          <Field label="Spécialité" error={errors.specialite}>
+            <input
+              name="specialite"
+              value={form.specialite}
+              onChange={handleChange}
+              placeholder="Ex: Cardiologie, Pédiatrie, Chirurgie..."
+              className={inputClass}
+            />
+          </Field>
+
           <Field label="Description" error={errors.description}>
             <textarea
               name="description"
-              rows={5}
+              rows={4}
               value={form.description}
+              onChange={handleChange}
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Programme d'évènement" error={errors.programme}>
+            <textarea
+              name="programme"
+              rows={5}
+              value={form.programme}
+              onChange={handleChange}
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Objectifs d'évènement" error={errors.objectifs}>
+            <textarea
+              name="objectifs"
+              rows={4}
+              value={form.objectifs}
               onChange={handleChange}
               className={inputClass}
             />
