@@ -289,15 +289,34 @@ class EvenementController extends AbstractController
             ->setDateDecision(new \DateTime());
 
         if ($evenement->getAuteurId() !== null) {
-            $notification = (new Notification())
+            $notificationAuteur = (new Notification())
                 ->setType('evenement_accepte')
                 ->setTitre('Évènement accepté')
                 ->setMessage(sprintf('Votre évènement « %s » a été accepté et publié sur la plateforme.', $evenement->getTitre()))
                 ->setLien('/dashboard/medecin/evenements')
                 ->setDestinataireUserId($evenement->getAuteurId());
 
-            $dm->persist($notification);
+            $dm->persist($notificationAuteur);
         }
+
+        $notificationEtudiants = (new Notification())
+            ->setType('nouvel_evenement_publie')
+            ->setTitre('Nouvel évènement publié')
+            ->setMessage(sprintf('Un nouvel évènement « %s » est désormais disponible.', $evenement->getTitre()))
+            ->setLien('/dashboard/etudiant/evenements')
+            ->setDestinataireRole('ROLE_ETUDIANT');
+
+        $dm->persist($notificationEtudiants);
+
+        $notificationMedecins = (new Notification())
+            ->setType('nouvel_evenement_publie')
+            ->setTitre('Nouvel évènement publié')
+            ->setMessage(sprintf('Un nouvel évènement « %s » a été publié par Dr. %s.', $evenement->getTitre(), $evenement->getAuteurNom() ?: 'un confrère'))
+            ->setLien('/dashboard/medecin/evenements')
+            ->setDestinataireRole('ROLE_MEDECIN')
+            ->setExcludeUserId($evenement->getAuteurId());
+
+        $dm->persist($notificationMedecins);
 
         $dm->flush();
 
