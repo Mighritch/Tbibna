@@ -288,6 +288,17 @@ class EvenementController extends AbstractController
             ->setMotifRefus(null)
             ->setDateDecision(new \DateTime());
 
+        if ($evenement->getAuteurId() !== null) {
+            $notification = (new Notification())
+                ->setType('evenement_accepte')
+                ->setTitre('Évènement accepté')
+                ->setMessage(sprintf('Votre évènement « %s » a été accepté et publié sur la plateforme.', $evenement->getTitre()))
+                ->setLien('/dashboard/medecin/evenements')
+                ->setDestinataireUserId($evenement->getAuteurId());
+
+            $dm->persist($notification);
+        }
+
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $this->currentUserId()));
@@ -319,6 +330,21 @@ class EvenementController extends AbstractController
             ->setStatut(Evenement::STATUT_REFUSE)
             ->setMotifRefus($motif !== '' ? $motif : null)
             ->setDateDecision(new \DateTime());
+
+        if ($evenement->getAuteurId() !== null) {
+            $message = $motif !== ''
+                ? sprintf('Votre évènement « %s » a été refusé. Motif : %s', $evenement->getTitre(), $motif)
+                : sprintf('Votre évènement « %s » a été refusé par l\'administrateur.', $evenement->getTitre());
+
+            $notification = (new Notification())
+                ->setType('evenement_refuse')
+                ->setTitre('Évènement refusé')
+                ->setMessage($message)
+                ->setLien('/dashboard/medecin/evenements')
+                ->setDestinataireUserId($evenement->getAuteurId());
+
+            $dm->persist($notification);
+        }
 
         $dm->flush();
 
