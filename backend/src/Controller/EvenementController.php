@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Document\Evenement;
+use App\Document\Notification;
 use App\Repository\EvenementRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -140,6 +141,15 @@ class EvenementController extends AbstractController
         $evenement->setDuree((int) ceil($secondes / 3600));
 
         $dm->persist($evenement);
+
+        $notification = (new Notification())
+            ->setType('nouvel_evenement')
+            ->setTitre('Nouvel évènement proposé')
+            ->setMessage(sprintf('Dr. %s a proposé un nouvel évènement : « %s ».', $auteurNom, $evenement->getTitre()))
+            ->setLien('/dashboard/admin/evenements')
+            ->setDestinataireRole('ROLE_ADMIN');
+
+        $dm->persist($notification);
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $auteurId), 201);
