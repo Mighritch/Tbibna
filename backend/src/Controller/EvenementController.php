@@ -111,6 +111,18 @@ class EvenementController extends AbstractController
             return $this->json(['message' => 'Vous êtes déjà inscrit à cet évènement.'], 409);
         }
 
+        if ($evenement->isEvenementTermine()) {
+            return $this->json(['message' => 'Cet évènement est déjà terminé.'], 400);
+        }
+
+        if ($evenement->isEvenementCommence()) {
+            return $this->json(['message' => 'Les inscriptions sont closes car l\'évènement a déjà commencé.'], 400);
+        }
+
+        if ($evenement->isDateLimiteDepassee()) {
+            return $this->json(['message' => 'La date limite d\'inscription est dépassée.'], 400);
+        }
+
         if ($evenement->isComplet()) {
             return $this->json(['message' => 'Cet évènement est complet.'], 400);
         }
@@ -151,6 +163,10 @@ class EvenementController extends AbstractController
 
         if (!$evenement->isInscritBy($userId)) {
             return $this->json(['message' => 'Vous n\'êtes pas inscrit à cet évènement.'], 400);
+        }
+
+        if ($evenement->isEvenementCommence()) {
+            return $this->json(['message' => 'Impossible de se désinscrire car l\'évènement a déjà commencé.'], 400);
         }
 
         $evenement->desinscrireUser($userId);
@@ -233,6 +249,7 @@ class EvenementController extends AbstractController
             ->setObjectifs($validated['objectifs'])
             ->setDateDebut($validated['debut'])
             ->setDateFin($validated['fin'])
+            ->setDateLimiteInscription($validated['dateLimiteInscription'])
             ->setLocalisation($validated['localisation'])
             ->setNombreDeParticipant($validated['nombre'])
             ->setPrix($validated['prix'])
@@ -307,6 +324,7 @@ class EvenementController extends AbstractController
             ->setObjectifs($validated['objectifs'])
             ->setDateDebut($validated['debut'])
             ->setDateFin($validated['fin'])
+            ->setDateLimiteInscription($validated['dateLimiteInscription'])
             ->setDuree((int) ceil($secondes / 3600))
             ->setLocalisation($validated['localisation'])
             ->setNombreDeParticipant($validated['nombre'])
@@ -528,6 +546,20 @@ class EvenementController extends AbstractController
             $errors['dateFin'] = 'La date de fin doit être postérieure à la date de début.';
         }
 
+        $dateLimiteInscription = null;
+        if (!empty($data['dateLimiteInscription'])) {
+            $dateLimiteInscription = $this->parseDate(
+                $data['dateLimiteInscription'],
+                'dateLimiteInscription',
+                "La date limite d'inscription",
+                $errors
+            );
+
+            if ($dateLimiteInscription && $debut && $dateLimiteInscription > $debut) {
+                $errors['dateLimiteInscription'] = "La date limite d'inscription ne peut pas être postérieure à la date de début.";
+            }
+        }
+
         $nombre = filter_var(
             $data['nombreDeParticipant'] ?? null,
             FILTER_VALIDATE_INT
@@ -561,6 +593,7 @@ class EvenementController extends AbstractController
             'localisation' => trim((string) $data['localisation']),
             'debut' => $debut,
             'fin' => $fin,
+            'dateLimiteInscription' => $dateLimiteInscription,
             'nombre' => (int) $nombre,
             'prix' => (float) $prix,
         ];
@@ -631,12 +664,17 @@ class EvenementController extends AbstractController
             'objectifs' => $e->getObjectifs(),
             'dateDebut' => $e->getDateDebut()?->format(\DateTimeInterface::ATOM),
             'dateFin' => $e->getDateFin()?->format(\DateTimeInterface::ATOM),
+            'dateLimiteInscription' => $e->getDateLimiteInscription()?->format(\DateTimeInterface::ATOM),
             'duree' => $e->getDuree(),
             'localisation' => $e->getLocalisation(),
             'nombreDeParticipant' => $e->getNombreDeParticipant(),
             'nombreInscrits' => $e->getNombreInscrits(),
             'placesRestantes' => $e->getPlacesRestantes(),
             'isComplet' => $e->isComplet(),
+            'isDateLimiteDepassee' => $e->isDateLimiteDepassee(),
+            'isEvenementCommence' => $e->isEvenementCommence(),
+            'isEvenementTermine' => $e->isEvenementTermine(),
+            'isInscriptionOuverte' => $e->isInscriptionOuverte(),
             'prix' => $e->getPrix(),
             'statut' => $e->getStatut(),
             'auteurNom' => $e->getAuteurNom(),
@@ -647,7 +685,7 @@ class EvenementController extends AbstractController
             'isInscrit' => $isInscrit,
             'peutSinscrire' => $userId !== null
                 && !$isMine
-                && $e->getStatut() === Evenement::STATUT_ACCEPTE
+                && $e->isInscriptionOuverte()
                 && $this->isRoleAllowedForPublicCible($e->getPublicCible()),
         ];
     }

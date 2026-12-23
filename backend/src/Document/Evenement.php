@@ -62,6 +62,9 @@ class Evenement
     #[ODM\Field(type: "date")]
     private ?\DateTime $dateFin = null;
 
+    #[ODM\Field(type: "date", nullable: true)]
+    private ?\DateTime $dateLimiteInscription = null;
+
     #[ODM\Field(type: "int")]
     private ?int $duree = null;
 
@@ -196,6 +199,17 @@ class Evenement
     public function setDateFin(\DateTime $dateFin): static
     {
         $this->dateFin = $dateFin;
+        return $this;
+    }
+
+    public function getDateLimiteInscription(): ?\DateTime
+    {
+        return $this->dateLimiteInscription;
+    }
+
+    public function setDateLimiteInscription(?\DateTime $dateLimiteInscription): static
+    {
+        $this->dateLimiteInscription = $dateLimiteInscription;
         return $this;
     }
 
@@ -348,6 +362,42 @@ class Evenement
         }
 
         return $this->getNombreInscrits() >= $this->nombreDeParticipant;
+    }
+
+    public function isDateLimiteDepassee(): bool
+    {
+        if ($this->dateLimiteInscription === null) {
+            return false;
+        }
+
+        return $this->dateLimiteInscription < new \DateTime();
+    }
+
+    public function isEvenementCommence(): bool
+    {
+        if ($this->dateDebut === null) {
+            return false;
+        }
+
+        return $this->dateDebut <= new \DateTime();
+    }
+
+    public function isEvenementTermine(): bool
+    {
+        if ($this->dateFin === null) {
+            return false;
+        }
+
+        return $this->dateFin <= new \DateTime();
+    }
+
+    public function isInscriptionOuverte(): bool
+    {
+        return $this->statut === self::STATUT_ACCEPTE
+            && !$this->isComplet()
+            && !$this->isDateLimiteDepassee()
+            && !$this->isEvenementCommence()
+            && !$this->isEvenementTermine();
     }
 
     public function isInscritBy(?string $userId): bool

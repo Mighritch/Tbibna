@@ -19,6 +19,7 @@ import {
   FileText,
   Target,
   ListChecks,
+  AlertCircle,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -69,6 +70,27 @@ const TRIS = {
     fn: (a, b) => (b.nombreDeParticipant ?? 0) - (a.nombreDeParticipant ?? 0),
   },
 };
+
+function getInscriptionStatus(e) {
+  const isTermine = Boolean(e.isEvenementTermine);
+  const isCommence = Boolean(e.isEvenementCommence);
+  const isDateLimiteDepassee = Boolean(e.isDateLimiteDepassee);
+  const isComplet = Boolean(e.isComplet);
+
+  if (isTermine) {
+    return { blocked: true, label: "Terminé" };
+  }
+  if (isCommence) {
+    return { blocked: true, label: "Évènement commencé" };
+  }
+  if (isDateLimiteDepassee) {
+    return { blocked: true, label: "Inscriptions closes" };
+  }
+  if (isComplet) {
+    return { blocked: true, label: "Complet" };
+  }
+  return { blocked: false, label: "S'inscrire" };
+}
 
 export default function EvenementsEtudiant() {
   const [evenements, setEvenements] = useState([]);
@@ -268,6 +290,9 @@ export default function EvenementsEtudiant() {
     : 0;
   const selectedIsComplet = Boolean(selectedEvent?.isComplet);
   const selectedReserveMedecins = selectedEvent?.publicCible === "medecins";
+  const selectedInscriptionStatus = selectedEvent
+    ? getInscriptionStatus(selectedEvent)
+    : { blocked: false, label: "S'inscrire" };
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -408,6 +433,7 @@ export default function EvenementsEtudiant() {
             e.placesRestantes ?? Math.max(0, (e.nombreDeParticipant ?? 0) - nombreInscrits);
           const isComplet = Boolean(e.isComplet);
           const reserveMedecins = e.publicCible === "medecins";
+          const inscriptionStatus = getInscriptionStatus(e);
 
           return (
             <article
@@ -475,6 +501,20 @@ export default function EvenementsEtudiant() {
                     <CalendarDays size={15} className="text-[#2A6B59]" />
                     {fmt(e.dateDebut)} → {fmt(e.dateFin)}
                   </li>
+                  {e.dateLimiteInscription && (
+                    <li
+                      className={`flex items-center gap-2 ${
+                        e.isDateLimiteDepassee ? "font-medium text-red-600" : ""
+                      }`}
+                    >
+                      <AlertCircle
+                        size={15}
+                        className={e.isDateLimiteDepassee ? "text-red-600" : "text-amber-600"}
+                      />
+                      Date limite d&apos;inscription : {fmt(e.dateLimiteInscription)}
+                      {e.isDateLimiteDepassee && " (Dépassée)"}
+                    </li>
+                  )}
                   <li className="flex items-center gap-2">
                     <Clock size={15} className="text-[#2A6B59]" /> {e.duree} h
                   </li>
@@ -517,12 +557,16 @@ export default function EvenementsEtudiant() {
                 {e.isInscrit ? (
                   <button
                     type="button"
-                    disabled={Boolean(inscribingIds[e.id])}
+                    disabled={Boolean(inscribingIds[e.id]) || Boolean(e.isEvenementCommence)}
                     onClick={() => handleToggleInscription(e)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <CheckCircle2 size={16} />
-                    {inscribingIds[e.id] ? "Traitement..." : "Inscrit · Se désinscrire"}
+                    {inscribingIds[e.id]
+                      ? "Traitement..."
+                      : e.isEvenementCommence
+                      ? "Inscrit"
+                      : "Inscrit · Se désinscrire"}
                   </button>
                 ) : reserveMedecins ? (
                   <span className="inline-flex items-center rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-2.5 text-sm font-medium text-[#737873]">
@@ -531,16 +575,12 @@ export default function EvenementsEtudiant() {
                 ) : (
                   <button
                     type="button"
-                    disabled={Boolean(inscribingIds[e.id]) || isComplet}
+                    disabled={Boolean(inscribingIds[e.id]) || inscriptionStatus.blocked}
                     onClick={() => handleToggleInscription(e)}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#2A6B59] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0F3D3E] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <UserPlus size={16} />
-                    {inscribingIds[e.id]
-                      ? "Inscription..."
-                      : isComplet
-                      ? "Complet"
-                      : "S'inscrire"}
+                    {inscribingIds[e.id] ? "Inscription..." : inscriptionStatus.label}
                   </button>
                 )}
               </div>
@@ -677,6 +717,31 @@ export default function EvenementsEtudiant() {
                   {fmt(selectedEvent.dateFin)}
                 </span>
               </div>
+              {selectedEvent.dateLimiteInscription && (
+                <div className="flex items-center gap-2 sm:col-span-2">
+                  <AlertCircle
+                    size={16}
+                    className={`shrink-0 ${
+                      selectedEvent.isDateLimiteDepassee ? "text-red-600" : "text-amber-600"
+                    }`}
+                  />
+                  <span>
+                    <strong className="text-[#0F3D3E]">
+                      Date limite d&apos;inscription :
+                    </strong>{" "}
+                    <span
+                      className={
+                        selectedEvent.isDateLimiteDepassee
+                          ? "font-semibold text-red-600"
+                          : ""
+                      }
+                    >
+                      {fmt(selectedEvent.dateLimiteInscription)}
+                      {selectedEvent.isDateLimiteDepassee ? " (Dépassée)" : ""}
+                    </span>
+                  </span>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <Clock size={16} className="shrink-0 text-[#2A6B59]" />
                 <span>
@@ -771,13 +836,18 @@ export default function EvenementsEtudiant() {
                 {selectedEvent.isInscrit ? (
                   <button
                     type="button"
-                    disabled={Boolean(inscribingIds[selectedEvent.id])}
+                    disabled={
+                      Boolean(inscribingIds[selectedEvent.id]) ||
+                      Boolean(selectedEvent.isEvenementCommence)
+                    }
                     onClick={() => handleToggleInscription(selectedEvent)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <CheckCircle2 size={16} />
                     {inscribingIds[selectedEvent.id]
                       ? "Traitement..."
+                      : selectedEvent.isEvenementCommence
+                      ? "Inscrit"
                       : "Inscrit · Se désinscrire"}
                   </button>
                 ) : selectedReserveMedecins ? (
@@ -787,16 +857,17 @@ export default function EvenementsEtudiant() {
                 ) : (
                   <button
                     type="button"
-                    disabled={Boolean(inscribingIds[selectedEvent.id]) || selectedIsComplet}
+                    disabled={
+                      Boolean(inscribingIds[selectedEvent.id]) ||
+                      selectedInscriptionStatus.blocked
+                    }
                     onClick={() => handleToggleInscription(selectedEvent)}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#2A6B59] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0F3D3E] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <UserPlus size={16} />
                     {inscribingIds[selectedEvent.id]
                       ? "Inscription..."
-                      : selectedIsComplet
-                      ? "Complet"
-                      : "S'inscrire"}
+                      : selectedInscriptionStatus.label}
                   </button>
                 )}
 

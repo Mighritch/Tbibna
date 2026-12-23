@@ -1,6 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search, ArrowUpDown, MapPin, Users, Clock, CalendarDays, CheckCircle2, XCircle, Hourglass, Pencil, Trash2, Eye, Heart, UserCheck, UserPlus, ChevronLeft, ChevronRight, Tag, Stethoscope, CalendarCog, X } from "lucide-react";
+import {
+  Plus,
+  Search,
+  ArrowUpDown,
+  MapPin,
+  Users,
+  Clock,
+  CalendarDays,
+  CheckCircle2,
+  XCircle,
+  Hourglass,
+  Pencil,
+  Trash2,
+  Eye,
+  Heart,
+  UserCheck,
+  UserPlus,
+  ChevronLeft,
+  ChevronRight,
+  Tag,
+  Stethoscope,
+  CalendarCog,
+  X,
+  AlertCircle,
+} from "lucide-react";
 
 const fmt = (iso) =>
   iso
@@ -19,6 +43,7 @@ const INITIAL_FORM = {
   objectifs: "",
   dateDebut: "",
   dateFin: "",
+  dateLimiteInscription: "",
   localisation: "",
   nombreDeParticipant: "",
   prix: "0",
@@ -132,6 +157,14 @@ function validateForm(f) {
   if (f.dateDebut && f.dateFin && new Date(f.dateFin) <= new Date(f.dateDebut)) {
     e.dateFin = "La date de fin doit être postérieure à la date de début.";
   }
+  if (
+    f.dateLimiteInscription &&
+    f.dateDebut &&
+    new Date(f.dateLimiteInscription) > new Date(f.dateDebut)
+  ) {
+    e.dateLimiteInscription =
+      "La date limite d'inscription ne peut pas être postérieure à la date de début.";
+  }
   if (!Number.isInteger(Number(f.nombreDeParticipant)) || Number(f.nombreDeParticipant) < 1) {
     e.nombreDeParticipant = "Le nombre de participants doit être supérieur à 0.";
   }
@@ -139,6 +172,27 @@ function validateForm(f) {
     e.prix = "Le prix ne peut pas être négatif.";
   }
   return e;
+}
+
+function getInscriptionStatus(e) {
+  const isTermine = Boolean(e.isEvenementTermine);
+  const isCommence = Boolean(e.isEvenementCommence);
+  const isDateLimiteDepassee = Boolean(e.isDateLimiteDepassee);
+  const isComplet = Boolean(e.isComplet);
+
+  if (isTermine) {
+    return { blocked: true, label: "Terminé" };
+  }
+  if (isCommence) {
+    return { blocked: true, label: "Évènement commencé" };
+  }
+  if (isDateLimiteDepassee) {
+    return { blocked: true, label: "Inscriptions closes" };
+  }
+  if (isComplet) {
+    return { blocked: true, label: "Complet" };
+  }
+  return { blocked: false, label: "S'inscrire" };
 }
 
 export default function MesEvenements() {
@@ -323,6 +377,7 @@ export default function MesEvenements() {
       objectifs: ev.objectifs ?? "",
       dateDebut: toDatetimeLocal(ev.dateDebut),
       dateFin: toDatetimeLocal(ev.dateFin),
+      dateLimiteInscription: toDatetimeLocal(ev.dateLimiteInscription),
       localisation: ev.localisation ?? "",
       nombreDeParticipant: String(ev.nombreDeParticipant ?? ""),
       prix: String(ev.prix ?? "0"),
@@ -371,6 +426,7 @@ export default function MesEvenements() {
           localisation: editForm.localisation.trim(),
           dateDebut: editForm.dateDebut,
           dateFin: editForm.dateFin,
+          dateLimiteInscription: editForm.dateLimiteInscription || null,
           nombreDeParticipant: Number(editForm.nombreDeParticipant),
           prix: Number(editForm.prix),
         }),
@@ -603,6 +659,7 @@ export default function MesEvenements() {
             e.placesRestantes ?? Math.max(0, (e.nombreDeParticipant ?? 0) - nombreInscrits);
           const isComplet = Boolean(e.isComplet);
           const reserveEtudiants = e.publicCible === "etudiants";
+          const inscriptionStatus = getInscriptionStatus(e);
 
           return (
             <article
@@ -694,6 +751,20 @@ export default function MesEvenements() {
                     <CalendarDays size={15} className="text-[#2A6B59]" />
                     {fmt(e.dateDebut)} → {fmt(e.dateFin)}
                   </li>
+                  {e.dateLimiteInscription && (
+                    <li
+                      className={`flex items-center gap-2 ${
+                        e.isDateLimiteDepassee ? "font-medium text-red-600" : ""
+                      }`}
+                    >
+                      <AlertCircle
+                        size={15}
+                        className={e.isDateLimiteDepassee ? "text-red-600" : "text-amber-600"}
+                      />
+                      Date limite d&apos;inscription : {fmt(e.dateLimiteInscription)}
+                      {e.isDateLimiteDepassee && " (Dépassée)"}
+                    </li>
+                  )}
                   <li className="flex items-center gap-2">
                     <Clock size={15} className="text-[#2A6B59]" /> {e.duree} h
                   </li>
@@ -735,12 +806,16 @@ export default function MesEvenements() {
                   e.isInscrit ? (
                     <button
                       type="button"
-                      disabled={inscribingId === e.id}
+                      disabled={inscribingId === e.id || Boolean(e.isEvenementCommence)}
                       onClick={() => handleToggleInscription(e)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-red-50 hover:border-red-200 hover:text-red-700 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-red-50 hover:border-red-200 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <CheckCircle2 size={14} />
-                      {inscribingId === e.id ? "Traitement..." : "Inscrit · Se désinscrire"}
+                      {inscribingId === e.id
+                        ? "Traitement..."
+                        : e.isEvenementCommence
+                        ? "Inscrit"
+                        : "Inscrit · Se désinscrire"}
                     </button>
                   ) : reserveEtudiants ? (
                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1D5] bg-[#FAF8F5] px-3 py-2 text-xs font-medium text-[#737873]">
@@ -749,16 +824,12 @@ export default function MesEvenements() {
                   ) : (
                     <button
                       type="button"
-                      disabled={inscribingId === e.id || isComplet}
+                      disabled={inscribingId === e.id || inscriptionStatus.blocked}
                       onClick={() => handleToggleInscription(e)}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F3D3E] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#082829] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <UserPlus size={14} />
-                      {inscribingId === e.id
-                        ? "Inscription..."
-                        : isComplet
-                        ? "Complet"
-                        : "S'inscrire"}
+                      {inscribingId === e.id ? "Inscription..." : inscriptionStatus.label}
                     </button>
                   )
                 )}
@@ -982,6 +1053,19 @@ export default function MesEvenements() {
                   />
                 </Field>
               </div>
+
+              <Field
+                label="Date limite d'inscription (optionnelle)"
+                error={editErrors.dateLimiteInscription}
+              >
+                <input
+                  type="datetime-local"
+                  name="dateLimiteInscription"
+                  value={editForm.dateLimiteInscription}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </Field>
 
               <Field label="Localisation" error={editErrors.localisation}>
                 <input
