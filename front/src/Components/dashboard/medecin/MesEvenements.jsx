@@ -216,6 +216,8 @@ export default function MesEvenements() {
   const [editGlobalError, setEditGlobalError] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
 
+  const [inscritsModal, setInscritsModal] = useState(null);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -362,6 +364,33 @@ export default function MesEvenements() {
       setError(err.message || "Impossible de supprimer l'évènement.");
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const openInscritsModal = async (ev) => {
+    setInscritsModal({ id: ev.id, titre: ev.titre, loading: true, error: "", list: [] });
+
+    const update = (changes) =>
+      setInscritsModal((prev) =>
+        prev && prev.id === ev.id ? { ...prev, ...changes } : prev
+      );
+
+    try {
+      const res = await fetch(`/api/evenements/${ev.id}/inscrits`, {
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.message || "Impossible de charger la liste des inscrits.");
+      }
+
+      update({ loading: false, list: Array.isArray(data) ? data : [] });
+    } catch (err) {
+      update({
+        loading: false,
+        error: err.message || "Impossible de charger la liste des inscrits.",
+      });
     }
   };
 
@@ -845,6 +874,13 @@ export default function MesEvenements() {
                   <>
                     <button
                       type="button"
+                      onClick={() => openInscritsModal(e)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A6B59]/25 bg-white px-3 py-2 text-xs font-semibold text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white"
+                    >
+                      <Users size={14} /> Inscrits ({nombreInscrits})
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEditModal(e)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3D3E]/20 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#0F3D3E] hover:text-white"
                     >
@@ -910,6 +946,81 @@ export default function MesEvenements() {
             >
               Suivant <ChevronRight size={16} />
             </button>
+          </div>
+        </div>
+      )}
+
+      {inscritsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F3D3E]/50 p-4 backdrop-blur-sm"
+          onClick={() => setInscritsModal(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="font-serif text-2xl font-semibold text-[#0F3D3E]">
+                  Liste des inscrits
+                </h2>
+                <p className="text-sm text-[#737873]">{inscritsModal.titre}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInscritsModal(null)}
+                aria-label="Fermer"
+                className="rounded-lg p-2 text-[#737873] transition hover:bg-[#FAF8F5] hover:text-[#0F3D3E]"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {inscritsModal.loading ? (
+              <p className="text-sm text-[#737873]">Chargement...</p>
+            ) : inscritsModal.error ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {inscritsModal.error}
+              </div>
+            ) : inscritsModal.list.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[#E6E1D5] p-6 text-center text-sm text-[#737873]">
+                Aucun inscrit pour le moment.
+              </p>
+            ) : (
+              <>
+                <p className="mb-3 text-sm font-semibold text-[#2A6B59]">
+                  {inscritsModal.list.length} inscrit{inscritsModal.list.length > 1 ? "s" : ""}
+                </p>
+                <ul className="divide-y divide-[#E6E1D5] rounded-xl border border-[#E6E1D5]">
+                  {inscritsModal.list.map((inscrit) => (
+                    <li
+                      key={inscrit.id}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#0F3D3E]">
+                          {inscrit.role === "medecin" ? "Dr. " : ""}
+                          {inscrit.nom}
+                        </p>
+                        {inscrit.email && (
+                          <a
+                            href={`mailto:${inscrit.email}`}
+                            className="block truncate text-xs text-[#737873] hover:underline"
+                          >
+                            {inscrit.email}
+                          </a>
+                        )}
+                      </div>
+                      {inscrit.role && (
+                        <span className="shrink-0 rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-xs font-medium text-[#2A6B59]">
+                          {inscrit.role === "medecin" ? "Médecin" : "Étudiant"}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         </div>
       )}

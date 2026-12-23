@@ -175,6 +175,40 @@ class EvenementController extends AbstractController
         return $this->json($this->serialize($evenement, $userId));
     }
 
+    #[Route('/evenements/{id}/inscrits', name: 'api_evenement_inscrits', methods: ['GET'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function inscrits(
+        string $id,
+        EvenementRepository $repo,
+        DocumentManager $dm
+    ): JsonResponse {
+        $evenement = $repo->find($id);
+
+        if (!$evenement) {
+            return $this->json(['message' => 'Évènement introuvable.'], 404);
+        }
+
+        if ($evenement->getAuteurId() !== $this->currentUserId()) {
+            return $this->json(['message' => 'Seul le créateur de l\'évènement peut voir la liste des inscrits.'], 403);
+        }
+
+        $ids = $evenement->getInscritsUserIds();
+        $users = [];
+
+        if ($ids) {
+            $userClass = $dm->getClassMetadata(get_class($this->getUser()))->rootDocumentName;
+
+            foreach ($dm->getRepository($userClass)->findBy(['id' => ['$in' => $ids]]) as $user) {
+                $users[(string) $user->getId()] = $user;
+            }
+        }
+
+        return $this->json(array_map(
+            fn (string $userId) => $this->serializeInscrit($userId, $users[$userId] ?? null),
+            $ids
+        ));
+    }
+
     #[Route('/evenements/{id}', name: 'api_evenement_show', methods: ['GET'])]
     public function show(string $id, EvenementRepository $repo): JsonResponse
     {
@@ -645,6 +679,39 @@ class EvenementController extends AbstractController
             $errors[$key] = "$label est invalide.";
             return null;
         }
+    }
+
+    private function serializeInscrit(string $userId, ?object $user): array
+    {
+        if ($user === null) {
+            return [
+                'id' => $userId,
+                'nom' => 'Utilisateur introuvable',
+                'email' => null,
+                'role' => null,
+            ];
+        }
+
+        $nom = trim(
+            (method_exists($user, 'getPrenom') ? (string) $user->getPrenom() : '') . ' ' .
+            (method_exists($user, 'getNom') ? (string) $user->getNom() : '')
+        );
+
+        $roles = $user->getRoles();
+        $role = null;
+
+        if (in_array('ROLE_MEDECIN', $roles, true)) {
+            $role = 'medecin';
+        } elseif (in_array('ROLE_ETUDIANT', $roles, true)) {
+            $role = 'etudiant';
+        }
+
+        return [
+            'id' => $userId,
+            'nom' => $nom !== '' ? $nom : $user->getUserIdentifier(),
+            'email' => method_exists($user, 'getEmail') ? $user->getEmail() : $user->getUserIdentifier(),
+            'role' => $role,
+        ];
     }
 
     private function serialize(Evenement $e, ?string $userId = null): array
