@@ -162,7 +162,11 @@ class EvenementController extends AbstractController
     #[Route('/evenements/{id}', name: 'api_evenement_show', methods: ['GET'])]
     public function show(string $id, EvenementRepository $repo): JsonResponse
     {
-        if (!$this->isGranted('ROLE_MEDECIN') && !$this->isGranted('ROLE_ADMIN')) {
+        if (
+            !$this->isGranted('ROLE_ETUDIANT') &&
+            !$this->isGranted('ROLE_MEDECIN') &&
+            !$this->isGranted('ROLE_ADMIN')
+        ) {
             return $this->json(['message' => 'Accès refusé.'], 403);
         }
 

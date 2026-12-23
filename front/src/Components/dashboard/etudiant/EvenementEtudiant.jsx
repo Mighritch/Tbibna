@@ -1,5 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, MapPin, Users, Clock, CalendarDays, ArrowUpDown, User as UserIcon, Heart, ChevronLeft, ChevronRight, Stethoscope, Tag, CheckCircle2, UserPlus } from "lucide-react";
+import {
+  Search,
+  MapPin,
+  Users,
+  Clock,
+  CalendarDays,
+  ArrowUpDown,
+  User as UserIcon,
+  Heart,
+  ChevronLeft,
+  ChevronRight,
+  Stethoscope,
+  Tag,
+  CheckCircle2,
+  UserPlus,
+  Eye,
+  X,
+  FileText,
+  Target,
+  ListChecks,
+} from "lucide-react";
 
 const fmt = (iso) =>
   iso
@@ -47,6 +67,10 @@ export default function EvenementsEtudiant() {
   const [inscribingIds, setInscribingIds] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
 
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -66,10 +90,43 @@ export default function EvenementsEtudiant() {
     };
   }, []);
 
+  const openDetails = async (ev) => {
+    setSelectedEvent(ev);
+    setDetailsLoading(true);
+    setDetailsError("");
+
+    try {
+      const res = await fetch(`/api/evenements/${ev.id}`, {
+        credentials: "include",
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.message || "Impossible de charger les détails.");
+      }
+
+      setSelectedEvent(data);
+      setEvenements((prev) => prev.map((e) => (e.id === data.id ? data : e)));
+    } catch (err) {
+      setDetailsError(err.message || "Impossible de charger les détails.");
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
+  const closeDetails = () => {
+    setSelectedEvent(null);
+    setDetailsError("");
+    setDetailsLoading(false);
+  };
+
   const handleToggleFavori = async (id) => {
     if (togglingIds[id]) return;
 
-    const current = evenements.find((e) => e.id === id);
+    const current =
+      evenements.find((e) => e.id === id) ||
+      (selectedEvent?.id === id ? selectedEvent : null);
     if (!current) return;
 
     const optimisticValue = !current.isFavori;
@@ -77,6 +134,9 @@ export default function EvenementsEtudiant() {
     setTogglingIds((prev) => ({ ...prev, [id]: true }));
     setEvenements((prev) =>
       prev.map((e) => (e.id === id ? { ...e, isFavori: optimisticValue } : e))
+    );
+    setSelectedEvent((prev) =>
+      prev && prev.id === id ? { ...prev, isFavori: optimisticValue } : prev
     );
 
     try {
@@ -91,9 +151,15 @@ export default function EvenementsEtudiant() {
       setEvenements((prev) =>
         prev.map((e) => (e.id === id ? { ...e, isFavori: Boolean(data.isFavori) } : e))
       );
+      setSelectedEvent((prev) =>
+        prev && prev.id === id ? { ...prev, isFavori: Boolean(data.isFavori) } : prev
+      );
     } catch {
       setEvenements((prev) =>
         prev.map((e) => (e.id === id ? { ...e, isFavori: current.isFavori } : e))
+      );
+      setSelectedEvent((prev) =>
+        prev && prev.id === id ? { ...prev, isFavori: current.isFavori } : prev
       );
       setError("Impossible de mettre à jour vos favoris.");
     } finally {
@@ -126,6 +192,7 @@ export default function EvenementsEtudiant() {
       }
 
       setEvenements((prev) => prev.map((e) => (e.id === data.id ? data : e)));
+      setSelectedEvent((prev) => (prev && prev.id === data.id ? data : prev));
       setSuccessMessage(
         data.isInscrit
           ? `Vous êtes inscrit à « ${data.titre} ».`
@@ -175,6 +242,14 @@ export default function EvenementsEtudiant() {
     const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
     return filtered.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filtered, safeCurrentPage]);
+
+  const selectedNombreInscrits = selectedEvent?.nombreInscrits ?? 0;
+  const selectedPlacesRestantes = selectedEvent
+    ? selectedEvent.placesRestantes ??
+      Math.max(0, (selectedEvent.nombreDeParticipant ?? 0) - selectedNombreInscrits)
+    : 0;
+  const selectedIsComplet = Boolean(selectedEvent?.isComplet);
+  const selectedReserveMedecins = selectedEvent?.publicCible === "medecins";
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -374,7 +449,11 @@ export default function EvenementsEtudiant() {
                         isComplet ? "text-red-600" : "text-[#2A6B59]"
                       }`}
                     >
-                      ({isComplet ? "Complet" : `${placesRestantes} place${placesRestantes > 1 ? "s" : ""} restante${placesRestantes > 1 ? "s" : ""}`})
+                      (
+                      {isComplet
+                        ? "Complet"
+                        : `${placesRestantes} place${placesRestantes > 1 ? "s" : ""} restante${placesRestantes > 1 ? "s" : ""}`}
+                      )
                     </span>
                   </li>
                   {e.auteurNom && (
@@ -386,7 +465,15 @@ export default function EvenementsEtudiant() {
                 </ul>
               </div>
 
-              <div className="mt-5 flex items-center justify-end border-t border-[#E6E1D5] pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#E6E1D5] pt-4">
+                <button
+                  type="button"
+                  onClick={() => openDetails(e)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#2A6B59]/25 bg-[#EBF3F0]/60 px-4 py-2.5 text-sm font-semibold text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white"
+                >
+                  <Eye size={16} /> Détails
+                </button>
+
                 {e.isInscrit ? (
                   <button
                     type="button"
@@ -467,6 +554,221 @@ export default function EvenementsEtudiant() {
             >
               Suivant <ChevronRight size={16} />
             </button>
+          </div>
+        </div>
+      )}
+
+      {selectedEvent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F3D3E]/50 p-4 backdrop-blur-sm"
+          onClick={closeDetails}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#E6E1D5] bg-white p-6 shadow-2xl sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedEvent.typeEvenement && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0F3D3E] px-2.5 py-1 text-xs font-semibold text-white">
+                      <Tag size={12} />
+                      {TYPES_LABELS[selectedEvent.typeEvenement] ??
+                        selectedEvent.typeEvenement}
+                    </span>
+                  )}
+                  {selectedEvent.specialite && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-2.5 py-1 text-xs font-medium text-[#0F3D3E]">
+                      <Stethoscope size={12} className="text-[#2A6B59]" />
+                      {selectedEvent.specialite}
+                    </span>
+                  )}
+                  {selectedEvent.publicCible && (
+                    <span className="rounded-full bg-[#EBF3F0] px-2.5 py-1 text-xs font-medium text-[#2A6B59]">
+                      Public :{" "}
+                      {PUBLICS_LABELS[selectedEvent.publicCible] ??
+                        selectedEvent.publicCible}
+                    </span>
+                  )}
+                  <span className="rounded-full bg-[#EBF3F0] px-3 py-1 text-xs font-bold text-[#2A6B59]">
+                    {selectedEvent.prix > 0 ? `${selectedEvent.prix} DT` : "Gratuit"}
+                  </span>
+                </div>
+
+                <h2 className="font-serif text-2xl font-semibold text-[#0F3D3E]">
+                  {selectedEvent.titre}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeDetails}
+                aria-label="Fermer"
+                className="rounded-lg p-2 text-[#737873] transition hover:bg-[#FAF8F5] hover:text-[#0F3D3E]"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {detailsLoading && (
+              <p className="mb-4 text-sm text-[#737873]">
+                Actualisation des détails...
+              </p>
+            )}
+
+            {detailsError && (
+              <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {detailsError}
+              </div>
+            )}
+
+            <div className="grid gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 text-sm text-[#4A4D4A] sm:grid-cols-2">
+              <div className="flex items-center gap-2">
+                <CalendarDays size={16} className="shrink-0 text-[#2A6B59]" />
+                <span>
+                  <strong className="text-[#0F3D3E]">Début :</strong>{" "}
+                  {fmt(selectedEvent.dateDebut)}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CalendarDays size={16} className="shrink-0 text-[#2A6B59]" />
+                <span>
+                  <strong className="text-[#0F3D3E]">Fin :</strong>{" "}
+                  {fmt(selectedEvent.dateFin)}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Clock size={16} className="shrink-0 text-[#2A6B59]" />
+                <span>
+                  <strong className="text-[#0F3D3E]">Durée :</strong>{" "}
+                  {selectedEvent.duree} h
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <MapPin size={16} className="shrink-0 text-[#2A6B59]" />
+                <span>
+                  <strong className="text-[#0F3D3E]">Lieu :</strong>{" "}
+                  {selectedEvent.localisation}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Users size={16} className="shrink-0 text-[#2A6B59]" />
+                <span>
+                  <strong className="text-[#0F3D3E]">Inscrits :</strong>{" "}
+                  {selectedNombreInscrits} / {selectedEvent.nombreDeParticipant}{" "}
+                  <span
+                    className={`font-semibold ${
+                      selectedIsComplet ? "text-red-600" : "text-[#2A6B59]"
+                    }`}
+                  >
+                    (
+                    {selectedIsComplet
+                      ? "Complet"
+                      : `${selectedPlacesRestantes} place${selectedPlacesRestantes > 1 ? "s" : ""} restante${selectedPlacesRestantes > 1 ? "s" : ""}`}
+                    )
+                  </span>
+                </span>
+              </div>
+              {selectedEvent.auteurNom && (
+                <div className="flex items-center gap-2">
+                  <UserIcon size={16} className="shrink-0 text-[#2A6B59]" />
+                  <span>
+                    <strong className="text-[#0F3D3E]">Organisé par :</strong>{" "}
+                    {selectedEvent.auteurNom}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 space-y-5">
+              <div>
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#0F3D3E]">
+                  <FileText size={16} className="text-[#2A6B59]" /> Description
+                </h3>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A4D4A]">
+                  {selectedEvent.description || "—"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#0F3D3E]">
+                  <ListChecks size={16} className="text-[#2A6B59]" /> Programme
+                </h3>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A4D4A]">
+                  {selectedEvent.programme || "—"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#0F3D3E]">
+                  <Target size={16} className="text-[#2A6B59]" /> Objectifs
+                </h3>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A4D4A]">
+                  {selectedEvent.objectifs || "—"}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E6E1D5] pt-5">
+              <button
+                type="button"
+                onClick={() => handleToggleFavori(selectedEvent.id)}
+                disabled={Boolean(togglingIds[selectedEvent.id])}
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                  selectedEvent.isFavori
+                    ? "border-red-200 bg-red-50 text-red-600"
+                    : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-red-200 hover:text-red-500"
+                }`}
+              >
+                <Heart
+                  size={16}
+                  className={selectedEvent.isFavori ? "fill-red-500 text-red-500" : ""}
+                />
+                {selectedEvent.isFavori ? "Retirer des favoris" : "Ajouter aux favoris"}
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedEvent.isInscrit ? (
+                  <button
+                    type="button"
+                    disabled={Boolean(inscribingIds[selectedEvent.id])}
+                    onClick={() => handleToggleInscription(selectedEvent)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                  >
+                    <CheckCircle2 size={16} />
+                    {inscribingIds[selectedEvent.id]
+                      ? "Traitement..."
+                      : "Inscrit · Se désinscrire"}
+                  </button>
+                ) : selectedReserveMedecins ? (
+                  <span className="inline-flex items-center rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-2.5 text-sm font-medium text-[#737873]">
+                    Réservé aux médecins
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={Boolean(inscribingIds[selectedEvent.id]) || selectedIsComplet}
+                    onClick={() => handleToggleInscription(selectedEvent)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2A6B59] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0F3D3E] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <UserPlus size={16} />
+                    {inscribingIds[selectedEvent.id]
+                      ? "Inscription..."
+                      : selectedIsComplet
+                      ? "Complet"
+                      : "S'inscrire"}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={closeDetails}
+                  className="rounded-xl border border-[#0F3D3E]/15 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
