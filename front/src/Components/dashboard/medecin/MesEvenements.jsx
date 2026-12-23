@@ -62,6 +62,22 @@ const STATUTS = {
 
 const TRIS = {
   date: { label: "Date (par défaut)", fn: null },
+  type_asc: {
+    label: "Type : A → Z",
+    fn: (a, b) =>
+      (TYPES_LABELS[a.typeEvenement] ?? a.typeEvenement ?? "").localeCompare(
+        TYPES_LABELS[b.typeEvenement] ?? b.typeEvenement ?? "",
+        "fr"
+      ),
+  },
+  type_desc: {
+    label: "Type : Z → A",
+    fn: (a, b) =>
+      (TYPES_LABELS[b.typeEvenement] ?? b.typeEvenement ?? "").localeCompare(
+        TYPES_LABELS[a.typeEvenement] ?? a.typeEvenement ?? "",
+        "fr"
+      ),
+  },
   prix_asc: { label: "Prix : croissant", fn: (a, b) => (a.prix ?? 0) - (b.prix ?? 0) },
   prix_desc: { label: "Prix : décroissant", fn: (a, b) => (b.prix ?? 0) - (a.prix ?? 0) },
   part_asc: {
@@ -136,6 +152,7 @@ export default function MesEvenements() {
 
   const [activeTab, setActiveTab] = useState("tous");
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("tous");
   const [sortBy, setSortBy] = useState("date");
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -189,6 +206,7 @@ export default function MesEvenements() {
       if (activeTab === "autres" && e.isMine) return false;
       if (activeTab === "favoris" && !e.isFavori) return false;
       if (activeTab === "inscriptions" && !e.isInscrit) return false;
+      if (typeFilter !== "tous" && e.typeEvenement !== typeFilter) return false;
       if (q && !(e.titre ?? "").toLowerCase().includes(q)) return false;
       return true;
     });
@@ -197,7 +215,7 @@ export default function MesEvenements() {
     if (sorter) list = [...list].sort(sorter);
 
     return list;
-  }, [evenements, activeTab, search, sortBy]);
+  }, [evenements, activeTab, search, typeFilter, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -394,6 +412,11 @@ export default function MesEvenements() {
     setCurrentPage(1);
   };
 
+  const handleTypeFilterChange = (e) => {
+    setTypeFilter(e.target.value);
+    setCurrentPage(1);
+  };
+
   const handleSortChange = (e) => {
     setSortBy(e.target.value);
     setCurrentPage(1);
@@ -497,7 +520,7 @@ export default function MesEvenements() {
         </div>
       )}
 
-      <div className="mb-8 flex flex-col gap-3 sm:flex-row">
+      <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <div className="relative w-full sm:w-80">
           <Search
             size={16}
@@ -510,6 +533,25 @@ export default function MesEvenements() {
             placeholder="Rechercher par titre..."
             className="w-full rounded-xl border border-[#E6E1D5] bg-white py-3 pl-9 pr-4 text-sm text-[#0F3D3E] shadow-sm outline-none transition focus:border-[#2A6B59]"
           />
+        </div>
+
+        <div className="relative w-full sm:w-52">
+          <Tag
+            size={16}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+          />
+          <select
+            value={typeFilter}
+            onChange={handleTypeFilterChange}
+            className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-white py-3 pl-9 pr-4 text-sm text-[#0F3D3E] shadow-sm outline-none transition focus:border-[#2A6B59]"
+          >
+            <option value="tous">Tous les types</option>
+            {Object.entries(TYPES_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="relative w-full sm:w-60">
@@ -545,7 +587,7 @@ export default function MesEvenements() {
 
       {!loading && !error && filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white p-10 text-center text-sm text-[#737873]">
-          {search.trim() || activeTab !== "tous"
+          {search.trim() || activeTab !== "tous" || typeFilter !== "tous"
             ? "Aucun évènement ne correspond à vos filtres."
             : "Aucun évènement pour le moment."}
         </div>

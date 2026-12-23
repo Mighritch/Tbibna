@@ -42,6 +42,22 @@ const PUBLICS_LABELS = {
 
 const TRIS = {
   date: { label: "Date (par défaut)", fn: null },
+  type_asc: {
+    label: "Type : A → Z",
+    fn: (a, b) =>
+      (TYPES_LABELS[a.typeEvenement] ?? a.typeEvenement ?? "").localeCompare(
+        TYPES_LABELS[b.typeEvenement] ?? b.typeEvenement ?? "",
+        "fr"
+      ),
+  },
+  type_desc: {
+    label: "Type : Z → A",
+    fn: (a, b) =>
+      (TYPES_LABELS[b.typeEvenement] ?? b.typeEvenement ?? "").localeCompare(
+        TYPES_LABELS[a.typeEvenement] ?? a.typeEvenement ?? "",
+        "fr"
+      ),
+  },
   prix_asc: { label: "Prix : croissant", fn: (a, b) => (a.prix ?? 0) - (b.prix ?? 0) },
   prix_desc: { label: "Prix : décroissant", fn: (a, b) => (b.prix ?? 0) - (a.prix ?? 0) },
   part_asc: {
@@ -60,6 +76,7 @@ export default function EvenementsEtudiant() {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("tous");
   const [sortBy, setSortBy] = useState("date");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [onlyInscrits, setOnlyInscrits] = useState(false);
@@ -225,6 +242,7 @@ export default function EvenementsEtudiant() {
     let list = evenements.filter((e) => {
       if (onlyFavoris && !e.isFavori) return false;
       if (onlyInscrits && !e.isInscrit) return false;
+      if (typeFilter !== "tous" && e.typeEvenement !== typeFilter) return false;
       if (q && !(e.titre ?? "").toLowerCase().includes(q)) return false;
       return true;
     });
@@ -233,7 +251,7 @@ export default function EvenementsEtudiant() {
     if (sorter) list = [...list].sort(sorter);
 
     return list;
-  }, [evenements, search, sortBy, onlyFavoris, onlyInscrits]);
+  }, [evenements, search, typeFilter, sortBy, onlyFavoris, onlyInscrits]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -312,6 +330,28 @@ export default function EvenementsEtudiant() {
             />
           </div>
 
+          <div className="relative w-full sm:w-52">
+            <Tag
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+            />
+            <select
+              value={typeFilter}
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full appearance-none rounded-xl border border-[#E6E1D5] bg-white py-3 pl-9 pr-4 text-sm text-[#0F3D3E] shadow-sm outline-none transition focus:border-[#2A6B59]"
+            >
+              <option value="tous">Tous les types</option>
+              {Object.entries(TYPES_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="relative w-full sm:w-60">
             <ArrowUpDown
               size={16}
@@ -355,7 +395,7 @@ export default function EvenementsEtudiant() {
             ? "Vous n'êtes inscrit à aucun évènement."
             : onlyFavoris
             ? "Vous n'avez aucun évènement en favoris."
-            : search.trim()
+            : search.trim() || typeFilter !== "tous"
             ? "Aucun évènement ne correspond à votre recherche."
             : "Aucun évènement disponible pour le moment."}
         </div>
