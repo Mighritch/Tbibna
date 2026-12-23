@@ -1,28 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Plus,
-  Search,
-  ArrowUpDown,
-  MapPin,
-  Users,
-  Clock,
-  CalendarDays,
-  CheckCircle2,
-  XCircle,
-  Hourglass,
-  Pencil,
-  Trash2,
-  Eye,
-  Heart,
-  UserCheck,
-  ChevronLeft,
-  ChevronRight,
-  Tag,
-  Stethoscope,
-  CalendarCog,
-  X,
-} from "lucide-react";
+import { Plus, Search, ArrowUpDown, MapPin, Users, Clock, CalendarDays, CheckCircle2, XCircle, Hourglass, Pencil, Trash2, Eye, Heart, UserCheck, UserPlus, ChevronLeft, ChevronRight, Tag, Stethoscope, CalendarCog, X } from "lucide-react";
 
 const fmt = (iso) =>
   iso
@@ -151,8 +129,10 @@ export default function MesEvenements() {
   const [evenements, setEvenements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [togglingFavoriId, setTogglingFavoriId] = useState(null);
+  const [inscribingId, setInscribingId] = useState(null);
 
   const [activeTab, setActiveTab] = useState("tous");
   const [search, setSearch] = useState("");
@@ -196,6 +176,10 @@ export default function MesEvenements() {
     () => evenements.filter((e) => e.isFavori).length,
     [evenements]
   );
+  const countInscriptions = useMemo(
+    () => evenements.filter((e) => e.isInscrit).length,
+    [evenements]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -204,6 +188,7 @@ export default function MesEvenements() {
       if (activeTab === "mine" && !e.isMine) return false;
       if (activeTab === "autres" && e.isMine) return false;
       if (activeTab === "favoris" && !e.isFavori) return false;
+      if (activeTab === "inscriptions" && !e.isInscrit) return false;
       if (q && !(e.titre ?? "").toLowerCase().includes(q)) return false;
       return true;
     });
@@ -244,6 +229,40 @@ export default function MesEvenements() {
       setError(err.message || "Erreur lors de la mise à jour du favori.");
     } finally {
       setTogglingFavoriId(null);
+    }
+  };
+
+  const handleToggleInscription = async (ev) => {
+    if (inscribingId || ev.isMine || ev.statut !== "accepte") return;
+    setInscribingId(ev.id);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const method = ev.isInscrit ? "DELETE" : "POST";
+      const res = await fetch(`/api/evenements/${ev.id}/inscription`, {
+        method,
+        credentials: "include",
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.message || "Erreur lors de l'inscription.");
+      }
+
+      setEvenements((prev) =>
+        prev.map((item) => (item.id === data.id ? data : item))
+      );
+      setSuccessMessage(
+        data.isInscrit
+          ? `Vous êtes inscrit à « ${data.titre} ».`
+          : `Votre inscription à « ${data.titre} » a été annulée.`
+      );
+    } catch (err) {
+      setError(err.message || "Impossible de mettre à jour votre inscription.");
+    } finally {
+      setInscribingId(null);
     }
   };
 
@@ -404,6 +423,18 @@ export default function MesEvenements() {
         <div className="mb-6 flex flex-wrap gap-2 border-b border-[#E6E1D5] pb-4">
           <button
             type="button"
+            onClick={() => handleTabChange("tous")}
+            className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
+              activeTab === "tous"
+                ? "bg-[#0F3D3E] text-white shadow-sm"
+                : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+            }`}
+          >
+            Tous ({evenements.length})
+          </button>
+
+          <button
+            type="button"
             onClick={() => handleTabChange("mine")}
             className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
               activeTab === "mine"
@@ -424,6 +455,24 @@ export default function MesEvenements() {
             }`}
           >
             Evènements confrères ({countAutres})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabChange("inscriptions")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium transition ${
+              activeTab === "inscriptions"
+                ? "bg-[#0F3D3E] text-white shadow-sm"
+                : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+            }`}
+          >
+            <CheckCircle2
+              size={15}
+              className={
+                activeTab === "inscriptions" ? "text-emerald-300" : "text-[#2A6B59]"
+              }
+            />
+            Mes inscriptions ({countInscriptions})
           </button>
 
           <button
@@ -488,6 +537,11 @@ export default function MesEvenements() {
           {error}
         </div>
       )}
+      {successMessage && (
+        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {successMessage}
+        </div>
+      )}
 
       {!loading && !error && filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white p-10 text-center text-sm text-[#737873]">
@@ -502,6 +556,11 @@ export default function MesEvenements() {
           const st = STATUTS[e.statut] ?? STATUTS.en_attente;
           const StatutIcon = st.icon;
           const isAccepte = e.statut === "accepte";
+          const nombreInscrits = e.nombreInscrits ?? 0;
+          const placesRestantes =
+            e.placesRestantes ?? Math.max(0, (e.nombreDeParticipant ?? 0) - nombreInscrits);
+          const isComplet = Boolean(e.isComplet);
+          const reserveEtudiants = e.publicCible === "etudiants";
 
           return (
             <article
@@ -601,7 +660,16 @@ export default function MesEvenements() {
                   </li>
                   <li className="flex items-center gap-2">
                     <Users size={15} className="text-[#2A6B59]" />{" "}
-                    {e.nombreDeParticipant} participants
+                    {nombreInscrits} / {e.nombreDeParticipant} inscrits
+                    {isAccepte && (
+                      <span
+                        className={`ml-1 text-xs font-semibold ${
+                          isComplet ? "text-red-600" : "text-[#2A6B59]"
+                        }`}
+                      >
+                        ({isComplet ? "Complet" : `${placesRestantes} place${placesRestantes > 1 ? "s" : ""} restante${placesRestantes > 1 ? "s" : ""}`})
+                      </span>
+                    )}
                   </li>
                 </ul>
 
@@ -621,6 +689,38 @@ export default function MesEvenements() {
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#E6E1D5] pt-4">
+                {!e.isMine && isAccepte && (
+                  e.isInscrit ? (
+                    <button
+                      type="button"
+                      disabled={inscribingId === e.id}
+                      onClick={() => handleToggleInscription(e)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-red-50 hover:border-red-200 hover:text-red-700 disabled:opacity-50"
+                    >
+                      <CheckCircle2 size={14} />
+                      {inscribingId === e.id ? "Traitement..." : "Inscrit · Se désinscrire"}
+                    </button>
+                  ) : reserveEtudiants ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1D5] bg-[#FAF8F5] px-3 py-2 text-xs font-medium text-[#737873]">
+                      Réservé aux étudiants
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={inscribingId === e.id || isComplet}
+                      onClick={() => handleToggleInscription(e)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F3D3E] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#082829] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <UserPlus size={14} />
+                      {inscribingId === e.id
+                        ? "Inscription..."
+                        : isComplet
+                        ? "Complet"
+                        : "S'inscrire"}
+                    </button>
+                  )
+                )}
+
                 <Link
                   to={`/dashboard/medecin/evenements/${e.id}`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A6B59]/25 bg-[#EBF3F0]/60 px-3 py-2 text-xs font-semibold text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white"

@@ -32,6 +32,17 @@ class EvenementRepository extends ServiceDocumentRepository
         );
     }
 
+    public function findInscritsByUser(string $userId): array
+    {
+        return $this->findBy(
+            [
+                'statut' => Evenement::STATUT_ACCEPTE,
+                'inscritsUserIds' => $userId,
+            ],
+            ['dateDebut' => 'ASC']
+        );
+    }
+
     public function findByAuteur(string $auteurId): array
     {
         return $this->findBy(['auteurId' => $auteurId], ['dateDebut' => 'DESC']);

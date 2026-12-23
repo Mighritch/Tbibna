@@ -92,6 +92,9 @@ class Evenement
     #[ODM\Field(type: "collection")]
     private array $favorisUserIds = [];
 
+    #[ODM\Field(type: "collection")]
+    private array $inscritsUserIds = [];
+
     public function getId(): ?string
     {
         return $this->id;
@@ -319,6 +322,62 @@ class Evenement
         }
 
         $this->favorisUserIds[] = $userId;
+        return true;
+    }
+
+    public function getInscritsUserIds(): array
+    {
+        return $this->inscritsUserIds;
+    }
+
+    public function getNombreInscrits(): int
+    {
+        return count($this->inscritsUserIds);
+    }
+
+    public function getPlacesRestantes(): int
+    {
+        $max = $this->nombreDeParticipant ?? 0;
+        return max(0, $max - $this->getNombreInscrits());
+    }
+
+    public function isComplet(): bool
+    {
+        if ($this->nombreDeParticipant === null) {
+            return false;
+        }
+
+        return $this->getNombreInscrits() >= $this->nombreDeParticipant;
+    }
+
+    public function isInscritBy(?string $userId): bool
+    {
+        if ($userId === null) {
+            return false;
+        }
+
+        return in_array($userId, $this->inscritsUserIds, true);
+    }
+
+    public function inscrireUser(string $userId): bool
+    {
+        if ($this->isInscritBy($userId)) {
+            return false;
+        }
+
+        $this->inscritsUserIds[] = $userId;
+        return true;
+    }
+
+    public function desinscrireUser(string $userId): bool
+    {
+        if (!$this->isInscritBy($userId)) {
+            return false;
+        }
+
+        $this->inscritsUserIds = array_values(
+            array_filter($this->inscritsUserIds, fn (string $id) => $id !== $userId)
+        );
         return true;
     }
 }

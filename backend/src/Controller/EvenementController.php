@@ -39,6 +39,20 @@ class EvenementController extends AbstractController
         );
     }
 
+    #[Route('/evenements/inscriptions', name: 'api_evenement_inscriptions', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function inscriptions(EvenementRepository $repo): JsonResponse
+    {
+        $userId = $this->currentUserId();
+
+        return $this->json(
+            array_map(
+                fn (Evenement $e) => $this->serialize($e, $userId),
+                $repo->findInscritsByUser($userId)
+            )
+        );
+    }
+
     #[Route('/evenements/{id}/favori', name: 'api_evenement_toggle_favori', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function toggleFavori(
@@ -55,6 +69,91 @@ class EvenementController extends AbstractController
         $userId = $this->currentUserId();
         $evenement->toggleFavori($userId);
 
+        $dm->flush();
+
+        return $this->json($this->serialize($evenement, $userId));
+    }
+
+    #[Route('/evenements/{id}/inscription', name: 'api_evenement_inscrire', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function inscrire(
+        string $id,
+        EvenementRepository $repo,
+        DocumentManager $dm
+    ): JsonResponse {
+        $isEtudiant = $this->isGranted('ROLE_ETUDIANT');
+        $isMedecin = $this->isGranted('ROLE_MEDECIN');
+
+        if (!$isEtudiant && !$isMedecin) {
+            return $this->json(['message' => 'Seuls les étudiants et les médecins peuvent s\'inscrire.'], 403);
+        }
+
+        $evenement = $repo->find($id);
+
+        if (!$evenement || $evenement->getStatut() !== Evenement::STATUT_ACCEPTE) {
+            return $this->json(['message' => 'Évènement introuvable.'], 404);
+        }
+
+        [$userId, $userNom] = $this->auteur();
+
+        if ($evenement->getAuteurId() === $userId) {
+            return $this->json(['message' => 'Vous ne pouvez pas vous inscrire à votre propre évènement.'], 400);
+        }
+
+        if (!$this->isRoleAllowedForPublicCible($evenement->getPublicCible())) {
+            $label = $evenement->getPublicCible() === Evenement::PUBLIC_ETUDIANTS
+                ? 'aux étudiants'
+                : 'aux médecins';
+            return $this->json(['message' => sprintf('Cet évènement est réservé %s.', $label)], 403);
+        }
+
+        if ($evenement->isInscritBy($userId)) {
+            return $this->json(['message' => 'Vous êtes déjà inscrit à cet évènement.'], 409);
+        }
+
+        if ($evenement->isComplet()) {
+            return $this->json(['message' => 'Cet évènement est complet.'], 400);
+        }
+
+        $evenement->inscrireUser($userId);
+
+        if ($evenement->getAuteurId() !== null) {
+            $prefixe = $isMedecin ? 'Dr. ' : '';
+            $notification = (new Notification())
+                ->setType('nouvelle_inscription')
+                ->setTitre('Nouvelle inscription')
+                ->setMessage(sprintf('%s%s s\'est inscrit(e) à votre évènement « %s ».', $prefixe, $userNom, $evenement->getTitre()))
+                ->setLien('/dashboard/medecin/evenements')
+                ->setDestinataireUserId($evenement->getAuteurId());
+
+            $dm->persist($notification);
+        }
+
+        $dm->flush();
+
+        return $this->json($this->serialize($evenement, $userId));
+    }
+
+    #[Route('/evenements/{id}/inscription', name: 'api_evenement_desinscrire', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function desinscrire(
+        string $id,
+        EvenementRepository $repo,
+        DocumentManager $dm
+    ): JsonResponse {
+        $evenement = $repo->find($id);
+
+        if (!$evenement || $evenement->getStatut() !== Evenement::STATUT_ACCEPTE) {
+            return $this->json(['message' => 'Évènement introuvable.'], 404);
+        }
+
+        $userId = $this->currentUserId();
+
+        if (!$evenement->isInscritBy($userId)) {
+            return $this->json(['message' => 'Vous n\'êtes pas inscrit à cet évènement.'], 400);
+        }
+
+        $evenement->desinscrireUser($userId);
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $userId));
@@ -370,6 +469,23 @@ class EvenementController extends AbstractController
         return $this->json($this->serialize($evenement, $this->currentUserId()));
     }
 
+    private function isRoleAllowedForPublicCible(?string $publicCible): bool
+    {
+        if ($publicCible === Evenement::PUBLIC_LES_DEUX) {
+            return $this->isGranted('ROLE_ETUDIANT') || $this->isGranted('ROLE_MEDECIN');
+        }
+
+        if ($publicCible === Evenement::PUBLIC_ETUDIANTS) {
+            return $this->isGranted('ROLE_ETUDIANT');
+        }
+
+        if ($publicCible === Evenement::PUBLIC_MEDECINS) {
+            return $this->isGranted('ROLE_MEDECIN');
+        }
+
+        return false;
+    }
+
     private function validatePayload(array $data): array
     {
         $errors = [];
@@ -497,6 +613,8 @@ class EvenementController extends AbstractController
     private function serialize(Evenement $e, ?string $userId = null): array
     {
         $userId ??= $this->currentUserId();
+        $isMine = $userId !== null && $e->getAuteurId() === $userId;
+        $isInscrit = $e->isInscritBy($userId);
 
         return [
             'id' => $e->getId(),
@@ -512,13 +630,21 @@ class EvenementController extends AbstractController
             'duree' => $e->getDuree(),
             'localisation' => $e->getLocalisation(),
             'nombreDeParticipant' => $e->getNombreDeParticipant(),
+            'nombreInscrits' => $e->getNombreInscrits(),
+            'placesRestantes' => $e->getPlacesRestantes(),
+            'isComplet' => $e->isComplet(),
             'prix' => $e->getPrix(),
             'statut' => $e->getStatut(),
             'auteurNom' => $e->getAuteurNom(),
             'motifRefus' => $e->getMotifRefus(),
             'dateDecision' => $e->getDateDecision()?->format(\DateTimeInterface::ATOM),
-            'isMine' => $userId !== null && $e->getAuteurId() === $userId,
+            'isMine' => $isMine,
             'isFavori' => $e->isFavoriBy($userId),
+            'isInscrit' => $isInscrit,
+            'peutSinscrire' => $userId !== null
+                && !$isMine
+                && $e->getStatut() === Evenement::STATUT_ACCEPTE
+                && $this->isRoleAllowedForPublicCible($e->getPublicCible()),
         ];
     }
 }
