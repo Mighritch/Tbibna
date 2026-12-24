@@ -13,6 +13,7 @@ import {
   Eye,
   Tag,
   Stethoscope,
+  Search,
 } from "lucide-react";
 
 const API = "/api/admin/evenements";
@@ -58,6 +59,9 @@ const STATUTS = {
 
 const ORDRE = ["en_attente", "accepte", "refuse"];
 
+const champClass =
+  "w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#0F3D3E] shadow-sm outline-none transition focus:border-[#2A6B59]";
+
 const fmt = (iso) =>
   iso
     ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })
@@ -66,6 +70,9 @@ const fmt = (iso) =>
 export default function AdminEvenements() {
   const [evenements, setEvenements] = useState([]);
   const [filtre, setFiltre] = useState("en_attente");
+  const [recherche, setRecherche] = useState("");
+  const [typeFiltre, setTypeFiltre] = useState("tous");
+  const [publicFiltre, setPublicFiltre] = useState("tous");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -119,15 +126,30 @@ export default function AdminEvenements() {
 
   const parStatut = useMemo(() => {
     const groupes = { en_attente: [], accepte: [], refuse: [] };
-    evenements.forEach((e) => {
+    const q = recherche.trim().toLowerCase();
+    const resultats = evenements.filter(
+      (e) =>
+        (!q || (e.titre ?? "").toLowerCase().includes(q)) &&
+        (typeFiltre === "tous" || e.typeEvenement === typeFiltre) &&
+        (publicFiltre === "tous" || e.publicCible === publicFiltre)
+    );
+    resultats.forEach((e) => {
       (groupes[e.statut] ?? groupes.en_attente).push(e);
     });
     return groupes;
-  }, [evenements]);
+  }, [evenements, recherche, typeFiltre, publicFiltre]);
 
   const st = STATUTS[filtre];
   const StatutIcon = st.icon;
   const liste = parStatut[filtre];
+  const filtresActifs =
+    recherche.trim() !== "" || typeFiltre !== "tous" || publicFiltre !== "tous";
+
+  const reinitialiser = () => {
+    setRecherche("");
+    setTypeFiltre("tous");
+    setPublicFiltre("tous");
+  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -181,6 +203,58 @@ export default function AdminEvenements() {
         })}
       </div>
 
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:w-80">
+          <Search
+            size={16}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]"
+          />
+          <input
+            type="search"
+            value={recherche}
+            onChange={(e) => setRecherche(e.target.value)}
+            placeholder="Rechercher par titre..."
+            aria-label="Rechercher par titre"
+            className={`${champClass} pl-9`}
+          />
+        </div>
+        <select
+          value={typeFiltre}
+          onChange={(e) => setTypeFiltre(e.target.value)}
+          aria-label="Filtrer par type d'évènement"
+          className={`${champClass} sm:w-52`}
+        >
+          <option value="tous">Tous les types</option>
+          {Object.entries(TYPES_LABELS).map(([valeur, label]) => (
+            <option key={valeur} value={valeur}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
+          value={publicFiltre}
+          onChange={(e) => setPublicFiltre(e.target.value)}
+          aria-label="Filtrer par public cible"
+          className={`${champClass} sm:w-60`}
+        >
+          <option value="tous">Tous les publics</option>
+          {Object.entries(PUBLICS_LABELS).map(([valeur, label]) => (
+            <option key={valeur} value={valeur}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {filtresActifs && (
+          <button
+            type="button"
+            onClick={reinitialiser}
+            className="text-sm font-semibold text-[#2A6B59] hover:underline"
+          >
+            Réinitialiser
+          </button>
+        )}
+      </div>
+
       {error && (
         <div className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
       )}
@@ -201,7 +275,9 @@ export default function AdminEvenements() {
 
           {liste.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[#E6E1D5] bg-white px-4 py-6 text-center text-sm text-[#737873]">
-              Aucun évènement dans ce statut.
+              {filtresActifs
+                ? "Aucun évènement de ce statut ne correspond à vos filtres."
+                : "Aucun évènement dans ce statut."}
             </p>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
