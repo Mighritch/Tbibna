@@ -395,6 +395,15 @@ export default function DetailEvenement({ isAdmin = false }) {
                   </p>
                 </div>
               </div>
+              {evenement.rib && (
+                <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 sm:col-span-2">
+                  <Banknote size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#737873]">RIB bancaire</p>
+                    <p className="mt-0.5 select-all break-all text-sm font-semibold text-[#0F3D3E]">{evenement.rib}</p>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

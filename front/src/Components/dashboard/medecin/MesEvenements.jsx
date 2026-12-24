@@ -14,7 +14,7 @@ const MODES_PAIEMENT = { especes: "Espèces", carte: "Carte bancaire", virement:
 const INITIAL_FORM = {
   titre: "", typeEvenement: "congres", specialite: "", publicCible: "les_deux", description: "",
   programme: "", objectifs: "", dateDebut: "", dateFin: "", dateLimiteInscription: "",
-  localisation: "", nombreDeParticipant: "", prix: "0",
+  localisation: "", nombreDeParticipant: "", prix: "0", rib: "",
 };
 const TYPES_LABELS = { congres: "Congrès", conference: "Conférence", seminaire: "Séminaire" };
 const PUBLICS_LABELS = { etudiants: "Étudiants", medecins: "Médecins", les_deux: "Étudiants et médecins" };
@@ -118,6 +118,8 @@ function validateForm(f) {
   if (!Number.isInteger(Number(f.nombreDeParticipant)) || Number(f.nombreDeParticipant) < 1)
     e.nombreDeParticipant = "Le nombre de participants doit être supérieur à 0.";
   if (f.prix === "" || Number(f.prix) < 0 || Number.isNaN(Number(f.prix))) e.prix = "Le prix ne peut pas être négatif.";
+  if (Number(f.prix) > 0 && f.rib.trim() && !/^\d{20}$/.test(f.rib.replace(/[\s-]/g, "")))
+    e.rib = "Le RIB doit contenir exactement 20 chiffres.";
   return e;
 }
 
@@ -230,6 +232,13 @@ function PaiementModal({ evenement, onClose, onConfirm }) {
           </label>
         ))}
       </div>
+      {mode === "virement" && (
+        <p className="mt-3 break-all rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm text-[#0F3D3E]">
+          {evenement.rib
+            ? <>RIB de l&apos;organisateur : <strong className="select-all">{evenement.rib}</strong></>
+            : "RIB non renseigné. Contactez l'organisateur."}
+        </p>
+      )}
       <div className="mt-6 flex justify-end gap-3">
         <button type="button" onClick={onClose}
           className="rounded-xl border border-[#0F3D3E]/15 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]">
@@ -685,6 +694,11 @@ export default function MesEvenements() {
                       </span>
                     )}
                   </li>
+                  {e.rib && (
+                    <li className="break-all">
+                      RIB bancaire : <strong className="select-all text-[#0F3D3E]">{e.rib}</strong>
+                    </li>
+                  )}
                   {e.isInscrit && e.modePaiement && (
                     <li className="font-medium text-[#2A6B59]">Mode de paiement : {MODES_PAIEMENT[e.modePaiement]}</li>
                   )}
@@ -933,6 +947,8 @@ export default function MesEvenements() {
               {renderField("nombreDeParticipant", "Nombre de participants", { type: "number", min: "1", step: "1" })}
               {renderField("prix", "Prix (DT)", { type: "number", min: "0", step: "0.01" })}
             </div>
+            {Number(editForm.prix) > 0 &&
+              renderField("rib", "RIB bancaire (20 chiffres, pour les virements)", { inputMode: "numeric", maxLength: 30 })}
             <div className="flex justify-end gap-3 pt-2">
               <button type="button" onClick={closeEditModal} disabled={editSubmitting}
                 className="rounded-xl border border-[#0F3D3E]/15 px-6 py-3 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5] disabled:opacity-50">

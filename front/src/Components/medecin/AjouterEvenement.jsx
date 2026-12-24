@@ -15,6 +15,7 @@ const INITIAL = {
   localisation: "",
   nombreDeParticipant: "",
   prix: "0",
+  rib: "",
 };
 
 function validate(f) {
@@ -41,6 +42,9 @@ function validate(f) {
   }
   if (f.prix === "" || Number(f.prix) < 0 || Number.isNaN(Number(f.prix))) {
     e.prix = "Le prix ne peut pas être négatif.";
+  }
+  if (Number(f.prix) > 0 && f.rib.trim() && !/^\d{20}$/.test(f.rib.replace(/[\s-]/g, ""))) {
+    e.rib = "Le RIB doit contenir exactement 20 chiffres.";
   }
   return e;
 }
@@ -100,6 +104,7 @@ export default function AjouterEvenement() {
           dateFin: form.dateFin,
           nombreDeParticipant: Number(form.nombreDeParticipant),
           prix: Number(form.prix),
+          rib: form.rib.trim(),
         }),
       });
 
@@ -275,6 +280,19 @@ export default function AjouterEvenement() {
               />
             </Field>
           </div>
+
+          {Number(form.prix) > 0 && (
+            <Field label="RIB bancaire (20 chiffres, pour les virements)" error={errors.rib}>
+              <input
+                name="rib"
+                inputMode="numeric"
+                maxLength={30}
+                value={form.rib}
+                onChange={handleChange}
+                className={inputClass}
+              />
+            </Field>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <Link

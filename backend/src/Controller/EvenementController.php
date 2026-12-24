@@ -579,6 +579,10 @@ class EvenementController extends AbstractController
 
     private function remplir(Evenement $evenement, array $v): Evenement
     {
+        if (array_key_exists('rib', $v)) {
+            $evenement->setRib($v['rib']);
+        }
+
         return $evenement
             ->setTitre($v['titre'])
             ->setTypeEvenement($v['typeEvenement'])
@@ -762,6 +766,16 @@ HTML;
             $errors['prix'] = 'Le prix ne peut pas être négatif.';
         }
 
+        if (array_key_exists('rib', $data)) {
+            $rib = preg_replace('/[\s-]+/', '', $texte('rib'));
+
+            if ($rib !== '' && $prix > 0 && !preg_match('/^\d{20}$/', $rib)) {
+                $errors['rib'] = 'Le RIB doit contenir exactement 20 chiffres.';
+            }
+
+            $valeurs['rib'] = $rib !== '' && $prix > 0 ? $rib : null;
+        }
+
         return $errors ? ['errors' => $errors] : $valeurs + [
             'debut' => $debut,
             'fin' => $fin,
@@ -859,7 +873,14 @@ HTML;
             $certificat = $this->certificatRepo->findOneByEvenementAndEmail($e, $email);
         }
 
+        $peutVoirRib = $userId !== null
+            && ($isMine
+                || $this->isGranted('ROLE_ADMIN')
+                || ($e->getStatut() === Evenement::STATUT_ACCEPTE
+                    && $this->isRoleAllowedForPublicCible($e->getPublicCible())));
+
         return [
+            'rib' => $peutVoirRib && $e->getPrix() > 0 ? $e->getRib() : null,
             'id' => $e->getId(),
             'titre' => $e->getTitre(),
             'typeEvenement' => $e->getTypeEvenement(),

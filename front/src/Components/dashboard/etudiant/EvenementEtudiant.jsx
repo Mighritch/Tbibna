@@ -173,6 +173,13 @@ function PaiementModal({ evenement, onClose, onConfirm }) {
           </label>
         ))}
       </div>
+      {mode === "virement" && (
+        <p className="mt-3 break-all rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm text-[#0F3D3E]">
+          {evenement.rib
+            ? <>RIB de l&apos;organisateur : <strong className="select-all">{evenement.rib}</strong></>
+            : "RIB non renseigné. Contactez l'organisateur."}
+        </p>
+      )}
       <div className="mt-6 flex justify-end gap-3">
         <button type="button" onClick={onClose}
           className="rounded-xl border border-[#0F3D3E]/15 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]">
@@ -660,6 +667,7 @@ export default function EvenementsEtudiant() {
                 ),
               },
               selected.auteurNom && { label: "Organisé par", icon: UserIcon, value: selected.auteurNom },
+              selected.rib && { label: "RIB bancaire", icon: FileText, wide: true, value: selected.rib },
               selected.isInscrit && selected.modePaiement && {
                 label: "Mode de paiement", icon: CheckCircle2, value: MODES_PAIEMENT[selected.modePaiement],
               },

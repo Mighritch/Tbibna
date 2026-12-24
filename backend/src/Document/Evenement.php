@@ -114,6 +114,9 @@ class Evenement
     #[ODM\Field(type: "hash")]
     private array $modesPaiement = [];
 
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $rib = null;
+
     public function getId(): ?string
     {
         return $this->id;
@@ -456,6 +459,17 @@ class Evenement
     public function setModePaiement(string $userId, string $mode): void
     {
         $this->modesPaiement[$userId] = $mode;
+    }
+
+    public function getRib(): ?string
+    {
+        return $this->rib;
+    }
+
+    public function setRib(?string $rib): static
+    {
+        $this->rib = $rib;
+        return $this;
     }
 
     public function getNotes(): array
