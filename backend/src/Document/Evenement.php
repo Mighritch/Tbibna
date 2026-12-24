@@ -98,6 +98,9 @@ class Evenement
     #[ODM\Field(type: "collection")]
     private array $inscritsUserIds = [];
 
+    #[ODM\Field(type: "hash")]
+    private array $notes = [];
+
     public function getId(): ?string
     {
         return $this->id;
@@ -429,5 +432,49 @@ class Evenement
             array_filter($this->inscritsUserIds, fn (string $id) => $id !== $userId)
         );
         return true;
+    }
+
+    public function getNotes(): array
+    {
+        return $this->notes;
+    }
+
+    public function getNoteBy(?string $userId): ?int
+    {
+        if ($userId === null || !array_key_exists($userId, $this->notes)) {
+            return null;
+        }
+
+        return (int) $this->notes[$userId];
+    }
+
+    public function setNoteUser(string $userId, int $note): void
+    {
+        $this->notes[$userId] = $note;
+    }
+
+    public function supprimerNoteUser(string $userId): bool
+    {
+        if (!array_key_exists($userId, $this->notes)) {
+            return false;
+        }
+
+        unset($this->notes[$userId]);
+        return true;
+    }
+
+    public function getNombreNotes(): int
+    {
+        return count($this->notes);
+    }
+
+    public function getNoteMoyenne(): ?float
+    {
+        $count = count($this->notes);
+        if ($count === 0) {
+            return null;
+        }
+
+        return round(array_sum($this->notes) / $count, 1);
     }
 }

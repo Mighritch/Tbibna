@@ -20,6 +20,7 @@ import {
   Target,
   ListChecks,
   AlertCircle,
+  Star,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -69,6 +70,14 @@ const TRIS = {
     label: "Participants : décroissant",
     fn: (a, b) => (b.nombreDeParticipant ?? 0) - (a.nombreDeParticipant ?? 0),
   },
+  note_desc: {
+    label: "Note : meilleure → moins bonne",
+    fn: (a, b) => (b.noteMoyenne ?? -1) - (a.noteMoyenne ?? -1),
+  },
+  note_asc: {
+    label: "Note : croissante",
+    fn: (a, b) => (a.noteMoyenne ?? 6) - (b.noteMoyenne ?? 6),
+  },
 };
 
 function getInscriptionStatus(e) {
@@ -92,6 +101,87 @@ function getInscriptionStatus(e) {
   return { blocked: false, label: "S'inscrire" };
 }
 
+function StarRating({
+  evenement,
+  disabled,
+  hoverValue,
+  onHover,
+  onRate,
+  onDelete,
+}) {
+  const activeValue = hoverValue ?? evenement.maNote ?? 0;
+
+  return (
+    <div className="mt-4 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-1.5 text-[#0F3D3E]">
+          <Star size={14} className="fill-amber-400 text-amber-400" />
+          {evenement.noteMoyenne !== null && evenement.noteMoyenne !== undefined ? (
+            <>
+              <span className="font-bold">{evenement.noteMoyenne} / 5</span>
+              <span className="text-[#737873]">
+                ({evenement.nombreNotes} avis)
+              </span>
+            </>
+          ) : (
+            <span className="text-[#737873]">Aucune note</span>
+          )}
+        </div>
+
+        {evenement.peutNoter && (
+          <div className="flex items-center gap-2">
+            <div
+              className="flex items-center gap-0.5"
+              onMouseLeave={() => onHover(evenement.id, null)}
+            >
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={disabled}
+                  onMouseEnter={() => onHover(evenement.id, value)}
+                  onClick={() => onRate(evenement, value)}
+                  aria-label={`Noter ${value} sur 5`}
+                  title={`Noter ${value} / 5`}
+                  className="p-0.5 transition hover:scale-110 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Star
+                    size={16}
+                    className={
+                      value <= activeValue
+                        ? "fill-amber-400 text-amber-400"
+                        : "text-[#C8C3B8]"
+                    }
+                  />
+                </button>
+              ))}
+            </div>
+
+            {evenement.maNote && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onDelete(evenement)}
+                className="text-[11px] font-medium text-red-600 hover:underline disabled:opacity-50"
+              >
+                Retirer
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {evenement.peutNoter && (
+        <p className="mt-1 text-[11px] text-[#737873]">
+          {evenement.maNote
+            ? `Votre note : ${evenement.maNote} / 5`
+            : "Cliquez sur une étoile pour noter cet évènement"}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function EvenementsEtudiant() {
   const [evenements, setEvenements] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -104,6 +194,8 @@ export default function EvenementsEtudiant() {
   const [onlyInscrits, setOnlyInscrits] = useState(false);
   const [togglingIds, setTogglingIds] = useState({});
   const [inscribingIds, setInscribingIds] = useState({});
+  const [ratingIds, setRatingIds] = useState({});
+  const [hoverRatings, setHoverRatings] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
 
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -241,6 +333,78 @@ export default function EvenementsEtudiant() {
       setError(err.message || "Impossible de mettre à jour votre inscription.");
     } finally {
       setInscribingIds((prev) => {
+        const next = { ...prev };
+        delete next[ev.id];
+        return next;
+      });
+    }
+  };
+
+  const handleHoverRating = (id, value) => {
+    setHoverRatings((prev) => ({ ...prev, [id]: value }));
+  };
+
+  const handleNoter = async (ev, note) => {
+    if (ratingIds[ev.id]) return;
+
+    setRatingIds((prev) => ({ ...prev, [ev.id]: true }));
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const res = await fetch(`/api/evenements/${ev.id}/note`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.message || "Impossible d'enregistrer votre note.");
+      }
+
+      setEvenements((prev) => prev.map((e) => (e.id === data.id ? data : e)));
+      setSelectedEvent((prev) => (prev && prev.id === data.id ? data : prev));
+      setSuccessMessage(`Votre note (${note}/5) pour « ${data.titre} » a été enregistrée.`);
+    } catch (err) {
+      setError(err.message || "Impossible d'enregistrer votre note.");
+    } finally {
+      setRatingIds((prev) => {
+        const next = { ...prev };
+        delete next[ev.id];
+        return next;
+      });
+    }
+  };
+
+  const handleSupprimerNote = async (ev) => {
+    if (ratingIds[ev.id]) return;
+
+    setRatingIds((prev) => ({ ...prev, [ev.id]: true }));
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const res = await fetch(`/api/evenements/${ev.id}/note`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.message || "Impossible de supprimer votre note.");
+      }
+
+      setEvenements((prev) => prev.map((e) => (e.id === data.id ? data : e)));
+      setSelectedEvent((prev) => (prev && prev.id === data.id ? data : prev));
+      setSuccessMessage(`Votre note pour « ${data.titre} » a été supprimée.`);
+    } catch (err) {
+      setError(err.message || "Impossible de supprimer votre note.");
+    } finally {
+      setRatingIds((prev) => {
         const next = { ...prev };
         delete next[ev.id];
         return next;
@@ -543,6 +707,15 @@ export default function EvenementsEtudiant() {
                     </li>
                   )}
                 </ul>
+
+                <StarRating
+                  evenement={e}
+                  disabled={Boolean(ratingIds[e.id])}
+                  hoverValue={hoverRatings[e.id] ?? null}
+                  onHover={handleHoverRating}
+                  onRate={handleNoter}
+                  onDelete={handleSupprimerNote}
+                />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#E6E1D5] pt-4">
@@ -784,6 +957,15 @@ export default function EvenementsEtudiant() {
                 </div>
               )}
             </div>
+
+            <StarRating
+              evenement={selectedEvent}
+              disabled={Boolean(ratingIds[selectedEvent.id])}
+              hoverValue={hoverRatings[selectedEvent.id] ?? null}
+              onHover={handleHoverRating}
+              onRate={handleNoter}
+              onDelete={handleSupprimerNote}
+            />
 
             <div className="mt-6 space-y-5">
               <div>

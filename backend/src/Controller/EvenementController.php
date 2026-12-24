@@ -175,6 +175,79 @@ class EvenementController extends AbstractController
         return $this->json($this->serialize($evenement, $userId));
     }
 
+    #[Route('/evenements/{id}/note', name: 'api_evenement_noter', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function noter(
+        string $id,
+        Request $request,
+        EvenementRepository $repo,
+        DocumentManager $dm
+    ): JsonResponse {
+        $isEtudiant = $this->isGranted('ROLE_ETUDIANT');
+        $isMedecin = $this->isGranted('ROLE_MEDECIN');
+
+        if (!$isEtudiant && !$isMedecin) {
+            return $this->json(['message' => 'Seuls les étudiants et les médecins peuvent noter un évènement.'], 403);
+        }
+
+        $evenement = $repo->find($id);
+
+        if (!$evenement || $evenement->getStatut() !== Evenement::STATUT_ACCEPTE) {
+            return $this->json(['message' => 'Évènement introuvable.'], 404);
+        }
+
+        $userId = $this->currentUserId();
+
+        if ($evenement->getAuteurId() === $userId) {
+            return $this->json(['message' => 'Vous ne pouvez pas noter votre propre évènement.'], 403);
+        }
+
+        if (!$evenement->isInscritBy($userId)) {
+            return $this->json(['message' => 'Vous devez être inscrit à cet évènement pour le noter.'], 403);
+        }
+
+        try {
+            $data = $request->toArray();
+        } catch (\Throwable) {
+            return $this->json(['message' => 'JSON invalide.'], 400);
+        }
+
+        $note = filter_var($data['note'] ?? null, FILTER_VALIDATE_INT);
+
+        if ($note === false || $note < 1 || $note > 5) {
+            return $this->json(['message' => 'La note doit être un entier compris entre 1 et 5.'], 422);
+        }
+
+        $evenement->setNoteUser($userId, $note);
+        $dm->flush();
+
+        return $this->json($this->serialize($evenement, $userId));
+    }
+
+    #[Route('/evenements/{id}/note', name: 'api_evenement_supprimer_note', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function supprimerNote(
+        string $id,
+        EvenementRepository $repo,
+        DocumentManager $dm
+    ): JsonResponse {
+        $evenement = $repo->find($id);
+
+        if (!$evenement || $evenement->getStatut() !== Evenement::STATUT_ACCEPTE) {
+            return $this->json(['message' => 'Évènement introuvable.'], 404);
+        }
+
+        $userId = $this->currentUserId();
+
+        if (!$evenement->supprimerNoteUser($userId)) {
+            return $this->json(['message' => 'Aucune note à supprimer pour cet évènement.'], 404);
+        }
+
+        $dm->flush();
+
+        return $this->json($this->serialize($evenement, $userId));
+    }
+
     #[Route('/evenements/{id}/inscrits', name: 'api_evenement_inscrits', methods: ['GET'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function inscrits(
@@ -754,6 +827,14 @@ class EvenementController extends AbstractController
                 && !$isMine
                 && $e->isInscriptionOuverte()
                 && $this->isRoleAllowedForPublicCible($e->getPublicCible()),
+            'noteMoyenne' => $e->getNoteMoyenne(),
+            'nombreNotes' => $e->getNombreNotes(),
+            'maNote' => $e->getNoteBy($userId),
+            'peutNoter' => $userId !== null
+                && ($this->isGranted('ROLE_ETUDIANT') || $this->isGranted('ROLE_MEDECIN'))
+                && !$isMine
+                && $e->getStatut() === Evenement::STATUT_ACCEPTE
+                && $isInscrit,
         ];
     }
 }
