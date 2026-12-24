@@ -23,6 +23,7 @@ import {
   Star,
   Award,
   Printer,
+  Download,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -205,6 +206,7 @@ export default function EvenementsEtudiant() {
   const [detailsError, setDetailsError] = useState("");
 
   const [attestationModal, setAttestationModal] = useState(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -257,7 +259,7 @@ export default function EvenementsEtudiant() {
   };
 
   const openAttestation = async (ev) => {
-    setAttestationModal({ loading: true, error: "", data: null });
+    setAttestationModal({ eventId: ev.id, loading: true, error: "", data: null });
 
     try {
       const res = await fetch(`/api/evenements/${ev.id}/attestation`, {
@@ -270,13 +272,45 @@ export default function EvenementsEtudiant() {
         throw new Error(data.message || "Impossible de charger l'attestation.");
       }
 
-      setAttestationModal({ loading: false, error: "", data });
+      setAttestationModal({ eventId: ev.id, loading: false, error: "", data });
     } catch (err) {
       setAttestationModal({
+        eventId: ev.id,
         loading: false,
         error: err.message || "Impossible de charger l'attestation.",
         data: null,
       });
+    }
+  };
+
+  const handleDownloadPdf = async (eventId, numero) => {
+    if (downloadingPdfId) return;
+    setDownloadingPdfId(eventId);
+    setError("");
+
+    try {
+      const res = await fetch(`/api/evenements/${eventId}/attestation/pdf`, {
+        credentials: "include",
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message || "Impossible de télécharger l'attestation en PDF.");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `attestation-${numero || eventId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.message || "Impossible de télécharger l'attestation en PDF.");
+    } finally {
+      setDownloadingPdfId(null);
     }
   };
 
@@ -1202,7 +1236,23 @@ export default function EvenementsEtudiant() {
                   </p>
                 </div>
 
-                <div className="mt-6 flex justify-end gap-3 print:hidden">
+                <div className="mt-6 flex flex-wrap justify-end gap-3 print:hidden">
+                  <button
+                    type="button"
+                    disabled={downloadingPdfId === attestationModal.eventId}
+                    onClick={() =>
+                      handleDownloadPdf(
+                        attestationModal.eventId,
+                        attestationModal.data.numero
+                      )
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2A6B59] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F3D3E] disabled:opacity-50"
+                  >
+                    <Download size={16} />
+                    {downloadingPdfId === attestationModal.eventId
+                      ? "Téléchargement..."
+                      : "Télécharger PDF"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => window.print()}

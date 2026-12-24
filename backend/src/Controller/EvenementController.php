@@ -9,9 +9,12 @@ use App\Document\Notification;
 use App\Repository\CertificatRepository;
 use App\Repository\EvenementRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
+use Dompdf\Dompdf;
+use Dompdf\Options;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -265,6 +268,199 @@ class EvenementController extends AbstractController
             'duree' => $evenement->getDuree(),
             'prix' => $evenement->getPrix(),
             'delivreLe' => $certificat->getDelivreLe()->format(\DateTimeInterface::ATOM),
+        ]);
+    }
+
+    #[Route('/evenements/{id}/attestation/pdf', name: 'api_evenement_attestation_pdf', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function attestationPdf(
+        string $id,
+        EvenementRepository $repo
+    ): Response {
+        $evenement = $repo->find($id);
+
+        if (!$evenement || $evenement->getStatut() !== Evenement::STATUT_ACCEPTE) {
+            return $this->json(['message' => 'Évènement introuvable.'], 404);
+        }
+
+        $userId = $this->currentUserId();
+
+        if (!$evenement->isInscritBy($userId)) {
+            return $this->json(['message' => 'Vous devez être inscrit à cet évènement pour télécharger votre attestation.'], 403);
+        }
+
+        $userEmail = $this->currentUserEmail();
+
+        if ($userEmail === null) {
+            return $this->json(['message' => 'Impossible de récupérer l\'email de l\'utilisateur.'], 400);
+        }
+
+        $certificat = $this->certificatRepo->findOneByEvenementAndEmail($evenement, $userEmail);
+
+        if (!$certificat) {
+            return $this->json(['message' => 'Attestation d\'inscription introuvable.'], 404);
+        }
+
+        $typesLabels = [
+            'congres' => 'Congrès',
+            'conference' => 'Conférence',
+            'seminaire' => 'Séminaire',
+        ];
+
+        $numero = htmlspecialchars($certificat->getNumero(), ENT_QUOTES, 'UTF-8');
+        $nomBeneficiaire = htmlspecialchars($certificat->getNomBeneficiaire(), ENT_QUOTES, 'UTF-8');
+        $email = htmlspecialchars((string) $certificat->getParticipantEmail(), ENT_QUOTES, 'UTF-8');
+        $titre = htmlspecialchars($certificat->getTitreActivite(), ENT_QUOTES, 'UTF-8');
+        $categorieKey = (string) $certificat->getCategorie();
+        $categorie = htmlspecialchars($typesLabels[$categorieKey] ?? ($categorieKey !== '' ? $categorieKey : '—'), ENT_QUOTES, 'UTF-8');
+        $specialite = htmlspecialchars((string) ($evenement->getSpecialite() ?: '—'), ENT_QUOTES, 'UTF-8');
+        $localisation = htmlspecialchars((string) ($evenement->getLocalisation() ?: '—'), ENT_QUOTES, 'UTF-8');
+        $organisateur = htmlspecialchars((string) ($certificat->getNomMedecin() ?: '—'), ENT_QUOTES, 'UTF-8');
+        $duree = $evenement->getDuree() !== null ? $evenement->getDuree() . ' h' : '—';
+        $dateDebut = $evenement->getDateDebut()?->format('d/m/Y à H:i') ?? '—';
+        $dateFin = $evenement->getDateFin()?->format('d/m/Y à H:i') ?? '—';
+        $delivreLe = $certificat->getDelivreLe()->format('d/m/Y à H:i');
+
+        $html = <<<HTML
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @page { margin: 20px; }
+        body {
+            font-family: DejaVu Sans, sans-serif;
+            color: #181919;
+            margin: 0;
+            padding: 0;
+        }
+        .border-outer {
+            border: 4px solid #D4AF37;
+            padding: 10px;
+            background: #FFFFFF;
+        }
+        .border-inner {
+            border: 1.5px solid #0F3D3E;
+            padding: 36px 48px;
+            background: #FAF8F5;
+            text-align: center;
+        }
+        .numero {
+            font-size: 11px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #2A6B59;
+            font-weight: bold;
+            margin-bottom: 12px;
+        }
+        .title {
+            font-family: DejaVu Serif, serif;
+            font-size: 34px;
+            color: #0F3D3E;
+            margin: 0 0 22px 0;
+        }
+        .divider {
+            width: 120px;
+            height: 2px;
+            background: #D4AF37;
+            margin: 0 auto 24px auto;
+        }
+        .label {
+            font-size: 13px;
+            color: #4A4D4A;
+            margin: 6px 0;
+        }
+        .name {
+            font-family: DejaVu Serif, serif;
+            font-size: 28px;
+            font-weight: bold;
+            color: #0F3D3E;
+            margin: 8px 0 4px 0;
+        }
+        .email {
+            font-size: 12px;
+            color: #737873;
+            margin-bottom: 20px;
+        }
+        .event-title {
+            font-size: 20px;
+            font-weight: bold;
+            color: #2A6B59;
+            margin: 10px 0 26px 0;
+        }
+        table.details {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0 auto 24px auto;
+            border-top: 1px solid #E6E1D5;
+            border-bottom: 1px solid #E6E1D5;
+        }
+        table.details td {
+            width: 50%;
+            padding: 10px 14px;
+            font-size: 12px;
+            color: #4A4D4A;
+            text-align: left;
+        }
+        table.details strong {
+            color: #0F3D3E;
+        }
+        .footer {
+            font-size: 11px;
+            color: #737873;
+            margin-top: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="border-outer">
+        <div class="border-inner">
+            <div class="numero">N° {$numero}</div>
+            <h1 class="title">Attestation d'inscription</h1>
+            <div class="divider"></div>
+            <p class="label">Il est certifié que</p>
+            <div class="name">{$nomBeneficiaire}</div>
+            <div class="email">{$email}</div>
+            <p class="label">est dûment inscrit(e) à l'évènement</p>
+            <div class="event-title">« {$titre} »</div>
+            <table class="details">
+                <tr>
+                    <td><strong>Type :</strong> {$categorie}</td>
+                    <td><strong>Spécialité :</strong> {$specialite}</td>
+                </tr>
+                <tr>
+                    <td><strong>Date de début :</strong> {$dateDebut}</td>
+                    <td><strong>Date de fin :</strong> {$dateFin}</td>
+                </tr>
+                <tr>
+                    <td><strong>Lieu :</strong> {$localisation}</td>
+                    <td><strong>Durée :</strong> {$duree}</td>
+                </tr>
+                <tr>
+                    <td colspan="2"><strong>Organisé par :</strong> {$organisateur}</td>
+                </tr>
+            </table>
+            <p class="footer">Délivrée le {$delivreLe}</p>
+        </div>
+    </div>
+</body>
+</html>
+HTML;
+
+        $options = new Options();
+        $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('isRemoteEnabled', false);
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'landscape');
+        $dompdf->render();
+
+        $filename = sprintf('attestation-%s.pdf', $certificat->getNumero());
+
+        return new Response($dompdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('attachment; filename="%s"', $filename),
         ]);
     }
 
