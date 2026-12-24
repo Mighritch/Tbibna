@@ -104,12 +104,27 @@ class EvenementController extends AbstractController
         }
 
         $modePaiement = null;
+        $detailsCarte = null;
 
         if ($evenement->getPrix() > 0) {
-            $modePaiement = $this->readJson($request)['modePaiement'] ?? null;
+            $payload = $this->readJson($request) ?? [];
+            $modePaiement = $payload['modePaiement'] ?? null;
 
             if (!is_string($modePaiement) || !isset(Evenement::MODES_PAIEMENT[$modePaiement])) {
                 return $this->error('Veuillez choisir un mode de paiement : espèces, carte bancaire ou virement.', 422);
+            }
+
+            if ($modePaiement === Evenement::PAIEMENT_CARTE) {
+                $validationCarte = $this->validerCarte($payload['carte'] ?? null);
+
+                if (isset($validationCarte['errors'])) {
+                    return $this->json([
+                        'message' => 'Informations de carte bancaire invalides.',
+                        'errors' => $validationCarte['errors'],
+                    ], 422);
+                }
+
+                $detailsCarte = $validationCarte;
             }
         }
 
@@ -117,6 +132,10 @@ class EvenementController extends AbstractController
 
         if ($modePaiement !== null) {
             $evenement->setModePaiement($userId, $modePaiement);
+        }
+
+        if ($detailsCarte !== null) {
+            $evenement->setDetailsPaiementCarte($userId, $detailsCarte);
         }
 
         $prefixe = $this->isGranted('ROLE_MEDECIN') ? 'Dr. ' : '';
@@ -150,6 +169,9 @@ class EvenementController extends AbstractController
 
             if ($modePaiement !== null) {
                 $message .= sprintf(' Mode de paiement : %s.', Evenement::MODES_PAIEMENT[$modePaiement]);
+                if ($detailsCarte !== null) {
+                    $message .= sprintf(' (Carte •••• %s)', $detailsCarte['derniers4']);
+                }
             }
 
             $dm->persist(
@@ -332,8 +354,10 @@ class EvenementController extends AbstractController
         }
 
         return $this->json(array_map(
-            fn (string $userId) => $this->serializeInscrit($userId, $users[$userId] ?? null)
-                + ['modePaiement' => $evenement->getModePaiement($userId)],
+            fn (string $userId) => $this->serializeInscrit($userId, $users[$userId] ?? null) + [
+                'modePaiement' => $evenement->getModePaiement($userId),
+                'carteDerniers4' => $evenement->getDetailsPaiementCarte($userId)['derniers4'] ?? null,
+            ],
             $ids
         ));
     }
@@ -536,6 +560,54 @@ class EvenementController extends AbstractController
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $this->currentUserId()));
+    }
+
+    private function validerCarte(mixed $carte): array
+    {
+        if (!is_array($carte)) {
+            return ['errors' => ['carte' => 'Les informations de la carte bancaire sont obligatoires.']];
+        }
+
+        $errors = [];
+        $titulaire = trim((string) ($carte['titulaire'] ?? ''));
+        $numero = preg_replace('/\D+/', '', (string) ($carte['numero'] ?? ''));
+        $expiration = trim((string) ($carte['expiration'] ?? ''));
+        $cvv = preg_replace('/\D+/', '', (string) ($carte['cvv'] ?? ''));
+
+        if ($titulaire === '' || mb_strlen($titulaire) < 3) {
+            $errors['titulaire'] = 'Le nom du titulaire est obligatoire.';
+        }
+
+        if (!preg_match('/^\d{16}$/', $numero)) {
+            $errors['numero'] = 'Le numéro de carte doit contenir exactement 16 chiffres.';
+        }
+
+        if (!preg_match('/^(0[1-9]|1[0-2])\/(\d{2})$/', $expiration, $m)) {
+            $errors['expiration'] = 'La date d\'expiration doit être au format MM/AA.';
+        } else {
+            $mois = (int) $m[1];
+            $annee = 2000 + (int) $m[2];
+            $maintenant = new \DateTimeImmutable('first day of this month 00:00:00');
+            $dateExp = (new \DateTimeImmutable())->setDate($annee, $mois, 1)->setTime(0, 0, 0);
+
+            if ($dateExp < $maintenant) {
+                $errors['expiration'] = 'La carte bancaire est expirée.';
+            }
+        }
+
+        if (!preg_match('/^\d{3,4}$/', $cvv)) {
+            $errors['cvv'] = 'Le code CVV doit contenir 3 ou 4 chiffres.';
+        }
+
+        if ($errors) {
+            return ['errors' => $errors];
+        }
+
+        return [
+            'titulaire' => $titulaire,
+            'derniers4' => substr($numero, -4),
+            'expiration' => $expiration,
+        ];
     }
 
     private function error(string $message, int $status): JsonResponse
@@ -911,6 +983,7 @@ HTML;
             'isFavori' => $e->isFavoriBy($userId),
             'isInscrit' => $isInscrit,
             'modePaiement' => $e->getModePaiement($userId),
+            'carteDerniers4' => $e->getDetailsPaiementCarte($userId)['derniers4'] ?? null,
             'attestationId' => $certificat?->getId(),
             'attestationNumero' => $certificat?->getNumero(),
             'attestationDelivreLe' => $this->atom($certificat?->getDelivreLe()),

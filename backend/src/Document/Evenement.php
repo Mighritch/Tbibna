@@ -114,6 +114,9 @@ class Evenement
     #[ODM\Field(type: "hash")]
     private array $modesPaiement = [];
 
+    #[ODM\Field(type: "hash")]
+    private array $detailsPaiementCarte = [];
+
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $rib = null;
 
@@ -447,7 +450,7 @@ class Evenement
         $this->inscritsUserIds = array_values(
             array_filter($this->inscritsUserIds, fn (string $id) => $id !== $userId)
         );
-        unset($this->modesPaiement[$userId]);
+        unset($this->modesPaiement[$userId], $this->detailsPaiementCarte[$userId]);
         return true;
     }
 
@@ -459,6 +462,16 @@ class Evenement
     public function setModePaiement(string $userId, string $mode): void
     {
         $this->modesPaiement[$userId] = $mode;
+    }
+
+    public function getDetailsPaiementCarte(?string $userId): ?array
+    {
+        return $userId === null ? null : ($this->detailsPaiementCarte[$userId] ?? null);
+    }
+
+    public function setDetailsPaiementCarte(string $userId, array $details): void
+    {
+        $this->detailsPaiementCarte[$userId] = $details;
     }
 
     public function getRib(): ?string
