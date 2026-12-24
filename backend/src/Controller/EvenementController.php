@@ -28,7 +28,7 @@ class EvenementController extends AbstractController
     #[Route('/evenements/publies', name: 'api_evenement_publies', methods: ['GET'])]
     public function publies(EvenementRepository $repo): JsonResponse
     {
-        return $this->serializeAll($repo->findPublies(), $this->currentUserId());
+        return $this->serializeAll($repo->findPublies($this->publicsVisibles()), $this->currentUserId());
     }
 
     #[Route('/evenements/favoris', name: 'api_evenement_favoris', methods: ['GET'])]
@@ -37,7 +37,7 @@ class EvenementController extends AbstractController
     {
         $userId = $this->currentUserId();
 
-        return $this->serializeAll($repo->findFavorisByUser($userId), $userId);
+        return $this->serializeAll($repo->findFavorisByUser($userId, $this->publicsVisibles()), $userId);
     }
 
     #[Route('/evenements/inscriptions', name: 'api_evenement_inscriptions', methods: ['GET'])]
@@ -55,6 +55,12 @@ class EvenementController extends AbstractController
     {
         if (!$evenement = $this->findAccepte($repo, $id)) {
             return $this->notFound();
+        }
+
+        if ($evenement->getAuteurId() !== $this->currentUserId()
+            && !$this->isRoleAllowedForPublicCible($evenement->getPublicCible())
+        ) {
+            return $this->error('Accès refusé à cet évènement.', 403);
         }
 
         $userId = $this->currentUserId();
@@ -324,7 +330,8 @@ class EvenementController extends AbstractController
 
         if (!$this->isGranted('ROLE_ADMIN')
             && $evenement->getAuteurId() !== $userId
-            && $evenement->getStatut() !== Evenement::STATUT_ACCEPTE
+            && ($evenement->getStatut() !== Evenement::STATUT_ACCEPTE
+                || !$this->isRoleAllowedForPublicCible($evenement->getPublicCible()))
         ) {
             return $this->error('Accès refusé à cet évènement.', 403);
         }
@@ -453,18 +460,25 @@ class EvenementController extends AbstractController
             );
         }
 
-        $message = sprintf('Un nouvel évènement « %s » est désormais disponible.', $titre);
-        $dm->persist(
-            $this->notification('nouvel_evenement_publie', 'Nouvel évènement publié', $message, '/dashboard/etudiant/evenements')
-                ->setDestinataireRole('ROLE_ETUDIANT')
-        );
+        $public = $evenement->getPublicCible();
 
-        $message = sprintf('Un nouvel évènement « %s » a été publié par Dr. %s.', $titre, $evenement->getAuteurNom() ?: 'un confrère');
-        $dm->persist(
-            $this->notification('nouvel_evenement_publie', 'Nouvel évènement publié', $message, $lienMedecin)
-                ->setDestinataireRole('ROLE_MEDECIN')
-                ->setExcludeUserId($auteurId)
-        );
+        if (in_array($public, [Evenement::PUBLIC_ETUDIANTS, Evenement::PUBLIC_LES_DEUX], true)) {
+            $message = sprintf('Un nouvel évènement « %s » est désormais disponible.', $titre);
+            $dm->persist(
+                $this->notification('nouvel_evenement_publie', 'Nouvel évènement publié', $message, '/dashboard/etudiant/evenements')
+                    ->setDestinataireRole('ROLE_ETUDIANT')
+            );
+        }
+
+        if (in_array($public, [Evenement::PUBLIC_MEDECINS, Evenement::PUBLIC_LES_DEUX], true)) {
+            $message = sprintf('Un nouvel évènement « %s » a été publié par Dr. %s.', $titre, $evenement->getAuteurNom() ?: 'un confrère');
+            $dm->persist(
+                $this->notification('nouvel_evenement_publie', 'Nouvel évènement publié', $message, $lienMedecin)
+                    ->setDestinataireRole('ROLE_MEDECIN')
+                    ->setExcludeUserId($auteurId)
+            );
+        }
+
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $this->currentUserId()));
@@ -527,7 +541,6 @@ class EvenementController extends AbstractController
         }
     }
 
-    /** Lit et valide le formulaire : renvoie les données ou la réponse d'erreur. */
     private function lireFormulaire(Request $request): array|JsonResponse
     {
         if (($data = $this->readJson($request)) === null) {
@@ -566,7 +579,6 @@ class EvenementController extends AbstractController
         return (new Notification())->setType($type)->setTitre($titre)->setMessage($message)->setLien($lien);
     }
 
-    /** Contrôles communs à l'attestation JSON et PDF. */
     private function chargerAttestation(EvenementRepository $repo, string $id, string $action): array|JsonResponse
     {
         if (!$evenement = $this->findAccepte($repo, $id)) {
@@ -656,6 +668,16 @@ HTML;
     private function isParticipant(): bool
     {
         return $this->isGranted('ROLE_ETUDIANT') || $this->isGranted('ROLE_MEDECIN');
+    }
+
+    private function publicsVisibles(): ?array
+    {
+        return match (true) {
+            $this->isGranted('ROLE_ADMIN') => null,
+            $this->isGranted('ROLE_MEDECIN') => [Evenement::PUBLIC_MEDECINS, Evenement::PUBLIC_LES_DEUX],
+            $this->isGranted('ROLE_ETUDIANT') => [Evenement::PUBLIC_ETUDIANTS, Evenement::PUBLIC_LES_DEUX],
+            default => null,
+        };
     }
 
     private function isRoleAllowedForPublicCible(?string $publicCible): bool

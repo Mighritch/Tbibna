@@ -13,23 +13,29 @@ class EvenementRepository extends ServiceDocumentRepository
         parent::__construct($registry, Evenement::class);
     }
 
-    public function findPublies(): array
+    public function findPublies(?array $publics = null): array
     {
-        return $this->findBy(
-            ['statut' => Evenement::STATUT_ACCEPTE],
-            ['dateDebut' => 'ASC']
-        );
+        $criteria = ['statut' => Evenement::STATUT_ACCEPTE];
+
+        if ($publics !== null) {
+            $criteria['publicCible'] = ['$in' => $publics];
+        }
+
+        return $this->findBy($criteria, ['dateDebut' => 'ASC']);
     }
 
-    public function findFavorisByUser(string $userId): array
+    public function findFavorisByUser(string $userId, ?array $publics = null): array
     {
-        return $this->findBy(
-            [
-                'statut' => Evenement::STATUT_ACCEPTE,
-                'favorisUserIds' => $userId,
-            ],
-            ['dateDebut' => 'ASC']
-        );
+        $criteria = [
+            'statut' => Evenement::STATUT_ACCEPTE,
+            'favorisUserIds' => $userId,
+        ];
+
+        if ($publics !== null) {
+            $criteria['publicCible'] = ['$in' => $publics];
+        }
+
+        return $this->findBy($criteria, ['dateDebut' => 'ASC']);
     }
 
     public function findInscritsByUser(string $userId): array
@@ -56,6 +62,7 @@ class EvenementRepository extends ServiceDocumentRepository
             $qb->expr()
                 ->field('statut')->equals(Evenement::STATUT_ACCEPTE)
                 ->field('auteurId')->notEqual($auteurId)
+                ->field('publicCible')->in([Evenement::PUBLIC_MEDECINS, Evenement::PUBLIC_LES_DEUX])
         );
         $qb->sort('dateDebut', 'DESC');
 
