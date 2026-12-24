@@ -25,6 +25,8 @@ import {
   X,
   AlertCircle,
   Star,
+  Award,
+  Printer,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -309,6 +311,7 @@ export default function MesEvenements() {
   const [editSubmitting, setEditSubmitting] = useState(false);
 
   const [inscritsModal, setInscritsModal] = useState(null);
+  const [attestationModal, setAttestationModal] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -373,6 +376,30 @@ export default function MesEvenements() {
     return filtered.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filtered, safeCurrentPage]);
 
+  const openAttestation = async (ev) => {
+    setAttestationModal({ loading: true, error: "", data: null });
+
+    try {
+      const res = await fetch(`/api/evenements/${ev.id}/attestation`, {
+        credentials: "include",
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.message || "Impossible de charger l'attestation.");
+      }
+
+      setAttestationModal({ loading: false, error: "", data });
+    } catch (err) {
+      setAttestationModal({
+        loading: false,
+        error: err.message || "Impossible de charger l'attestation.",
+        data: null,
+      });
+    }
+  };
+
   const handleToggleFavori = async (ev) => {
     if (togglingFavoriId || ev.statut !== "accepte") return;
     setTogglingFavoriId(ev.id);
@@ -422,7 +449,7 @@ export default function MesEvenements() {
       );
       setSuccessMessage(
         data.isInscrit
-          ? `Vous êtes inscrit à « ${data.titre} ».`
+          ? `Vous êtes inscrit à « ${data.titre} ». Votre attestation d'inscription (${data.attestationNumero ?? ""}) a été générée.`
           : `Votre inscription à « ${data.titre} » a été annulée.`
       );
     } catch (err) {
@@ -998,6 +1025,16 @@ export default function MesEvenements() {
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#E6E1D5] pt-4">
+                {!e.isMine && isAccepte && e.isInscrit && e.attestationNumero && (
+                  <button
+                    type="button"
+                    onClick={() => openAttestation(e)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#FAF6E8] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:bg-[#D4AF37] hover:text-white"
+                  >
+                    <Award size={14} /> Attestation
+                  </button>
+                )}
+
                 {!e.isMine && isAccepte && (
                   e.isInscrit ? (
                     <button
@@ -1113,6 +1150,116 @@ export default function MesEvenements() {
             >
               Suivant <ChevronRight size={16} />
             </button>
+          </div>
+        </div>
+      )}
+
+      {attestationModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F3D3E]/60 p-4 backdrop-blur-sm"
+          onClick={() => setAttestationModal(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border-2 border-[#D4AF37] bg-white p-8 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-4 print:hidden">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F3D3E]">
+                <Award size={18} className="text-[#D4AF37]" /> Attestation d&apos;inscription
+              </span>
+              <button
+                type="button"
+                onClick={() => setAttestationModal(null)}
+                aria-label="Fermer"
+                className="rounded-lg p-2 text-[#737873] transition hover:bg-[#FAF8F5] hover:text-[#0F3D3E]"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {attestationModal.loading ? (
+              <p className="text-sm text-[#737873]">Chargement de l&apos;attestation...</p>
+            ) : attestationModal.error ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {attestationModal.error}
+              </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-6 text-center">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-[#2A6B59]">
+                    N° {attestationModal.data.numero}
+                  </p>
+                  <h2 className="mt-2 font-serif text-3xl font-semibold text-[#0F3D3E]">
+                    Attestation d&apos;inscription
+                  </h2>
+                  <p className="mt-4 text-sm text-[#4A4D4A]">
+                    Il est certifié que
+                  </p>
+                  <p className="mt-1 font-serif text-2xl font-bold text-[#0F3D3E]">
+                    {attestationModal.data.nomBeneficiaire}
+                  </p>
+                  <p className="mt-1 text-xs text-[#737873]">
+                    {attestationModal.data.participantEmail}
+                  </p>
+                  <p className="mt-4 text-sm text-[#4A4D4A]">
+                    est dûment inscrit(e) à l&apos;évènement
+                  </p>
+                  <p className="mt-1 text-lg font-semibold text-[#2A6B59]">
+                    « {attestationModal.data.titreActivite} »
+                  </p>
+
+                  <div className="mt-6 grid gap-2 border-t border-[#E6E1D5] pt-4 text-left text-sm text-[#4A4D4A] sm:grid-cols-2">
+                    <p>
+                      <strong className="text-[#0F3D3E]">Type :</strong>{" "}
+                      {TYPES_LABELS[attestationModal.data.categorie] ??
+                        attestationModal.data.categorie ??
+                        "—"}
+                    </p>
+                    <p>
+                      <strong className="text-[#0F3D3E]">Spécialité :</strong>{" "}
+                      {attestationModal.data.specialite || "—"}
+                    </p>
+                    <p>
+                      <strong className="text-[#0F3D3E]">Dates :</strong>{" "}
+                      {fmt(attestationModal.data.dateDebut)} → {fmt(attestationModal.data.dateFin)}
+                    </p>
+                    <p>
+                      <strong className="text-[#0F3D3E]">Lieu :</strong>{" "}
+                      {attestationModal.data.localisation || "—"}
+                    </p>
+                    <p>
+                      <strong className="text-[#0F3D3E]">Durée :</strong>{" "}
+                      {attestationModal.data.duree ?? "—"} h
+                    </p>
+                    <p>
+                      <strong className="text-[#0F3D3E]">Organisateur :</strong>{" "}
+                      {attestationModal.data.nomMedecin || "—"}
+                    </p>
+                  </div>
+
+                  <p className="mt-6 text-xs text-[#737873]">
+                    Délivrée le {fmt(attestationModal.data.delivreLe)}
+                  </p>
+                </div>
+
+                <div className="mt-6 flex justify-end gap-3 print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#0F3D3E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#082829]"
+                  >
+                    <Printer size={16} /> Imprimer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAttestationModal(null)}
+                    className="rounded-xl border border-[#0F3D3E]/15 px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] transition hover:bg-[#FAF8F5]"
+                  >
+                    Fermer
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

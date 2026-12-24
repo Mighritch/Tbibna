@@ -9,6 +9,7 @@ use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
 #[ODM\UniqueIndex(keys: ['numero' => 'asc'])]
 #[ODM\UniqueIndex(keys: ['soumission' => 'asc'], sparse: true)]
 #[ODM\UniqueIndex(keys: ['formation' => 'asc', 'participantEmail' => 'asc'], sparse: true)]
+#[ODM\UniqueIndex(keys: ['evenement' => 'asc', 'participantEmail' => 'asc'], sparse: true)]
 class Certificat
 {
     #[ODM\Id]
@@ -28,6 +29,9 @@ class Certificat
 
     #[ODM\ReferenceOne(targetDocument: Formation::class, storeAs: 'id')]
     private ?Formation $formation = null;
+
+    #[ODM\ReferenceOne(targetDocument: Evenement::class, storeAs: 'id')]
+    private ?Evenement $evenement = null;
 
     #[ODM\Field(type: 'string', nullable: true)]
     private ?string $participantEmail = null;
@@ -76,6 +80,9 @@ class Certificat
 
     public function getFormation(): ?Formation { return $this->formation; }
     public function setFormation(?Formation $f): self { $this->formation = $f; return $this; }
+
+    public function getEvenement(): ?Evenement { return $this->evenement; }
+    public function setEvenement(?Evenement $e): self { $this->evenement = $e; return $this; }
 
     public function getParticipantEmail(): ?string { return $this->participantEmail; }
     public function setParticipantEmail(?string $v): self { $this->participantEmail = $v; return $this; }

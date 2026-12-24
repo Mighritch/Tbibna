@@ -2,8 +2,11 @@
 
 namespace App\Controller;
 
+use App\Document\Certificat;
+use App\Document\Etudiant;
 use App\Document\Evenement;
 use App\Document\Notification;
+use App\Repository\CertificatRepository;
 use App\Repository\EvenementRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -15,6 +18,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/api')]
 class EvenementController extends AbstractController
 {
+    public function __construct(
+        private CertificatRepository $certificatRepo
+    ) {
+    }
+
     #[Route('/evenements/publies', name: 'api_evenement_publies', methods: ['GET'])]
     public function publies(EvenementRepository $repo): JsonResponse
     {
@@ -129,6 +137,33 @@ class EvenementController extends AbstractController
 
         $evenement->inscrireUser($userId);
 
+        $userEmail = $this->currentUserEmail();
+        $certificat = null;
+
+        if ($userEmail !== null) {
+            $certificat = $this->certificatRepo->findOneByEvenementAndEmail($evenement, $userEmail);
+
+            if (!$certificat) {
+                $prefixeBeneficiaire = $isMedecin ? 'Dr. ' : '';
+                $certificat = (new Certificat())
+                    ->setEvenement($evenement)
+                    ->setParticipantEmail($userEmail)
+                    ->setType('attestation_inscription')
+                    ->setNomBeneficiaire($prefixeBeneficiaire . $userNom)
+                    ->setTitreActivite((string) $evenement->getTitre())
+                    ->setCategorie($evenement->getTypeEvenement())
+                    ->setNomMedecin($evenement->getAuteurNom())
+                    ->setDureeMinutes($evenement->getDuree() !== null ? $evenement->getDuree() * 60 : null);
+
+                $user = $this->getUser();
+                if ($user instanceof Etudiant) {
+                    $certificat->setEtudiant($user);
+                }
+
+                $dm->persist($certificat);
+            }
+        }
+
         if ($evenement->getAuteurId() !== null) {
             $prefixe = $isMedecin ? 'Dr. ' : '';
             $notification = (new Notification())
@@ -143,7 +178,7 @@ class EvenementController extends AbstractController
 
         $dm->flush();
 
-        return $this->json($this->serialize($evenement, $userId));
+        return $this->json($this->serialize($evenement, $userId, $certificat));
     }
 
     #[Route('/evenements/{id}/inscription', name: 'api_evenement_desinscrire', methods: ['DELETE'])]
@@ -170,9 +205,67 @@ class EvenementController extends AbstractController
         }
 
         $evenement->desinscrireUser($userId);
+
+        $userEmail = $this->currentUserEmail();
+        if ($userEmail !== null) {
+            $certificat = $this->certificatRepo->findOneByEvenementAndEmail($evenement, $userEmail);
+            if ($certificat) {
+                $dm->remove($certificat);
+            }
+        }
+
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $userId));
+    }
+
+    #[Route('/evenements/{id}/attestation', name: 'api_evenement_attestation', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function attestation(
+        string $id,
+        EvenementRepository $repo
+    ): JsonResponse {
+        $evenement = $repo->find($id);
+
+        if (!$evenement || $evenement->getStatut() !== Evenement::STATUT_ACCEPTE) {
+            return $this->json(['message' => 'Évènement introuvable.'], 404);
+        }
+
+        $userId = $this->currentUserId();
+
+        if (!$evenement->isInscritBy($userId)) {
+            return $this->json(['message' => 'Vous devez être inscrit à cet évènement pour accéder à votre attestation.'], 403);
+        }
+
+        $userEmail = $this->currentUserEmail();
+
+        if ($userEmail === null) {
+            return $this->json(['message' => 'Impossible de récupérer l\'email de l\'utilisateur.'], 400);
+        }
+
+        $certificat = $this->certificatRepo->findOneByEvenementAndEmail($evenement, $userEmail);
+
+        if (!$certificat) {
+            return $this->json(['message' => 'Attestation d\'inscription introuvable.'], 404);
+        }
+
+        return $this->json([
+            'id' => $certificat->getId(),
+            'numero' => $certificat->getNumero(),
+            'type' => $certificat->getType(),
+            'nomBeneficiaire' => $certificat->getNomBeneficiaire(),
+            'participantEmail' => $certificat->getParticipantEmail(),
+            'titreActivite' => $certificat->getTitreActivite(),
+            'categorie' => $certificat->getCategorie(),
+            'specialite' => $evenement->getSpecialite(),
+            'nomMedecin' => $certificat->getNomMedecin(),
+            'dateDebut' => $evenement->getDateDebut()?->format(\DateTimeInterface::ATOM),
+            'dateFin' => $evenement->getDateFin()?->format(\DateTimeInterface::ATOM),
+            'localisation' => $evenement->getLocalisation(),
+            'duree' => $evenement->getDuree(),
+            'prix' => $evenement->getPrix(),
+            'delivreLe' => $certificat->getDelivreLe()->format(\DateTimeInterface::ATOM),
+        ]);
     }
 
     #[Route('/evenements/{id}/note', name: 'api_evenement_noter', methods: ['POST'])]
@@ -719,6 +812,19 @@ class EvenementController extends AbstractController
             : $u->getUserIdentifier();
     }
 
+    private function currentUserEmail(): ?string
+    {
+        $u = $this->getUser();
+
+        if (!$u) {
+            return null;
+        }
+
+        return method_exists($u, 'getEmail')
+            ? (string) $u->getEmail()
+            : $u->getUserIdentifier();
+    }
+
     private function auteur(): array
     {
         $u = $this->getUser();
@@ -787,11 +893,18 @@ class EvenementController extends AbstractController
         ];
     }
 
-    private function serialize(Evenement $e, ?string $userId = null): array
+    private function serialize(Evenement $e, ?string $userId = null, ?Certificat $certificat = null): array
     {
         $userId ??= $this->currentUserId();
         $isMine = $userId !== null && $e->getAuteurId() === $userId;
         $isInscrit = $e->isInscritBy($userId);
+
+        if ($certificat === null && $isInscrit) {
+            $userEmail = $this->currentUserEmail();
+            if ($userEmail !== null) {
+                $certificat = $this->certificatRepo->findOneByEvenementAndEmail($e, $userEmail);
+            }
+        }
 
         return [
             'id' => $e->getId(),
@@ -823,6 +936,9 @@ class EvenementController extends AbstractController
             'isMine' => $isMine,
             'isFavori' => $e->isFavoriBy($userId),
             'isInscrit' => $isInscrit,
+            'attestationId' => $certificat?->getId(),
+            'attestationNumero' => $certificat?->getNumero(),
+            'attestationDelivreLe' => $certificat?->getDelivreLe()->format(\DateTimeInterface::ATOM),
             'peutSinscrire' => $userId !== null
                 && !$isMine
                 && $e->isInscriptionOuverte()

@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Document\Certificat;
+use App\Document\Evenement;
 use App\Document\Formation;
 use Doctrine\Bundle\MongoDBBundle\ManagerRegistry;
 use Doctrine\Bundle\MongoDBBundle\Repository\ServiceDocumentRepository;
@@ -18,6 +19,14 @@ class CertificatRepository extends ServiceDocumentRepository
     {
         return $this->findOneBy([
             'formation' => $formation->getId(),
+            'participantEmail' => $email,
+        ]);
+    }
+
+    public function findOneByEvenementAndEmail(Evenement $evenement, string $email): ?Certificat
+    {
+        return $this->findOneBy([
+            'evenement' => $evenement->getId(),
             'participantEmail' => $email,
         ]);
     }
