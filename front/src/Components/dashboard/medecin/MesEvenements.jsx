@@ -10,6 +10,7 @@ const fmt = (iso) =>
   iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
 const plural = (n) => (n > 1 ? "s" : "");
 const ITEMS_PER_PAGE = 4;
+const MODES_PAIEMENT = { especes: "Espèces", carte: "Carte bancaire", virement: "Virement" };
 const INITIAL_FORM = {
   titre: "", typeEvenement: "congres", specialite: "", publicCible: "les_deux", description: "",
   programme: "", objectifs: "", dateDebut: "", dateFin: "", dateLimiteInscription: "",
@@ -206,6 +207,43 @@ function StarRating({ evenement, disabled, hoverValue, onHover, onRate, onDelete
   );
 }
 
+function PaiementModal({ evenement, onClose, onConfirm }) {
+  const [mode, setMode] = useState("");
+  return (
+    <Modal onClose={onClose} overlay="bg-[#0F3D3E]/60" className="max-w-md border border-[#E6E1D5] p-6">
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div>
+          <h2 className="font-serif text-2xl font-semibold text-[#0F3D3E]">Mode de paiement</h2>
+          <p className="text-sm text-[#737873]">{evenement.titre} · {evenement.prix} DT</p>
+        </div>
+        <CloseButton onClick={onClose} />
+      </div>
+      <div className="space-y-2">
+        {Object.entries(MODES_PAIEMENT).map(([key, label]) => (
+          <label key={key}
+            className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium text-[#0F3D3E] ${
+              mode === key ? "border-[#2A6B59] bg-[#EBF3F0]" : "border-[#E6E1D5] bg-white"
+            }`}>
+            <input type="radio" name="modePaiement" value={key} checked={mode === key} onChange={() => setMode(key)}
+              className="accent-[#2A6B59]" />
+            {label}
+          </label>
+        ))}
+      </div>
+      <div className="mt-6 flex justify-end gap-3">
+        <button type="button" onClick={onClose}
+          className="rounded-xl border border-[#0F3D3E]/15 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]">
+          Annuler
+        </button>
+        <button type="button" disabled={!mode} onClick={() => onConfirm(mode)}
+          className="rounded-xl bg-[#0F3D3E] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+          Confirmer l&apos;inscription
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export default function MesEvenements() {
   const [evenements, setEvenements] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -228,6 +266,7 @@ export default function MesEvenements() {
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [inscritsModal, setInscritsModal] = useState(null);
   const [attestationModal, setAttestationModal] = useState(null);
+  const [paiementEvent, setPaiementEvent] = useState(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
   useEffect(() => {
@@ -335,10 +374,16 @@ export default function MesEvenements() {
     }
   };
 
-  const handleToggleInscription = (ev) =>
+  const envoyerInscription = (ev, modePaiement) =>
     mutate({
       ev, busy: inscribingId, setBusy: setInscribingId, path: "inscription",
-      options: { method: ev.isInscrit ? "DELETE" : "POST" },
+      options: {
+        method: ev.isInscrit ? "DELETE" : "POST",
+        ...(modePaiement && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ modePaiement }),
+        }),
+      },
       apiError: "Erreur lors de l'inscription.",
       fallback: "Impossible de mettre à jour votre inscription.",
       success: (d) =>
@@ -346,6 +391,16 @@ export default function MesEvenements() {
           ? `Vous êtes inscrit à « ${d.titre} ». Votre attestation d'inscription (${d.attestationNumero ?? ""}) a été générée.`
           : `Votre inscription à « ${d.titre} » a été annulée.`,
     });
+
+  const handleToggleInscription = (ev) => {
+    if (!ev.isInscrit && ev.prix > 0) return setPaiementEvent(ev);
+    return envoyerInscription(ev);
+  };
+
+  const confirmerPaiement = (mode) => {
+    setPaiementEvent(null);
+    envoyerInscription(paiementEvent, mode);
+  };
 
   const handleNoter = (ev, note) => {
     const msg = "Impossible d'enregistrer votre note.";
@@ -630,6 +685,9 @@ export default function MesEvenements() {
                       </span>
                     )}
                   </li>
+                  {e.isInscrit && e.modePaiement && (
+                    <li className="font-medium text-[#2A6B59]">Mode de paiement : {MODES_PAIEMENT[e.modePaiement]}</li>
+                  )}
                 </ul>
 
                 {isAccepte && (
@@ -814,12 +872,15 @@ export default function MesEvenements() {
                 {inscritsModal.list.length} inscrit{plural(inscritsModal.list.length)}
               </p>
               <ul className="divide-y divide-[#E6E1D5] rounded-xl border border-[#E6E1D5]">
-                {inscritsModal.list.map(({ id, role, nom, email }) => (
+                {inscritsModal.list.map(({ id, role, nom, email, modePaiement }) => (
                   <li key={id} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[#0F3D3E]">{role === "medecin" ? "Dr. " : ""}{nom}</p>
                       {email && (
                         <a href={`mailto:${email}`} className="block truncate text-xs text-[#737873] hover:underline">{email}</a>
+                      )}
+                      {modePaiement && (
+                        <p className="text-xs text-[#2A6B59]">Paiement : {MODES_PAIEMENT[modePaiement]}</p>
                       )}
                     </div>
                     {role && (
@@ -885,6 +946,10 @@ export default function MesEvenements() {
           </form>
         </Modal>
       )}
+      {paiementEvent && (
+        <PaiementModal evenement={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
+      )}
+
     </div>
   );
 }

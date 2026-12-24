@@ -32,6 +32,16 @@ class Evenement
         self::PUBLIC_LES_DEUX,
     ];
 
+    public const PAIEMENT_ESPECES  = 'especes';
+    public const PAIEMENT_CARTE    = 'carte';
+    public const PAIEMENT_VIREMENT = 'virement';
+
+    public const MODES_PAIEMENT = [
+        self::PAIEMENT_ESPECES  => 'Espèces',
+        self::PAIEMENT_CARTE    => 'Carte bancaire',
+        self::PAIEMENT_VIREMENT => 'Virement',
+    ];
+
     #[ODM\Id]
     private ?string $id = null;
 
@@ -100,6 +110,9 @@ class Evenement
 
     #[ODM\Field(type: "hash")]
     private array $notes = [];
+
+    #[ODM\Field(type: "hash")]
+    private array $modesPaiement = [];
 
     public function getId(): ?string
     {
@@ -431,7 +444,18 @@ class Evenement
         $this->inscritsUserIds = array_values(
             array_filter($this->inscritsUserIds, fn (string $id) => $id !== $userId)
         );
+        unset($this->modesPaiement[$userId]);
         return true;
+    }
+
+    public function getModePaiement(?string $userId): ?string
+    {
+        return $userId === null ? null : ($this->modesPaiement[$userId] ?? null);
+    }
+
+    public function setModePaiement(string $userId, string $mode): void
+    {
+        $this->modesPaiement[$userId] = $mode;
     }
 
     public function getNotes(): array

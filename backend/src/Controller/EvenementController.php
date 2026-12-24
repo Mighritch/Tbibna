@@ -72,7 +72,7 @@ class EvenementController extends AbstractController
 
     #[Route('/evenements/{id}/inscription', name: 'api_evenement_inscrire', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
-    public function inscrire(string $id, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    public function inscrire(string $id, Request $request, EvenementRepository $repo, DocumentManager $dm): JsonResponse
     {
         if (!$this->isParticipant()) {
             return $this->error('Seuls les étudiants et les médecins peuvent s\'inscrire.', 403);
@@ -103,7 +103,21 @@ class EvenementController extends AbstractController
             return $this->error(...$erreur);
         }
 
+        $modePaiement = null;
+
+        if ($evenement->getPrix() > 0) {
+            $modePaiement = $this->readJson($request)['modePaiement'] ?? null;
+
+            if (!is_string($modePaiement) || !isset(Evenement::MODES_PAIEMENT[$modePaiement])) {
+                return $this->error('Veuillez choisir un mode de paiement : espèces, carte bancaire ou virement.', 422);
+            }
+        }
+
         $evenement->inscrireUser($userId);
+
+        if ($modePaiement !== null) {
+            $evenement->setModePaiement($userId, $modePaiement);
+        }
 
         $prefixe = $this->isGranted('ROLE_MEDECIN') ? 'Dr. ' : '';
         $userEmail = $this->currentUserEmail();
@@ -133,6 +147,11 @@ class EvenementController extends AbstractController
 
         if ($evenement->getAuteurId() !== null) {
             $message = sprintf('%s%s s\'est inscrit(e) à votre évènement « %s ».', $prefixe, $userNom, $evenement->getTitre());
+
+            if ($modePaiement !== null) {
+                $message .= sprintf(' Mode de paiement : %s.', Evenement::MODES_PAIEMENT[$modePaiement]);
+            }
+
             $dm->persist(
                 $this->notification('nouvelle_inscription', 'Nouvelle inscription', $message, '/dashboard/medecin/evenements')
                     ->setDestinataireUserId($evenement->getAuteurId())
@@ -312,7 +331,11 @@ class EvenementController extends AbstractController
             }
         }
 
-        return $this->json(array_map(fn (string $userId) => $this->serializeInscrit($userId, $users[$userId] ?? null), $ids));
+        return $this->json(array_map(
+            fn (string $userId) => $this->serializeInscrit($userId, $users[$userId] ?? null)
+                + ['modePaiement' => $evenement->getModePaiement($userId)],
+            $ids
+        ));
     }
 
     #[Route('/evenements/{id}', name: 'api_evenement_show', methods: ['GET'])]
@@ -866,6 +889,7 @@ HTML;
             'isMine' => $isMine,
             'isFavori' => $e->isFavoriBy($userId),
             'isInscrit' => $isInscrit,
+            'modePaiement' => $e->getModePaiement($userId),
             'attestationId' => $certificat?->getId(),
             'attestationNumero' => $certificat?->getNumero(),
             'attestationDelivreLe' => $this->atom($certificat?->getDelivreLe()),

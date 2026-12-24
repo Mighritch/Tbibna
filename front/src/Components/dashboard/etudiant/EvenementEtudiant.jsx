@@ -9,6 +9,7 @@ const fmt = (iso) =>
   iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
 const plural = (n) => (n > 1 ? "s" : "");
 const ITEMS_PER_PAGE = 4;
+const MODES_PAIEMENT = { especes: "Espèces", carte: "Carte bancaire", virement: "Virement" };
 const TYPES_LABELS = { congres: "Congrès", conference: "Conférence", seminaire: "Séminaire" };
 const PUBLICS_LABELS = { etudiants: "Étudiants", medecins: "Médecins", les_deux: "Étudiants et médecins" };
 
@@ -149,6 +150,43 @@ function StarRating({ evenement, disabled, hoverValue, onHover, onRate, onDelete
   );
 }
 
+function PaiementModal({ evenement, onClose, onConfirm }) {
+  const [mode, setMode] = useState("");
+  return (
+    <Modal onClose={onClose} overlay="bg-[#0F3D3E]/60" className="max-w-md border border-[#E6E1D5] p-6">
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div>
+          <h2 className="font-serif text-2xl font-semibold text-[#0F3D3E]">Mode de paiement</h2>
+          <p className="text-sm text-[#737873]">{evenement.titre} · {evenement.prix} DT</p>
+        </div>
+        <CloseButton onClick={onClose} />
+      </div>
+      <div className="space-y-2">
+        {Object.entries(MODES_PAIEMENT).map(([key, label]) => (
+          <label key={key}
+            className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium text-[#0F3D3E] ${
+              mode === key ? "border-[#2A6B59] bg-[#EBF3F0]" : "border-[#E6E1D5] bg-white"
+            }`}>
+            <input type="radio" name="modePaiement" value={key} checked={mode === key} onChange={() => setMode(key)}
+              className="accent-[#2A6B59]" />
+            {label}
+          </label>
+        ))}
+      </div>
+      <div className="mt-6 flex justify-end gap-3">
+        <button type="button" onClick={onClose}
+          className="rounded-xl border border-[#0F3D3E]/15 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]">
+          Annuler
+        </button>
+        <button type="button" disabled={!mode} onClick={() => onConfirm(mode)}
+          className="rounded-xl bg-[#2A6B59] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+          Confirmer l&apos;inscription
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export default function EvenementsEtudiant() {
   const [evenements, setEvenements] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -168,6 +206,7 @@ export default function EvenementsEtudiant() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
   const [attestationModal, setAttestationModal] = useState(null);
+  const [paiementEvent, setPaiementEvent] = useState(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
   useEffect(() => {
@@ -187,7 +226,6 @@ export default function EvenementsEtudiant() {
     return () => { cancelled = true; };
   }, []);
 
-  // Applique les changements à la liste et à l'évènement ouvert
   const patchEvent = (id, changes) => {
     const apply = (e) => (e && e.id === id ? { ...e, ...changes } : e);
     setEvenements((prev) => prev.map(apply));
@@ -286,7 +324,6 @@ export default function EvenementsEtudiant() {
     }
   };
 
-  // Logique commune à l'inscription et à la notation
   const mutate = async ({ ev, ids, setIds, path, options, message, success }) => {
     if (ids[ev.id]) return;
     setBusy(setIds, ev.id, true);
@@ -303,16 +340,32 @@ export default function EvenementsEtudiant() {
     }
   };
 
-  const handleToggleInscription = (ev) =>
+  const envoyerInscription = (ev, modePaiement) =>
     mutate({
       ev, ids: inscribingIds, setIds: setInscribingIds, path: "inscription",
-      options: { method: ev.isInscrit ? "DELETE" : "POST" },
+      options: {
+        method: ev.isInscrit ? "DELETE" : "POST",
+        ...(modePaiement && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ modePaiement }),
+        }),
+      },
       message: "Impossible de mettre à jour votre inscription.",
       success: (d) =>
         d.isInscrit
           ? `Vous êtes inscrit à « ${d.titre} ». Votre attestation d'inscription (${d.attestationNumero ?? ""}) a été générée.`
           : `Votre inscription à « ${d.titre} » a été annulée.`,
     });
+
+  const handleToggleInscription = (ev) => {
+    if (!ev.isInscrit && ev.prix > 0) return setPaiementEvent(ev);
+    return envoyerInscription(ev);
+  };
+
+  const confirmerPaiement = (mode) => {
+    setPaiementEvent(null);
+    envoyerInscription(paiementEvent, mode);
+  };
 
   const handleNoter = (ev, note) =>
     mutate({
@@ -349,7 +402,6 @@ export default function EvenementsEtudiant() {
   const page = Math.min(currentPage, totalPages);
   const paginated = filtered.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
 
-  // Met à jour un filtre et revient à la page 1
   const changeFilter = (setter, value) => {
     setter(value);
     setCurrentPage(1);
@@ -360,7 +412,6 @@ export default function EvenementsEtudiant() {
       onHover={handleHoverRating} onRate={handleNoter} onDelete={handleSupprimerNote} />
   );
 
-  // Boutons communs à la carte et à la fenêtre de détails
   const registrationActions = (e) => {
     const busy = Boolean(inscribingIds[e.id]);
     const status = getInscriptionStatus(e);
@@ -511,6 +562,9 @@ export default function EvenementsEtudiant() {
                       <UserIcon size={15} className="text-[#2A6B59]" /> Organisé par {e.auteurNom}
                     </li>
                   )}
+                  {e.isInscrit && e.modePaiement && (
+                    <li className="font-medium text-[#2A6B59]">Mode de paiement : {MODES_PAIEMENT[e.modePaiement]}</li>
+                  )}
                 </ul>
                 {starRating(e)}
               </div>
@@ -606,6 +660,9 @@ export default function EvenementsEtudiant() {
                 ),
               },
               selected.auteurNom && { label: "Organisé par", icon: UserIcon, value: selected.auteurNom },
+              selected.isInscrit && selected.modePaiement && {
+                label: "Mode de paiement", icon: CheckCircle2, value: MODES_PAIEMENT[selected.modePaiement],
+              },
             ]
               .filter(Boolean)
               .map(({ label, icon: Icon, value, wide, color = "text-[#2A6B59]" }) => (
@@ -708,6 +765,10 @@ export default function EvenementsEtudiant() {
           )}
         </Modal>
       )}
+      {paiementEvent && (
+        <PaiementModal evenement={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
+      )}
+
     </div>
   );
 }
