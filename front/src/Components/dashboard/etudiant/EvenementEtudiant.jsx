@@ -4,6 +4,7 @@ import {
   ChevronLeft, ChevronRight, Stethoscope, Tag, CheckCircle2, UserPlus, Eye, X,
   FileText, Target, ListChecks, AlertCircle, Star, Award, Printer, Download, CreditCard, Lock,
 } from "lucide-react";
+import QrPaiementModal from "../shared/QrPaiementModal";
 
 const fmt = (iso) =>
   iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
@@ -325,6 +326,7 @@ export default function EvenementsEtudiant() {
   const [detailsError, setDetailsError] = useState("");
   const [attestationModal, setAttestationModal] = useState(null);
   const [paiementEvent, setPaiementEvent] = useState(null);
+  const [qrEvent, setQrEvent] = useState(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
   useEffect(() => {
@@ -469,10 +471,12 @@ export default function EvenementsEtudiant() {
         }),
       },
       message: "Impossible de mettre à jour votre inscription.",
-      success: (d) =>
-        d.isInscrit
+      success: (d) => {
+        if (d.isInscrit && ["especes", "virement"].includes(d.modePaiement)) setQrEvent(d);
+        return d.isInscrit
           ? `Vous êtes inscrit à « ${d.titre} ». Votre attestation d'inscription (${d.attestationNumero ?? ""}) a été générée.`
-          : `Votre inscription à « ${d.titre} » a été annulée.`,
+          : `Votre inscription à « ${d.titre} » a été annulée.`;
+      },
     });
 
   const handleToggleInscription = (ev) => {
@@ -687,6 +691,14 @@ export default function EvenementsEtudiant() {
                       {e.modePaiement === "carte" && e.carteDerniers4 ? ` (•••• ${e.carteDerniers4})` : ""}
                     </li>
                   )}
+                  {e.isInscrit && ["especes", "virement"].includes(e.modePaiement) && (
+                    <li>
+                      <button type="button" onClick={() => setQrEvent(e)}
+                        className="font-semibold text-[#0F3D3E] underline">
+                        Voir le QR code de paiement
+                      </button>
+                    </li>
+                  )}
                 </ul>
                 {starRating(e)}
               </div>
@@ -895,6 +907,7 @@ export default function EvenementsEtudiant() {
       {paiementEvent && (
         <PaiementModal evenement={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
       )}
+      {qrEvent && <QrPaiementModal evenement={qrEvent} onClose={() => setQrEvent(null)} />}
 
     </div>
   );
