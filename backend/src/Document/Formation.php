@@ -14,6 +14,12 @@ class Formation
 
     public const METHODE_CARTE = 'carte';
     public const METHODE_VIREMENT = 'virement';
+    public const METHODE_ESPECE = 'espece';
+    public const METHODES_PAIEMENT = [
+        self::METHODE_CARTE,
+        self::METHODE_VIREMENT,
+        self::METHODE_ESPECE,
+    ];
     public const PAIEMENT_EN_ATTENTE = 'en_attente';
     public const PAIEMENT_PAYE = 'paye';
 
@@ -85,6 +91,9 @@ class Formation
 
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $createdBy = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $rib = null;
 
     #[ODM\Field(type: "collection")]
     private array $favorisBy = [];
@@ -341,6 +350,18 @@ class Formation
         return $this;
     }
 
+    public function getRib(): ?string
+    {
+        return $this->rib;
+    }
+
+    public function setRib(?string $rib): static
+    {
+        $rib = preg_replace('/\s+/', '', (string) $rib);
+        $this->rib = $rib !== '' ? $rib : null;
+        return $this;
+    }
+
     public function getFavorisBy(): array
     {
         return $this->favorisBy;
@@ -513,7 +534,7 @@ class Formation
 
         $paiement = $this->getPaiementBy($userIdentifier);
 
-        return $paiement !== null && ($paiement['statut'] ?? null) === self::PAIEMENT_PAYE;
+        return $paiement === null || ($paiement['statut'] ?? null) === self::PAIEMENT_PAYE;
     }
 
     public function enregistrerPaiement(

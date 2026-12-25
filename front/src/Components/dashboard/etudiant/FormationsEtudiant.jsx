@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 import CalendrierFormations from "../shared/CalendrierFormations";
+import PaiementModal from "../shared/PaiementModal";
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
@@ -80,7 +81,7 @@ const downloadCertificatPdf = async (f) => {
       const err = await res.json();
       msg = err.error || err.message || msg;
     } catch {
-      // Réponse non JSON (conservation du message d'erreur par défaut)
+      console.warn("Réponse non JSON");
     }
     throw new Error(msg);
   }
@@ -396,7 +397,7 @@ function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavor
           {f.canViewDetails ? <Eye size={15} /> : <Lock size={15} />}
           {f.canViewDetails ? `Détails & Avis (${f.nombreAvis ?? 0})` : "Aperçu"}
         </button>
-        {f.isInscrit && (
+        {f.paiementValide && (
           <button
             type="button"
             onClick={(e) => onCertificat(e, f)}
@@ -407,6 +408,9 @@ function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavor
           </button>
         )}
         <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="card" />
+        {f.isInscrit && !f.paiementValide && (
+          <p className="w-full text-xs text-amber-700">Paiement en attente. Référence : {f.paiement?.reference}{f.paiement?.methode === "virement" && f.rib && <span className="block break-all">RIB : {f.rib}</span>}</p>
+        )}
       </div>
     </div>
   );
@@ -493,6 +497,13 @@ function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavo
             )
           )}
 
+          {f.isInscrit && !f.paiementValide && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Paiement en attente de confirmation. Référence : {f.paiement?.reference}
+              {f.paiement?.methode === "virement" && f.rib && <span className="block break-all">RIB : {f.rib}</span>}
+            </p>
+          )}
+
           {f.canViewDetails ? (
             <FormationAvisSection formation={f} onFormationUpdated={onUpdated} />
           ) : (
@@ -524,7 +535,7 @@ function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavo
           </button>
 
           <div className="flex flex-wrap items-center gap-3">
-            {f.isInscrit && (
+            {f.paiementValide && (
               <button
                 type="button"
                 onClick={(e) => onCertificat(e, f)}
@@ -563,6 +574,7 @@ export default function FormationsEtudiant() {
   const [showCalendar, setShowCalendar] = useState(false);
   const [togglingIds, setTogglingIds] = useState({});
   const [inscribingIds, setInscribingIds] = useState({});
+  const [paiementFormation, setPaiementFormation] = useState(null);
   const [certificatIds, setCertificatIds] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -633,6 +645,19 @@ export default function FormationsEtudiant() {
     });
   };
 
+  const confirmerPaiement = async (payload) => {
+    const res = await fetch(`${API}/${paiementFormation.id}/inscription`, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || "Impossible de finaliser l'inscription.");
+    syncFormationState(data);
+    setPaiementFormation(null);
+  };
+
   const handleToggleInscription = async (e, formation) => {
     if (e) e.stopPropagation();
     if (inscribingIds[formation.id]) return;
@@ -640,6 +665,10 @@ export default function FormationsEtudiant() {
     const isAlreadyInscrit = Boolean(formation.isInscrit);
     if (!isAlreadyInscrit && isFull(formation)) {
       alert("Cette formation est complète.");
+      return;
+    }
+    if (!isAlreadyInscrit && !formation.gratuit && getPrix(formation) > 0 && formation.paiement?.statut !== "paye") {
+      setPaiementFormation(formation);
       return;
     }
 
@@ -972,6 +1001,10 @@ export default function FormationsEtudiant() {
           </>
         )}
       </div>
+
+      {paiementFormation && (
+        <PaiementModal formation={paiementFormation} onClose={() => setPaiementFormation(null)} onConfirm={confirmerPaiement} />
+      )}
 
       {selectedFormation && (
         <FormationModal

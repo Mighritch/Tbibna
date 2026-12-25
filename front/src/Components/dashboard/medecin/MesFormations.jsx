@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 import CalendrierFormations from "../shared/CalendrierFormations";
+import PaiementModal from "../shared/PaiementModal";
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
@@ -63,7 +64,7 @@ const INITIAL_FILTERS = {
 const INITIAL_EDIT_FORM = {
   titre: "", description: "", specialite: "", niveau: "", langue: "Français", publicCible: [],
   programme: "", duree: "", capaciteMax: "", dateDebut: "", dateFin: "", heureDebut: "",
-  heureFin: "", prix: "", gratuit: false, objectifs: "",
+  heureFin: "", prix: "", gratuit: false, objectifs: "", rib: "",
 };
 
 const inputClass =
@@ -157,7 +158,7 @@ const downloadCertificatPdf = async (f) => {
       const err = await res.json();
       msg = err.error || err.message || msg;
     } catch {
-      // Réponse non JSON (utilisation du message d'erreur par défaut)
+      console.warn("Réponse non JSON");
     }
     throw new Error(msg);
   }
@@ -523,7 +524,7 @@ function FormationCard({
             </CardBtn>
           )}
 
-          {!f.isMine && accepted && f.isInscrit && (
+          {!f.isMine && accepted && f.paiementValide && (
             <CardBtn
               onClick={() => onCertificat(f)}
               disabled={downloadingCert}
@@ -535,6 +536,10 @@ function FormationCard({
                 <><Award size={14} className="text-[#D4AF37]" /> Certificat PDF</>
               )}
             </CardBtn>
+          )}
+
+          {!f.isMine && f.isInscrit && !f.paiementValide && (
+            <p className="w-full text-xs text-amber-700">Paiement en attente. Référence : {f.paiement?.reference}{f.paiement?.methode === "virement" && f.rib && <span className="block break-all">RIB : {f.rib}</span>}</p>
           )}
 
           {!f.isMine && accepted && (
@@ -590,6 +595,7 @@ export default function MesFormations() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [busyFavori, setBusyFavori] = useState(null);
   const [busyInscription, setBusyInscription] = useState(null);
+  const [paiementFormation, setPaiementFormation] = useState(null);
   const [busyCertificat, setBusyCertificat] = useState(null);
 
   const [del, setDel] = useState(null);
@@ -685,7 +691,7 @@ export default function MesFormations() {
       form: {
         ...prev.form,
         [name]: type === "checkbox" ? checked : value,
-        ...(name === "gratuit" && checked ? { prix: "" } : {}),
+        ...(name === "gratuit" && checked ? { prix: "", rib: "" } : {}),
       },
     }));
 
@@ -717,6 +723,11 @@ export default function MesFormations() {
       return patchEdit({ error: "L'heure de fin doit être postérieure à l'heure de début." });
     }
 
+    const rib = (form.rib || "").replace(/\s/g, "");
+    if (!form.gratuit && rib && !/^\d{20}$/.test(rib)) {
+      return patchEdit({ error: "Le RIB doit contenir exactement 20 chiffres." });
+    }
+
     patchEdit({ error: null, saving: true });
     try {
       await api(`${API}/${formation.id}`, {
@@ -737,6 +748,7 @@ export default function MesFormations() {
           heureFin: heureFin || null,
           prix: form.gratuit ? 0 : Number(form.prix || 0),
           gratuit: form.gratuit,
+          rib: form.gratuit ? "" : rib,
           objectifs: trimOrNull(form.objectifs),
         },
         msgs: { 401: AUTH_MSG, 403: "Vous ne pouvez pas modifier cette formation.", 404: "Formation introuvable." },
@@ -765,10 +777,38 @@ export default function MesFormations() {
     }
   };
 
+  const confirmerInscription = async (payload) => {
+    const res = await api(`${API}/${paiementFormation.id}/inscription`, {
+      method: "POST",
+      body: payload,
+      fallback: "Impossible de finaliser l'inscription.",
+      parse: true,
+    });
+    syncFormation(await res.json());
+    setPaiementFormation(null);
+  };
+
+  const validerPaiement = async (email) => {
+    try {
+      const res = await api(`${API}/${ins.formation.id}/paiement`, {
+        method: "PATCH",
+        body: { email },
+        fallback: "Impossible de confirmer le paiement.",
+        parse: true,
+      });
+      const data = await res.json();
+      patchIns({ list: data.inscrits });
+      syncFormation({ ...ins.formation, inscritsDetails: data.inscrits });
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   const toggleInscription = async (f) => {
     if (busyInscription || f.isMine || f.statut !== "acceptee") return;
     const already = Boolean(f.isInscrit);
     if (!already && isFull(f)) return alert("Cette formation est complète.");
+    if (!already && !f.gratuit && Number(f.prix) > 0 && f.paiement?.statut !== "paye") return setPaiementFormation(f);
 
     setBusyInscription(f.id);
     try {
@@ -1105,12 +1145,30 @@ export default function MesFormations() {
                     <span className={`self-start rounded-full px-3 py-1 text-xs font-medium sm:self-center ${PROFIL_CLS[p.profil] || "bg-gray-100 text-gray-700"}`}>
                       {p.profil}
                     </span>
+                    {p.paiement && (
+                      <div className="flex items-center gap-2 text-xs text-[#737873]">
+                        <span>
+                          {{ espece: "Espèces", carte: "Carte", virement: "Virement" }[p.paiement.methode]}, {p.paiement.montant} DT, {p.paiement.reference}
+                        </span>
+                        {p.paiement.statut === "paye" ? (
+                          <span className="font-semibold text-emerald-700">Payé</span>
+                        ) : (
+                          <button type="button" onClick={() => validerPaiement(p.email)} className="rounded-lg bg-[#0F3D3E] px-3 py-1.5 font-semibold text-white">
+                            Confirmer le paiement
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}
             </ul>
           )}
         </Modal>
+      )}
+
+      {paiementFormation && (
+        <PaiementModal formation={paiementFormation} onClose={() => setPaiementFormation(null)} onConfirm={confirmerInscription} />
       )}
 
       {edit && (
@@ -1222,6 +1280,9 @@ export default function MesFormations() {
                   </label>
                 </div>
               </div>
+
+              {!edit.form.gratuit &&
+                field("rib", "RIB bancaire (pour le virement)", { type: "text", inputMode: "numeric", maxLength: 30, placeholder: "20 chiffres" })}
 
               {field("objectifs", "Objectifs pédagogiques", { as: "textarea", rows: 3, placeholder: "Ce que l'étudiant saura faire à la fin de la formation..." })}
             </form>

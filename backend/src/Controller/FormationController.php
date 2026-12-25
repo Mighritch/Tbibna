@@ -122,6 +122,11 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'La capacité maximale doit être supérieure ou égale à 1'], 400);
         }
 
+        $rib = preg_replace('/\s+/', '', (string) ($data['rib'] ?? ''));
+        if ($rib !== '' && !preg_match('/^\d{20}$/', $rib)) {
+            return $this->json(['error' => 'Le RIB doit contenir exactement 20 chiffres'], 400);
+        }
+
         $heureDebut = trim((string) ($data['heureDebut'] ?? '')) ?: null;
         $heureFin = trim((string) ($data['heureFin'] ?? '')) ?: null;
         $isAdmin = $this->isGranted('ROLE_ADMIN');
@@ -141,6 +146,7 @@ class FormationController extends AbstractController
             ->setHeureDebut($heureDebut)
             ->setHeureFin($heureFin)
             ->setGratuit($gratuit)
+            ->setRib($gratuit ? null : $rib)
             ->setPrix($gratuit ? 0 : (float) ($data['prix'] ?? 0))
             ->setObjectifs((string) ($data['objectifs'] ?? ''))
             ->setStatut($isAdmin ? Formation::STATUT_ACCEPTEE : Formation::STATUT_EN_ATTENTE)
@@ -236,6 +242,33 @@ class FormationController extends AbstractController
         ]);
     }
 
+    #[Route('/{id}/paiement', name: 'api_formations_confirmer_paiement', methods: ['PATCH'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function confirmerPaiement(string $id, Request $request): JsonResponse
+    {
+        $formation = $this->repository->find($id);
+
+        if (!$formation) {
+            return $this->json(['error' => 'Formation non trouvée'], 404);
+        }
+
+        if (!$this->canManage($formation)) {
+            return $this->json(['error' => 'Accès refusé'], 403);
+        }
+
+        $data = json_decode($request->getContent(), true);
+        $email = is_array($data) ? (string) ($data['email'] ?? '') : '';
+
+        if (!$formation->isInscritBy($email) || !$formation->changerStatutPaiement($email, Formation::PAIEMENT_PAYE)) {
+            return $this->json(['error' => 'Paiement introuvable'], 404);
+        }
+
+        $this->dm->flush();
+        $this->certificatService->genererPourFormation($formation, $email);
+
+        return $this->json(['inscrits' => $this->resolveInscritsDetails($formation)]);
+    }
+
     #[Route('/{id}/favori', name: 'api_formations_toggle_favori', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function toggleFavori(string $id): JsonResponse
@@ -255,7 +288,7 @@ class FormationController extends AbstractController
 
     #[Route('/{id}/inscription', name: 'api_formations_inscrire', methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
-    public function inscrire(string $id): JsonResponse
+    public function inscrire(string $id, Request $request): JsonResponse
     {
         if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
             return $this->json(['error' => 'Seuls les étudiants et les médecins peuvent s\'inscrire à une formation'], 403);
@@ -281,6 +314,44 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Cette formation est complète'], 400);
         }
 
+        $paiementExistant = $formation->getPaiementBy($userIdentifier);
+        $dejaPaye = ($paiementExistant['statut'] ?? null) === Formation::PAIEMENT_PAYE;
+
+        if ($formation->isPaiementRequis() && !$dejaPaye) {
+            $data = json_decode($request->getContent(), true);
+            $methode = is_array($data) ? ($data['methode'] ?? null) : null;
+
+            if (!in_array($methode, Formation::METHODES_PAIEMENT, true)) {
+                return $this->json(['error' => 'Veuillez choisir une méthode de paiement'], 400);
+            }
+
+            if ($methode === Formation::METHODE_VIREMENT && !$formation->getRib()) {
+                return $this->json(['error' => 'Le virement n\'est pas disponible pour cette formation'], 400);
+            }
+
+            $carteDerniers4 = null;
+            $carteMarque = null;
+            $statutPaiement = Formation::PAIEMENT_EN_ATTENTE;
+
+            if ($methode === Formation::METHODE_CARTE) {
+                $carteDerniers4 = (string) ($data['carteDerniers4'] ?? '');
+                if (!preg_match('/^\d{4}$/', $carteDerniers4)) {
+                    return $this->json(['error' => 'Informations de carte invalides'], 400);
+                }
+                $carteMarque = mb_substr((string) ($data['carteMarque'] ?? 'Autre'), 0, 20);
+                $statutPaiement = Formation::PAIEMENT_PAYE;
+            }
+
+            $formation->enregistrerPaiement(
+                $userIdentifier,
+                $methode,
+                $statutPaiement,
+                'PAY-' . strtoupper(bin2hex(random_bytes(5))),
+                $carteDerniers4,
+                $carteMarque
+            );
+        }
+
         $formation->inscrire($userIdentifier);
 
         if ($formation->getCreatedBy()) {
@@ -298,7 +369,10 @@ class FormationController extends AbstractController
         }
 
         $this->dm->flush();
-        $this->certificatService->genererPourFormation($formation, $userIdentifier);
+
+        if ($formation->hasPaiementValide($userIdentifier)) {
+            $this->certificatService->genererPourFormation($formation, $userIdentifier);
+        }
 
         return $this->json($this->serialize($formation));
     }
@@ -321,6 +395,10 @@ class FormationController extends AbstractController
 
         if (!$formation->isInscritBy($userIdentifier)) {
             return $this->json(['error' => 'Vous devez être inscrit(e) à cette formation pour obtenir votre certificat'], 403);
+        }
+
+        if (!$formation->hasPaiementValide($userIdentifier)) {
+            return $this->json(['error' => 'Votre paiement n\'est pas encore confirmé'], 403);
         }
 
         $certificat = $this->certificatService->genererPourFormation($formation, $userIdentifier);
@@ -358,6 +436,9 @@ class FormationController extends AbstractController
         }
 
         $formation->desinscrire($userIdentifier);
+        if (($formation->getPaiementBy($userIdentifier)['statut'] ?? null) !== Formation::PAIEMENT_PAYE) {
+            $formation->supprimerPaiement($userIdentifier);
+        }
         $this->dm->flush();
 
         return $this->json($this->serialize($formation));
@@ -381,6 +462,10 @@ class FormationController extends AbstractController
 
         if ($formation->getCreatedBy() === $userIdentifier) {
             return $this->json(['error' => 'Vous ne pouvez pas évaluer votre propre formation'], 403);
+        }
+
+        if (!$formation->hasPaiementValide($userIdentifier)) {
+            return $this->json(['error' => 'Votre paiement n\'est pas encore confirmé'], 403);
         }
 
         if (!$formation->isInscritBy($userIdentifier)) {
@@ -539,8 +624,17 @@ class FormationController extends AbstractController
             $formation->setObjectifs((string) $data['objectifs']);
         }
 
+        if (array_key_exists('rib', $data)) {
+            $rib = preg_replace('/\s+/', '', (string) $data['rib']);
+            if ($rib !== '' && !preg_match('/^\d{20}$/', $rib)) {
+                return $this->json(['error' => 'Le RIB doit contenir exactement 20 chiffres'], 400);
+            }
+            $formation->setRib($rib);
+        }
+
         if ($formation->isGratuit()) {
             $formation->setPrix(0);
+            $formation->setRib(null);
         }
 
         try {
@@ -730,7 +824,8 @@ class FormationController extends AbstractController
 
         $identifier = $user->getUserIdentifier();
 
-        return $f->getCreatedBy() === $identifier || $f->isInscritBy($identifier);
+        return $f->getCreatedBy() === $identifier
+            || ($f->isInscritBy($identifier) && $f->hasPaiementValide($identifier));
     }
 
     private function canManage(Formation $f): bool
@@ -779,6 +874,7 @@ class FormationController extends AbstractController
                 'nom'    => $nom,
                 'prenom' => $prenom,
                 'profil' => $profil,
+                'paiement' => $formation->getPaiementBy($email),
             ];
         }
 
@@ -853,7 +949,8 @@ class FormationController extends AbstractController
         $canRate = $isEligibleRole
             && !$isMine
             && $f->getStatut() === Formation::STATUT_ACCEPTEE
-            && $isInscrit;
+            && $isInscrit
+            && $f->hasPaiementValide($userIdentifier);
 
         $certificat = ($isInscrit && $userIdentifier)
             ? $this->certificatRepository->findOneByFormationAndEmail($f, $userIdentifier)
@@ -877,6 +974,7 @@ class FormationController extends AbstractController
             'heureFin'         => $f->getHeureFin(),
             'prix'             => $f->getPrix(),
             'gratuit'          => $f->isGratuit(),
+            'rib'              => $userIdentifier !== null ? $f->getRib() : null,
             'objectifs'        => $canViewDetails ? $f->getObjectifs() : null,
             'statut'           => $f->getStatut(),
             'motifRefus'       => $canViewMotif ? $f->getMotifRefus() : null,
@@ -884,6 +982,8 @@ class FormationController extends AbstractController
             'isMine'           => $isMine,
             'isFavori'         => $f->isFavoriBy($userIdentifier),
             'isInscrit'        => $isInscrit,
+            'paiement'         => $f->getPaiementBy($userIdentifier),
+            'paiementValide'   => $isInscrit && $f->hasPaiementValide($userIdentifier),
             'certificatNumero' => $certificat?->getNumero(),
             'inscritsBy'       => $canViewMotif ? $f->getInscritsBy() : [],
             'inscritsDetails'  => $canViewMotif ? $this->resolveInscritsDetails($f) : [],
