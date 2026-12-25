@@ -13,6 +13,7 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Choice;
+use Symfony\Component\Validator\Constraints\Count;
 use Symfony\Component\Validator\Constraints\GreaterThan;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
@@ -45,10 +46,19 @@ class EvenementType extends AbstractType
                     ),
                 ],
             ])
-            ->add('specialite', TextType::class, [
-                'label' => 'Spécialité',
-                'empty_data' => '',
-                'constraints' => [new NotBlank(message: 'La spécialité est obligatoire.')],
+            ->add('specialites', ChoiceType::class, [
+                'label' => 'Spécialités / Catégories',
+                'choices' => array_combine(Evenement::SPECIALITES, Evenement::SPECIALITES),
+                'multiple' => true,
+                'expanded' => true,
+                'constraints' => [
+                    new Count(min: 1, minMessage: 'Veuillez choisir au moins une spécialité.'),
+                    new Choice(
+                        choices: Evenement::SPECIALITES,
+                        multiple: true,
+                        multipleMessage: 'Une spécialité sélectionnée est invalide.'
+                    ),
+                ],
             ])
             ->add('publicCible', ChoiceType::class, [
                 'label' => 'Public cible',

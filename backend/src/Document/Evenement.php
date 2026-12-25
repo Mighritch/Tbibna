@@ -42,6 +42,29 @@ class Evenement
         self::PAIEMENT_VIREMENT => 'Virement',
     ];
 
+    public const SPECIALITES = [
+        "Premiers secours",
+        "Simulation médicale",
+        "Anatomie",
+        "Cardiologie",
+        "Chirurgie",
+        "Pédiatrie",
+        "Dermatologie",
+        "Neurologie",
+        "Médecine générale",
+        "Santé publique",
+        "Hygiène hospitalière",
+        "Nutrition",
+        "Secourisme",
+        "Radiologie",
+        "Pharmacie",
+        "Santé mentale",
+        "Gynécologie",
+        "Ophtalmologie",
+        "Médecine d'urgence",
+        "Biologie médicale",
+    ];
+
     #[ODM\Id]
     private ?string $id = null;
 
@@ -59,6 +82,9 @@ class Evenement
 
     #[ODM\Field(type: "string")]
     private ?string $specialite = null;
+
+    #[ODM\Field(type: "collection")]
+    private array $specialites = [];
 
     #[ODM\Field(type: "string")]
     private ?string $publicCible = null;
@@ -174,9 +200,19 @@ class Evenement
         return $this->specialite;
     }
 
-    public function setSpecialite(string $specialite): static
+    public function getSpecialites(): array
     {
-        $this->specialite = $specialite;
+        if ($this->specialites) {
+            return $this->specialites;
+        }
+
+        return $this->specialite ? [$this->specialite] : [];
+    }
+
+    public function setSpecialites(array $specialites): static
+    {
+        $this->specialites = array_values(array_unique($specialites));
+        $this->specialite = implode(', ', $this->specialites);
         return $this;
     }
 

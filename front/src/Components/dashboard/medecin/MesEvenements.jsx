@@ -13,8 +13,31 @@ const fmt = (iso) =>
 const plural = (n) => (n > 1 ? "s" : "");
 const ITEMS_PER_PAGE = 4;
 const MODES_PAIEMENT = { especes: "Espèces", carte: "Carte bancaire", virement: "Virement" };
+const SPECIALITES = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
+
 const INITIAL_FORM = {
-  titre: "", typeEvenement: "congres", specialite: "", publicCible: "les_deux", description: "",
+  titre: "", typeEvenement: "congres", specialites: [], publicCible: "les_deux", description: "",
   programme: "", objectifs: "", dateDebut: "", dateFin: "", dateLimiteInscription: "",
   localisation: "", nombreDeParticipant: "", prix: "0", rib: "",
 };
@@ -100,7 +123,6 @@ function validateForm(f) {
   const e = {};
   const required = {
     titre: "Le titre est obligatoire.",
-    specialite: "La spécialité est obligatoire.",
     description: "La description est obligatoire.",
     programme: "Le programme est obligatoire.",
     objectifs: "Les objectifs sont obligatoires.",
@@ -111,6 +133,7 @@ function validateForm(f) {
   Object.entries(required).forEach(([key, msg]) => {
     if (key.startsWith("date") ? !f[key] : !f[key].trim()) e[key] = msg;
   });
+  if (!f.specialites.length) e.specialites = "Veuillez choisir au moins une spécialité.";
   if (!Object.keys(TYPES_LABELS).includes(f.typeEvenement)) e.typeEvenement = "Le type d'évènement est obligatoire.";
   if (!Object.keys(PUBLICS_LABELS).includes(f.publicCible)) e.publicCible = "Le public cible est obligatoire.";
   if (f.dateDebut && f.dateFin && new Date(f.dateFin) <= new Date(f.dateDebut))
@@ -585,6 +608,7 @@ export default function MesEvenements() {
         key.startsWith("date") ? toDatetimeLocal(ev[key]) : String(ev[key] ?? def),
       ])
     );
+    form.specialites = (ev.specialites ?? []).filter((s) => SPECIALITES.includes(s));
     setEditingId(ev.id);
     setEditForm(form);
     resetEditErrors();
@@ -601,6 +625,16 @@ export default function MesEvenements() {
     setEditErrors((prev) => ({ ...prev, [name]: undefined }));
   };
 
+  const toggleSpecialite = (specialite) => {
+    setEditForm((prev) => ({
+      ...prev,
+      specialites: prev.specialites.includes(specialite)
+        ? prev.specialites.filter((s) => s !== specialite)
+        : [...prev.specialites, specialite],
+    }));
+    setEditErrors((prev) => ({ ...prev, specialites: undefined }));
+  };
+
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     setEditGlobalError("");
@@ -608,7 +642,7 @@ export default function MesEvenements() {
     if (Object.keys(clientErrors).length) return setEditErrors(clientErrors);
     setEditSubmitting(true);
     const body = { ...editForm };
-    ["titre", "specialite", "description", "programme", "objectifs", "localisation"].forEach(
+    ["titre", "description", "programme", "objectifs", "localisation"].forEach(
       (key) => (body[key] = body[key].trim())
     );
     body.dateLimiteInscription ||= null;
@@ -1074,7 +1108,35 @@ export default function MesEvenements() {
               {renderField("typeEvenement", "Type d'évènement", {}, TYPES_LABELS)}
               {renderField("publicCible", "Public cible", {}, { ...PUBLICS_LABELS, les_deux: "Les deux" })}
             </div>
-            {renderField("specialite", "Spécialité")}
+            <div role="group" aria-labelledby="specialites-label">
+              <p
+                id="specialites-label"
+                className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-[#0F3D3E]"
+              >
+                <Stethoscope size={16} /> Spécialités / Catégories *
+              </p>
+              <div className="flex flex-wrap gap-2 rounded-3xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+                {SPECIALITES.map((specialite) => {
+                  const active = editForm.specialites.includes(specialite);
+                  return (
+                    <button
+                      key={specialite}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleSpecialite(specialite)}
+                      className={`rounded-full px-3 py-2 text-sm transition ${
+                        active
+                          ? "bg-[#0F3D3E] font-semibold text-white"
+                          : "text-[#181919] hover:bg-[#0F3D3E]/10"
+                      }`}
+                    >
+                      {specialite}
+                    </button>
+                  );
+                })}
+              </div>
+              {editErrors.specialites && <p className="mt-1 text-xs text-red-600">{editErrors.specialites}</p>}
+            </div>
             {renderField("description", "Description", { rows: 4 })}
             {renderField("programme", "Programme d'évènement", { rows: 4 })}
             {renderField("objectifs", "Objectifs d'évènement", { rows: 3 })}

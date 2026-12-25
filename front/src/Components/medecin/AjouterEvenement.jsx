@@ -1,11 +1,34 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, CalendarPlus } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Stethoscope } from "lucide-react";
+
+const SPECIALITES = [
+  "Premiers secours",
+  "Simulation médicale",
+  "Anatomie",
+  "Cardiologie",
+  "Chirurgie",
+  "Pédiatrie",
+  "Dermatologie",
+  "Neurologie",
+  "Médecine générale",
+  "Santé publique",
+  "Hygiène hospitalière",
+  "Nutrition",
+  "Secourisme",
+  "Radiologie",
+  "Pharmacie",
+  "Santé mentale",
+  "Gynécologie",
+  "Ophtalmologie",
+  "Médecine d'urgence",
+  "Biologie médicale",
+];
 
 const INITIAL = {
   titre: "",
   typeEvenement: "congres",
-  specialite: "",
+  specialites: [],
   publicCible: "les_deux",
   description: "",
   programme: "",
@@ -24,7 +47,7 @@ function validate(f) {
   if (!["congres", "conference", "seminaire"].includes(f.typeEvenement)) {
     e.typeEvenement = "Le type d'évènement est obligatoire.";
   }
-  if (!f.specialite.trim()) e.specialite = "La spécialité est obligatoire.";
+  if (!f.specialites.length) e.specialites = "Veuillez choisir au moins une spécialité.";
   if (!["etudiants", "medecins", "les_deux"].includes(f.publicCible)) {
     e.publicCible = "Le public cible est obligatoire.";
   }
@@ -75,6 +98,16 @@ export default function AjouterEvenement() {
     setErrors((prev) => ({ ...prev, [name]: undefined }));
   };
 
+  const toggleSpecialite = (specialite) => {
+    setForm((prev) => ({
+      ...prev,
+      specialites: prev.specialites.includes(specialite)
+        ? prev.specialites.filter((s) => s !== specialite)
+        : [...prev.specialites, specialite],
+    }));
+    setErrors((prev) => ({ ...prev, specialites: undefined }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setGlobalError("");
@@ -94,7 +127,7 @@ export default function AjouterEvenement() {
         body: JSON.stringify({
           titre: form.titre.trim(),
           typeEvenement: form.typeEvenement,
-          specialite: form.specialite.trim(),
+          specialites: form.specialites,
           publicCible: form.publicCible,
           description: form.description.trim(),
           programme: form.programme.trim(),
@@ -186,15 +219,35 @@ export default function AjouterEvenement() {
             </Field>
           </div>
 
-          <Field label="Spécialité" error={errors.specialite}>
-            <input
-              name="specialite"
-              value={form.specialite}
-              onChange={handleChange}
-              placeholder="Ex: Cardiologie, Pédiatrie, Chirurgie..."
-              className={inputClass}
-            />
-          </Field>
+          <div role="group" aria-labelledby="specialites-label">
+            <p
+              id="specialites-label"
+              className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-[#0F3D3E]"
+            >
+              <Stethoscope size={16} /> Spécialités / Catégories *
+            </p>
+            <div className="flex flex-wrap gap-2 rounded-3xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+              {SPECIALITES.map((specialite) => {
+                const active = form.specialites.includes(specialite);
+                return (
+                  <button
+                    key={specialite}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleSpecialite(specialite)}
+                    className={`rounded-full px-3 py-2 text-sm transition ${
+                      active
+                        ? "bg-[#0F3D3E] font-semibold text-white"
+                        : "text-[#181919] hover:bg-[#0F3D3E]/10"
+                    }`}
+                  >
+                    {specialite}
+                  </button>
+                );
+              })}
+            </div>
+            {errors.specialites && <p className="mt-1 text-xs text-red-600">{errors.specialites}</p>}
+          </div>
 
           <Field label="Description" error={errors.description}>
             <textarea

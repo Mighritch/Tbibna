@@ -730,7 +730,7 @@ HTML;
         return $evenement
             ->setTitre($v['titre'])
             ->setTypeEvenement($v['typeEvenement'])
-            ->setSpecialite($v['specialite'])
+            ->setSpecialites($v['specialites'])
             ->setPublicCible($v['publicCible'])
             ->setDescription($v['description'])
             ->setProgramme($v['programme'])
@@ -867,10 +867,20 @@ HTML;
         $texte = fn (string $champ): string => trim((string) ($data[$champ] ?? ''));
         $valeurs = [];
 
-        foreach (['titre', 'description', 'localisation', 'programme', 'specialite', 'objectifs'] as $champ) {
+        foreach (['titre', 'description', 'localisation', 'programme', 'objectifs'] as $champ) {
             if (($valeurs[$champ] = $texte($champ)) === '') {
                 $errors[$champ] = 'Ce champ est obligatoire.';
             }
+        }
+
+        $specialites = $data['specialites'] ?? null;
+
+        if (!is_array($specialites) || !$specialites) {
+            $errors['specialites'] = 'Veuillez choisir au moins une spécialité.';
+        } elseif (array_filter($specialites, fn (mixed $s) => !in_array($s, Evenement::SPECIALITES, true))) {
+            $errors['specialites'] = 'Une spécialité sélectionnée est invalide.';
+        } else {
+            $valeurs['specialites'] = $specialites;
         }
 
         if (!in_array($valeurs['typeEvenement'] = $texte('typeEvenement'), Evenement::TYPES, true)) {
@@ -1029,6 +1039,7 @@ HTML;
             'titre' => $e->getTitre(),
             'typeEvenement' => $e->getTypeEvenement(),
             'specialite' => $e->getSpecialite(),
+            'specialites' => $e->getSpecialites(),
             'publicCible' => $e->getPublicCible(),
             'description' => $e->getDescription(),
             'programme' => $e->getProgramme(),
