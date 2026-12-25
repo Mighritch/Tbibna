@@ -25,6 +25,41 @@ class EvenementController extends AbstractController
     {
     }
 
+    #[Route('/billets/{id}/{certificatId}/{userId}/{signature}', name: 'api_billet_public', methods: ['GET'])]
+    public function billet(string $id, string $certificatId, string $userId, string $signature, EvenementRepository $repo): Response
+    {
+        $valide = hash_equals($this->signerBillet($id, $certificatId, $userId), $signature);
+        $evenement = $valide ? $this->findAccepte($repo, $id) : null;
+        $certificat = $valide ? $this->certificatRepo->find($certificatId) : null;
+
+        if (!$evenement || !$certificat || !$evenement->isInscritBy($userId)) {
+            return new Response($this->htmlPage('Billet non valide', '<p>Ce billet est introuvable ou l\'inscription a été annulée.</p>'), 404);
+        }
+
+        $mode = $evenement->getModePaiement($userId);
+        $lignes = [
+            'Nom' => $certificat->getNomBeneficiaire(),
+            'Évènement' => $evenement->getTitre(),
+            'Date' => $evenement->getDateDebut()?->setTimezone(new \DateTimeZone('Africa/Tunis'))->format('d/m/Y à H:i'),
+            'Lieu' => $evenement->getLocalisation(),
+            'Montant' => $evenement->getPrix() . ' DT',
+            'Mode de paiement' => Evenement::MODES_PAIEMENT[$mode] ?? '—',
+            'Référence' => $certificat->getNumero(),
+        ];
+
+        $corps = '';
+
+        foreach ($lignes as $label => $valeur) {
+            $corps .= sprintf('<dl><dt>%s</dt><dd>%s</dd></dl>', $label, htmlspecialchars((string) $valeur, ENT_QUOTES, 'UTF-8'));
+        }
+
+        if ($mode !== Evenement::PAIEMENT_CARTE) {
+            $corps .= '<p>Paiement à confirmer par l\'organisateur</p>';
+        }
+
+        return new Response($this->htmlPage('Billet d\'entrée', $corps), 200, ['Cache-Control' => 'no-store']);
+    }
+
     #[Route('/evenements/publies', name: 'api_evenement_publies', methods: ['GET'])]
     public function publies(EvenementRepository $repo): JsonResponse
     {
@@ -610,6 +645,43 @@ class EvenementController extends AbstractController
         ];
     }
 
+    private function signerBillet(string $evenementId, string $certificatId, string $userId): string
+    {
+        return hash_hmac('sha256', "$evenementId|$certificatId|$userId", (string) $this->getParameter('kernel.secret'));
+    }
+
+    private function htmlPage(string $titre, string $corps): string
+    {
+        $titre = htmlspecialchars($titre, ENT_QUOTES, 'UTF-8');
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{$titre}</title>
+    <style>
+        body { margin: 0; padding: 16px; background: #FAF8F5; font-family: system-ui, sans-serif; color: #181919; }
+        main { max-width: 420px; margin: 0 auto; background: #FFFFFF; border: 1px solid #E6E1D5; border-radius: 18px; overflow: hidden; }
+        h1 { margin: 0; padding: 22px; background: #0F3D3E; color: #FFFFFF; font-family: Georgia, serif; font-size: 26px; border-bottom: 4px solid #D4AF37; }
+        section { padding: 8px 22px 16px; }
+        dl { margin: 0; padding: 12px 0; border-bottom: 1px dashed #E6E1D5; }
+        dt { font-size: 13px; color: #737873; }
+        dd { margin: 4px 0 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+        p { font-weight: 600; color: #0F3D3E; text-align: center; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>{$titre}</h1>
+        <section>{$corps}</section>
+    </main>
+</body>
+</html>
+HTML;
+    }
+
     private function error(string $message, int $status): JsonResponse
     {
         return $this->json(['message' => $message], $status);
@@ -985,6 +1057,14 @@ HTML;
             'modePaiement' => $e->getModePaiement($userId),
             'carteDerniers4' => $e->getDetailsPaiementCarte($userId)['derniers4'] ?? null,
             'attestationId' => $certificat?->getId(),
+            'billetUrl' => $isInscrit && $certificat
+                ? $this->generateUrl('api_billet_public', [
+                    'id' => $e->getId(),
+                    'certificatId' => $certificat->getId(),
+                    'userId' => $userId,
+                    'signature' => $this->signerBillet((string) $e->getId(), (string) $certificat->getId(), $userId),
+                ])
+                : null,
             'attestationNumero' => $certificat?->getNumero(),
             'attestationDelivreLe' => $this->atom($certificat?->getDelivreLe()),
             'peutSinscrire' => $userId !== null
