@@ -6,6 +6,7 @@ import {
   UserPlus, CheckCircle2, Check, Mail, MessageSquare, Lock, Award,
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
+import CalendrierFormations from "../shared/CalendrierFormations";
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
@@ -583,6 +584,7 @@ export default function MesFormations() {
   const [formations, setFormations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [activeTab, setActiveTab] = useState("toutes");
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -918,7 +920,20 @@ export default function MesFormations() {
           </Link>
         </div>
 
-        {!error && formations.length > 0 && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          {[[false, "Liste des formations"], [true, "Mon calendrier"]].map(([val, label]) => (
+            <button key={label} type="button" onClick={() => setShowCalendar(val)}
+              className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                showCalendar === val
+                  ? "bg-[#0F3D3E] text-white shadow-sm"
+                  : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#F3EFE6]"
+              }`}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {!showCalendar && !error && formations.length > 0 && (
           <>
             <div className="mb-6 flex flex-wrap gap-2 border-b border-[#E6E1D5] pb-4">
               {TABS.map(({ key, label, test, Icon, on, off }) => (
@@ -973,7 +988,9 @@ export default function MesFormations() {
 
         {error && <div className={`mb-6 ${errBox}`}>{error}</div>}
 
-        {!error && formations.length === 0 ? (
+        {showCalendar ? (
+          !error && <CalendrierFormations formations={formations} />
+        ) : !error && formations.length === 0 ? (
           <div className={emptyBox}>
             <BookOpen className="mx-auto h-12 w-12 text-[#D4AF37]" />
             <p className="mt-4 text-[#737873]">Aucune formation pour le moment</p>

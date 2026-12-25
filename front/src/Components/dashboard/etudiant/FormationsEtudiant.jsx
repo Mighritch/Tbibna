@@ -4,6 +4,7 @@ import {
   Heart, ChevronLeft, ChevronRight, Stethoscope, GraduationCap, Globe, Users, ListOrdered, UserPlus, Loader2, Check, Lock, Award
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
+import CalendrierFormations from "../shared/CalendrierFormations";
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
@@ -559,6 +560,7 @@ export default function FormationsEtudiant() {
   const [formations, setFormations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [togglingIds, setTogglingIds] = useState({});
   const [inscribingIds, setInscribingIds] = useState({});
   const [certificatIds, setCertificatIds] = useState({});
@@ -773,7 +775,20 @@ export default function FormationsEtudiant() {
           </p>
         </div>
 
-        {!error && formations.length > 0 && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          {[[false, "Liste des formations"], [true, "Mon calendrier"]].map(([val, label]) => (
+            <button key={label} type="button" onClick={() => setShowCalendar(val)}
+              className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                showCalendar === val
+                  ? "bg-[#0F3D3E] text-white shadow-sm"
+                  : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#F3EFE6]"
+              }`}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {!showCalendar && !error && formations.length > 0 && (
           <div className="mb-6 flex flex-col gap-3">
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
               <div className="relative w-full xl:max-w-xs">
@@ -908,7 +923,9 @@ export default function FormationsEtudiant() {
           <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
         )}
 
-        {!error && formations.length === 0 ? (
+        {showCalendar ? (
+          !error && <CalendrierFormations formations={formations} onDetails={setSelectedFormation} />
+        ) : !error && formations.length === 0 ? (
           <EmptyState icon={BookOpen} iconCls="h-12 w-12 text-[#D4AF37]">
             Aucune formation disponible pour le moment.
           </EmptyState>
