@@ -10,6 +10,7 @@ use App\Repository\FormationRepository;
 use App\Service\CertificatService;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,7 +30,9 @@ class FormationController extends AbstractController
         private DocumentManager $dm,
         private FormationRepository $repository,
         private CertificatRepository $certificatRepository,
-        private CertificatService $certificatService
+        private CertificatService $certificatService,
+        #[Autowire('%kernel.secret%')]
+        private string $secret
     ) {}
 
     #[Route('', name: 'api_formations_list', methods: ['GET'])]
@@ -267,6 +270,65 @@ class FormationController extends AbstractController
         $this->certificatService->genererPourFormation($formation, $email);
 
         return $this->json(['inscrits' => $this->resolveInscritsDetails($formation)]);
+    }
+
+    #[Route('/{id}/attestation', name: 'api_formations_attestation', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function attestation(string $id): JsonResponse
+    {
+        $formation = $this->repository->find($id);
+        $userIdentifier = $this->getUser()->getUserIdentifier();
+
+        if (!$formation || !$formation->isInscritBy($userIdentifier)) {
+            return $this->json(['error' => 'Inscription non trouvée'], 404);
+        }
+
+        return $this->json(['nomBeneficiaire' => $this->resolveNomComplet($userIdentifier)]);
+    }
+
+    #[Route('/{id}/billet/{reference}/{signature}', name: 'api_formations_billet', methods: ['GET'])]
+    public function billet(string $id, string $reference, string $signature): Response
+    {
+        $formation = $this->repository->find($id);
+        $paiement = null;
+
+        if ($formation && hash_equals($this->signerBillet($id, $reference), $signature)) {
+            foreach ($formation->getPaiements() as $item) {
+                if (($item['reference'] ?? null) === $reference && $formation->isInscritBy($item['userEmail'] ?? null)) {
+                    $paiement = $item;
+                    break;
+                }
+            }
+        }
+
+        if (!$paiement) {
+            return new Response('Billet invalide ou annulé', 404, ['Content-Type' => 'text/plain; charset=UTF-8']);
+        }
+
+        $virement = $paiement['methode'] === Formation::METHODE_VIREMENT;
+        $infos = [
+            'Nom' => $this->resolveNomComplet($paiement['userEmail']),
+            'Formation' => $formation->getTitre(),
+            'Date' => $formation->getDateDebut()?->format('d/m/Y') ?? 'non renseignée',
+            'Heure' => $formation->getHeureDebut() ?? 'non renseignée',
+            'Montant' => sprintf('%s DT (%s)', $paiement['montant'], $virement ? 'Virement bancaire' : 'Espèces'),
+            'Référence' => $reference,
+            'Paiement' => $paiement['statut'] === Formation::PAIEMENT_PAYE ? 'Confirmé' : 'À confirmer par l\'organisateur',
+        ];
+
+        $lignes = '';
+        foreach ($infos as $label => $valeur) {
+            $lignes .= sprintf('<dt>%s</dt><dd>%s</dd>', htmlspecialchars($label), htmlspecialchars((string) $valeur));
+        }
+
+        $html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Billet d\'entrée</title>'
+            . '<style>body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px;color:#181919}'
+            . 'h1{background:#0F3D3E;color:#fff;padding:16px;border-radius:12px}dt{color:#737873;font-size:13px}'
+            . 'dd{margin:0 0 12px;font-weight:600;word-break:break-word}</style></head>'
+            . '<body><h1>Billet d\'entrée</h1><dl>' . $lignes . '</dl></body></html>';
+
+        return new Response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-store']);
     }
 
     #[Route('/{id}/favori', name: 'api_formations_toggle_favori', methods: ['POST'])]
@@ -936,6 +998,35 @@ class FormationController extends AbstractController
         return $resolved;
     }
 
+    private function signerBillet(string $formationId, string $reference): string
+    {
+        return hash_hmac('sha256', $formationId . '|' . $reference, $this->secret);
+    }
+
+    private function construireBilletUrl(Formation $formation, string $email): ?string
+    {
+        $paiement = $formation->getPaiementBy($email);
+
+        if (!$paiement || !in_array($paiement['methode'], [Formation::METHODE_ESPECE, Formation::METHODE_VIREMENT], true)) {
+            return null;
+        }
+
+        return $this->generateUrl('api_formations_billet', [
+            'id' => $formation->getId(),
+            'reference' => $paiement['reference'],
+            'signature' => $this->signerBillet($formation->getId(), $paiement['reference']),
+        ]);
+    }
+
+    private function resolveNomComplet(string $email): string
+    {
+        $user = $this->dm->getRepository(User::class)->findOneBy(['email' => $email]);
+        $nom = $user && method_exists($user, 'getNom') ? ($user->getNom() ?? '') : '';
+        $prenom = $user && method_exists($user, 'getPrenom') ? ($user->getPrenom() ?? '') : '';
+
+        return trim($prenom . ' ' . $nom) ?: $email;
+    }
+
     private function serialize(Formation $f): array
     {
         $userIdentifier = $this->getUser()?->getUserIdentifier();
@@ -983,6 +1074,7 @@ class FormationController extends AbstractController
             'isFavori'         => $f->isFavoriBy($userIdentifier),
             'isInscrit'        => $isInscrit,
             'paiement'         => $f->getPaiementBy($userIdentifier),
+            'billetUrl'        => $isInscrit ? $this->construireBilletUrl($f, $userIdentifier) : null,
             'paiementValide'   => $isInscrit && $f->hasPaiementValide($userIdentifier),
             'certificatNumero' => $certificat?->getNumero(),
             'inscritsBy'       => $canViewMotif ? $f->getInscritsBy() : [],

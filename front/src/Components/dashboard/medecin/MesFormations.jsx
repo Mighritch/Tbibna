@@ -8,6 +8,7 @@ import {
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 import CalendrierFormations from "../shared/CalendrierFormations";
 import PaiementModal from "../shared/PaiementModal";
+import QrBilletFormationModal, { aUnBillet } from "../shared/QrBilletFormationModal";
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
@@ -390,6 +391,7 @@ function FormationCard({
   onCertificat,
   onAvis,
   onInscrits,
+  onBillet,
   onEdit,
   onDelete,
 }) {
@@ -542,6 +544,12 @@ function FormationCard({
             <p className="w-full text-xs text-amber-700">Paiement en attente. Référence : {f.paiement?.reference}{f.paiement?.methode === "virement" && f.rib && <span className="block break-all">RIB : {f.rib}</span>}</p>
           )}
 
+          {!f.isMine && aUnBillet(f) && (
+            <CardBtn onClick={() => onBillet(f)} cls="border-[#0F3D3E] text-[#0F3D3E] hover:bg-[#F3EFE6]">
+              Mon billet
+            </CardBtn>
+          )}
+
           {!f.isMine && accepted && (
             <CardBtn
               onClick={() => onInscription(f)}
@@ -596,6 +604,7 @@ export default function MesFormations() {
   const [busyFavori, setBusyFavori] = useState(null);
   const [busyInscription, setBusyInscription] = useState(null);
   const [paiementFormation, setPaiementFormation] = useState(null);
+  const [billet, setBillet] = useState(null);
   const [busyCertificat, setBusyCertificat] = useState(null);
 
   const [del, setDel] = useState(null);
@@ -784,8 +793,10 @@ export default function MesFormations() {
       fallback: "Impossible de finaliser l'inscription.",
       parse: true,
     });
-    syncFormation(await res.json());
+    const data = await res.json();
+    syncFormation(data);
     setPaiementFormation(null);
+    if (aUnBillet(data)) setBillet(data);
   };
 
   const validerPaiement = async (email) => {
@@ -1063,6 +1074,7 @@ export default function MesFormations() {
                   onCertificat={handleDownloadCertificat}
                   onAvis={setAvisFormation}
                   onInscrits={openInscrits}
+                  onBillet={setBillet}
                   onEdit={openEdit}
                   onDelete={(item) => setDel({ item, busy: false, error: null })}
                 />
@@ -1166,6 +1178,8 @@ export default function MesFormations() {
           )}
         </Modal>
       )}
+
+      {billet && <QrBilletFormationModal formation={billet} onClose={() => setBillet(null)} />}
 
       {paiementFormation && (
         <PaiementModal formation={paiementFormation} onClose={() => setPaiementFormation(null)} onConfirm={confirmerInscription} />

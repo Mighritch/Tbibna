@@ -47,6 +47,7 @@ security:
         - { path: ^/api/register, roles: PUBLIC_ACCESS }
         - { path: ^/api/logout, roles: PUBLIC_ACCESS }
         - { path: ^/api/billets/, roles: PUBLIC_ACCESS }
+        - { path: '^/api/formations/[^/]+/billet/', roles: PUBLIC_ACCESS }
         - { path: ^/api, roles: IS_AUTHENTICATED_FULLY }
 
         - { path: ^/login, roles: PUBLIC_ACCESS }

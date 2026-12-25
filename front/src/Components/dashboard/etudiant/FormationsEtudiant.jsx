@@ -6,6 +6,7 @@ import {
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 import CalendrierFormations from "../shared/CalendrierFormations";
 import PaiementModal from "../shared/PaiementModal";
+import QrBilletFormationModal, { aUnBillet } from "../shared/QrBilletFormationModal";
 
 const API = "http://localhost:8000/api/formations";
 const ITEMS_PER_PAGE = 4;
@@ -311,7 +312,7 @@ function InscriptionButton({ f, busy, onClick, variant }) {
   );
 }
 
-function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onDetails }) {
+function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onDetails, onBillet }) {
   const complet = isFull(f);
   const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
   const publicsLabel = formatPublics(f.publicCible);
@@ -408,6 +409,11 @@ function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavor
           </button>
         )}
         <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="card" />
+        {aUnBillet(f) && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); onBillet(f); }} className="w-full rounded-xl border border-[#0F3D3E] px-4 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#F3EFE6]">
+            Voir mon billet (QR code)
+          </button>
+        )}
         {f.isInscrit && !f.paiementValide && (
           <p className="w-full text-xs text-amber-700">Paiement en attente. Référence : {f.paiement?.reference}{f.paiement?.methode === "virement" && f.rib && <span className="block break-all">RIB : {f.rib}</span>}</p>
         )}
@@ -416,7 +422,7 @@ function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavor
   );
 }
 
-function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onClose, onUpdated }) {
+function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onClose, onUpdated, onBillet }) {
   const periode = f.dateDebut
     ? `${formatDate(f.dateDebut)}${f.dateFin ? ` au ${formatDate(f.dateFin)}` : ""}`
     : "Non précisée";
@@ -546,6 +552,11 @@ function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavo
               </button>
             )}
             <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="modal" />
+            {aUnBillet(f) && (
+              <button type="button" onClick={() => onBillet(f)} className="rounded-xl border border-[#0F3D3E] px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#F3EFE6]">
+                Voir mon billet
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -575,6 +586,7 @@ export default function FormationsEtudiant() {
   const [togglingIds, setTogglingIds] = useState({});
   const [inscribingIds, setInscribingIds] = useState({});
   const [paiementFormation, setPaiementFormation] = useState(null);
+  const [billet, setBillet] = useState(null);
   const [certificatIds, setCertificatIds] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -656,6 +668,7 @@ export default function FormationsEtudiant() {
     if (!res.ok) throw new Error(data.error || data.message || "Impossible de finaliser l'inscription.");
     syncFormationState(data);
     setPaiementFormation(null);
+    if (aUnBillet(data)) setBillet(data);
   };
 
   const handleToggleInscription = async (e, formation) => {
@@ -985,7 +998,7 @@ export default function FormationsEtudiant() {
                   busyInscription={Boolean(inscribingIds[f.id])}
                   busyCertificat={Boolean(certificatIds[f.id])}
                   onFavori={handleToggleFavori}
-                  onInscription={handleToggleInscription}
+                  onInscription={handleToggleInscription} onBillet={setBillet}
                   onCertificat={handleDownloadCertificat}
                   onDetails={setSelectedFormation}
                 />
@@ -1002,6 +1015,8 @@ export default function FormationsEtudiant() {
         )}
       </div>
 
+      {billet && <QrBilletFormationModal formation={billet} onClose={() => setBillet(null)} />}
+
       {paiementFormation && (
         <PaiementModal formation={paiementFormation} onClose={() => setPaiementFormation(null)} onConfirm={confirmerPaiement} />
       )}
@@ -1013,7 +1028,7 @@ export default function FormationsEtudiant() {
           busyInscription={Boolean(inscribingIds[selectedFormation.id])}
           busyCertificat={Boolean(certificatIds[selectedFormation.id])}
           onFavori={handleToggleFavori}
-          onInscription={handleToggleInscription}
+          onInscription={handleToggleInscription} onBillet={setBillet}
           onCertificat={handleDownloadCertificat}
           onClose={() => setSelectedFormation(null)}
           onUpdated={syncFormationState}
