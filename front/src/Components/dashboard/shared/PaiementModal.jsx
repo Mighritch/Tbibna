@@ -34,17 +34,20 @@ export default function PaiementModal({ formation, onClose, onConfirm }) {
     e.preventDefault();
     if (!methode) return setError("Choisissez une méthode de paiement.");
     const payload = { methode };
+    let carteSaisie = null;
     if (methode === "carte") {
       const message = validerCarte();
       if (message) return setError(message);
       const numero = carte.numero.replace(/\s/g, "");
       payload.carteDerniers4 = numero.slice(-4);
       payload.carteMarque = detectMarque(numero);
+      // Détails de la carte, utilisés seulement par les évènements (2e argument de onConfirm)
+      carteSaisie = { titulaire: carte.titulaire.trim(), numero, expiration: carte.expiration, cvv: carte.cvc };
     }
     setError("");
     setBusy(true);
     try {
-      await onConfirm(payload);
+      await onConfirm(payload, carteSaisie);
     } catch (err) {
       setError(err.message);
       setBusy(false);

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Search, MapPin, Users, Clock, CalendarDays, ArrowUpDown, User as UserIcon, Heart,
   ChevronLeft, ChevronRight, Stethoscope, Tag, CheckCircle2, UserPlus, Eye, X,
-  FileText, Target, ListChecks, AlertCircle, Star, Award, Printer, Download, CreditCard, Lock,
+  FileText, Target, ListChecks, AlertCircle, Star, Award, Printer, Download,
 } from "lucide-react";
+import PaiementModal from "../shared/PaiementModal";
 import QrPaiementModal from "../shared/QrPaiementModal";
 import CalendrierInscriptions from "../shared/CalendrierInscription";
 
@@ -31,8 +32,6 @@ const TRIS = {
   note_asc: { label: "Note : croissante", fn: byNumber("noteMoyenne", 6) },
 };
 
-const inputClass =
-  "w-full rounded-xl border border-[#E6E1D5] bg-white px-4 py-3 text-sm text-[#181919] outline-none transition focus:border-[#2A6B59] focus:ring-2 focus:ring-[#2A6B59]/10";
 const selectClass =
   "w-full appearance-none rounded-xl border border-[#E6E1D5] bg-white py-3 pl-9 pr-4 text-sm text-[#0F3D3E] shadow-sm outline-none transition focus:border-[#2A6B59]";
 const iconClass = "pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#737873]";
@@ -47,44 +46,6 @@ async function api(url, message, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || message);
   return data;
-}
-
-function validateCard(c) {
-  const e = {};
-  if (!c.titulaire.trim() || c.titulaire.trim().length < 3) {
-    e.titulaire = "Le nom du titulaire est obligatoire.";
-  }
-  const digits = c.numero.replace(/\D/g, "");
-  if (!/^\d{16}$/.test(digits)) {
-    e.numero = "Le numéro de carte doit contenir exactement 16 chiffres.";
-  }
-  const m = c.expiration.match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
-  if (!m) {
-    e.expiration = "Format invalide (MM/AA).";
-  } else {
-    const now = new Date();
-    const expYear = 2000 + Number(m[2]);
-    const expMonth = Number(m[1]) - 1;
-    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const expDate = new Date(expYear, expMonth, 1);
-    if (expDate < currentMonthStart) {
-      e.expiration = "La carte est expirée.";
-    }
-  }
-  if (!/^\d{3,4}$/.test(c.cvv.replace(/\D/g, ""))) {
-    e.cvv = "Le CVV doit contenir 3 ou 4 chiffres.";
-  }
-  return e;
-}
-
-function formatCardNumber(value) {
-  const digits = value.replace(/\D/g, "").slice(0, 16);
-  return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
-}
-
-function formatExpiry(value) {
-  const digits = value.replace(/\D/g, "").slice(0, 4);
-  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
 }
 
 function getInscriptionStatus(e) {
@@ -189,121 +150,6 @@ function StarRating({ evenement, disabled, hoverValue, onHover, onRate, onDelete
         </p>
       )}
     </div>
-  );
-}
-
-function PaiementModal({ evenement, onClose, onConfirm }) {
-  const [mode, setMode] = useState("");
-  const [carte, setCarte] = useState({ titulaire: "", numero: "", expiration: "", cvv: "" });
-  const [cardErrors, setCardErrors] = useState({});
-
-  const handleCardChange = (field, formatter) => (e) => {
-    const val = formatter ? formatter(e.target.value) : e.target.value;
-    setCarte((prev) => ({ ...prev, [field]: val }));
-    setCardErrors((prev) => ({ ...prev, [field]: undefined }));
-  };
-
-  const handleConfirm = () => {
-    if (!mode) return;
-    if (mode === "carte") {
-      const errs = validateCard(carte);
-      if (Object.keys(errs).length) {
-        setCardErrors(errs);
-        return;
-      }
-      return onConfirm(mode, {
-        titulaire: carte.titulaire.trim(),
-        numero: carte.numero.replace(/\D/g, ""),
-        expiration: carte.expiration.trim(),
-        cvv: carte.cvv.replace(/\D/g, ""),
-      });
-    }
-    return onConfirm(mode, null);
-  };
-
-  return (
-    <Modal onClose={onClose} overlay="bg-[#0F3D3E]/60" className="max-w-md border border-[#E6E1D5] p-6">
-      <div className="mb-4 flex items-start justify-between gap-4">
-        <div>
-          <h2 className="font-serif text-2xl font-semibold text-[#0F3D3E]">Mode de paiement</h2>
-          <p className="text-sm text-[#737873]">{evenement.titre} · {evenement.prix} DT</p>
-        </div>
-        <CloseButton onClick={onClose} />
-      </div>
-      <div className="space-y-2">
-        {Object.entries(MODES_PAIEMENT).map(([key, label]) => (
-          <label key={key}
-            className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium text-[#0F3D3E] ${
-              mode === key ? "border-[#2A6B59] bg-[#EBF3F0]" : "border-[#E6E1D5] bg-white"
-            }`}>
-            <input type="radio" name="modePaiement" value={key} checked={mode === key}
-              onChange={() => { setMode(key); setCardErrors({}); }}
-              className="accent-[#2A6B59]" />
-            {label}
-          </label>
-        ))}
-      </div>
-
-      {mode === "carte" && (
-        <div className="mt-4 space-y-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
-          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#0F3D3E]">
-            <CreditCard size={15} className="text-[#2A6B59]" />
-            <span>Informations de la carte bancaire</span>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#0F3D3E]">Nom du titulaire</label>
-            <input type="text" value={carte.titulaire} onChange={handleCardChange("titulaire")}
-              placeholder="Ex. Yassine Trabelsi" autoComplete="cc-name" className={inputClass} />
-            {cardErrors.titulaire && <p className="mt-1 text-xs text-red-600">{cardErrors.titulaire}</p>}
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#0F3D3E]">Numéro de carte</label>
-            <input type="text" inputMode="numeric" value={carte.numero}
-              onChange={handleCardChange("numero", formatCardNumber)}
-              placeholder="1234 5678 9012 3456" maxLength={19} autoComplete="cc-number" className={inputClass} />
-            {cardErrors.numero && <p className="mt-1 text-xs text-red-600">{cardErrors.numero}</p>}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#0F3D3E]">Expiration (MM/AA)</label>
-              <input type="text" inputMode="numeric" value={carte.expiration}
-                onChange={handleCardChange("expiration", formatExpiry)}
-                placeholder="09/28" maxLength={5} autoComplete="cc-exp" className={inputClass} />
-              {cardErrors.expiration && <p className="mt-1 text-xs text-red-600">{cardErrors.expiration}</p>}
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#0F3D3E]">CVV</label>
-              <input type="password" inputMode="numeric" value={carte.cvv}
-                onChange={handleCardChange("cvv", (v) => v.replace(/\D/g, "").slice(0, 4))}
-                placeholder="123" maxLength={4} autoComplete="cc-csc" className={inputClass} />
-              {cardErrors.cvv && <p className="mt-1 text-xs text-red-600">{cardErrors.cvv}</p>}
-            </div>
-          </div>
-          <p className="flex items-center gap-1.5 text-[11px] text-[#737873]">
-            <Lock size={12} className="text-[#2A6B59]" />
-            Paiement simulé sécurisé : le numéro complet et le CVV ne sont pas stockés.
-          </p>
-        </div>
-      )}
-
-      {mode === "virement" && (
-        <p className="mt-3 break-all rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-4 py-3 text-sm text-[#0F3D3E]">
-          {evenement.rib
-            ? <>RIB de l&apos;organisateur : <strong className="select-all">{evenement.rib}</strong></>
-            : "RIB non renseigné. Contactez l'organisateur."}
-        </p>
-      )}
-      <div className="mt-6 flex justify-end gap-3">
-        <button type="button" onClick={onClose}
-          className="rounded-xl border border-[#0F3D3E]/15 px-4 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#FAF8F5]">
-          Annuler
-        </button>
-        <button type="button" disabled={!mode} onClick={handleConfirm}
-          className="rounded-xl bg-[#2A6B59] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-          {mode === "carte" ? `Payer ${evenement.prix} DT et s'inscrire` : "Confirmer l'inscription"}
-        </button>
-      </div>
-    </Modal>
   );
 }
 
@@ -462,19 +308,14 @@ export default function EvenementsEtudiant() {
     }
   };
 
-  const envoyerInscription = (ev, modePaiement, carte = null) =>
+  const envoyerInscription = (ev) =>
     mutate({
       ev, ids: inscribingIds, setIds: setInscribingIds, path: "inscription",
       options: {
         method: ev.isInscrit ? "DELETE" : "POST",
-        ...(modePaiement && {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ modePaiement, ...(carte ? { carte } : {}) }),
-        }),
       },
       message: "Impossible de mettre à jour votre inscription.",
       success: (d) => {
-        if (d.isInscrit && ["especes", "virement"].includes(d.modePaiement)) setQrEvent(d);
         return d.isInscrit
           ? `Vous êtes inscrit à « ${d.titre} ». Votre attestation d'inscription (${d.attestationNumero ?? ""}) a été générée.`
           : `Votre inscription à « ${d.titre} » a été annulée.`;
@@ -486,10 +327,21 @@ export default function EvenementsEtudiant() {
     return envoyerInscription(ev);
   };
 
-  const confirmerPaiement = (mode, carte) => {
-    const ev = paiementEvent;
+  // Les erreurs sont relancées pour que PaiementModal les affiche sans se fermer
+  const confirmerPaiement = async ({ methode }, carte) => {
+    // L'API des évènements attend "especes" (avec un s) et le champ "modePaiement"
+    const modePaiement = methode === "espece" ? "especes" : methode;
+    setError("");
+    setSuccessMessage("");
+    const data = await api(`/api/evenements/${paiementEvent.id}/inscription`, "Impossible de finaliser l'inscription.", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modePaiement, ...(carte ? { carte } : {}) }),
+    });
+    replaceEvent(data);
     setPaiementEvent(null);
-    envoyerInscription(ev, mode, carte);
+    if (data.isInscrit && ["especes", "virement"].includes(data.modePaiement)) setQrEvent(data);
+    setSuccessMessage(`Vous êtes inscrit à « ${data.titre} ». Votre attestation d'inscription (${data.attestationNumero ?? ""}) a été générée.`);
   };
 
   const handleNoter = (ev, note) =>
@@ -919,7 +771,7 @@ export default function EvenementsEtudiant() {
         </Modal>
       )}
       {paiementEvent && (
-        <PaiementModal evenement={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
+        <PaiementModal formation={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
       )}
       {qrEvent && <QrPaiementModal evenement={qrEvent} onClose={() => setQrEvent(null)} />}
 
