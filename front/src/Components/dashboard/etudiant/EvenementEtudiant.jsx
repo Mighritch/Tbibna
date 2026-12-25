@@ -5,6 +5,7 @@ import {
   FileText, Target, ListChecks, AlertCircle, Star, Award, Printer, Download, CreditCard, Lock,
 } from "lucide-react";
 import QrPaiementModal from "../shared/QrPaiementModal";
+import CalendrierInscriptions from "../shared/CalendrierInscription";
 
 const fmt = (iso) =>
   iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
@@ -327,6 +328,7 @@ export default function EvenementsEtudiant() {
   const [attestationModal, setAttestationModal] = useState(null);
   const [paiementEvent, setPaiementEvent] = useState(null);
   const [qrEvent, setQrEvent] = useState(null);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
   useEffect(() => {
@@ -576,6 +578,14 @@ export default function EvenementsEtudiant() {
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-serif text-3xl font-semibold text-[#0F3D3E]">Évènements</h1>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <button type="button" onClick={() => setShowCalendar(!showCalendar)}
+            className={`${toggleBtn} ${showCalendar
+              ? "border-[#0F3D3E] bg-[#0F3D3E] text-white"
+              : "border-[#E6E1D5] bg-white text-[#0F3D3E] hover:border-[#0F3D3E]"}`}>
+            <CalendarDays size={16} />
+            <span>{showCalendar ? "Retour à la liste" : "Mon calendrier"}</span>
+          </button>
+          {!showCalendar && (<>
           <button type="button" onClick={() => changeFilter(setOnlyInscrits, !onlyInscrits)}
             className={`${toggleBtn} ${onlyInscrits
               ? "border-[#0F3D3E] bg-[#0F3D3E] text-white"
@@ -609,6 +619,7 @@ export default function EvenementsEtudiant() {
               {Object.entries(TRIS).map(([key, t]) => <option key={key} value={key}>{t.label}</option>)}
             </select>
           </div>
+          </>)}
         </div>
       </div>
 
@@ -619,7 +630,10 @@ export default function EvenementsEtudiant() {
           {successMessage}
         </div>
       )}
-      {!loading && !error && filtered.length === 0 && (
+      {showCalendar && !loading && !error && (
+        <CalendrierInscriptions evenements={evenements} onDetails={openDetails} />
+      )}
+      {!showCalendar && !loading && !error && filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white p-10 text-center text-sm text-[#737873]">
           {onlyInscrits
             ? "Vous n'êtes inscrit à aucun évènement."
@@ -632,7 +646,7 @@ export default function EvenementsEtudiant() {
       )}
 
       <div className="grid gap-6 sm:grid-cols-2">
-        {paginated.map((e) => {
+        {!showCalendar && paginated.map((e) => {
           const places = getPlaces(e);
           const favoriLabel = e.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
           return (
@@ -714,7 +728,7 @@ export default function EvenementsEtudiant() {
         })}
       </div>
 
-      {!loading && !error && totalPages > 1 && (
+      {!showCalendar && !loading && !error && totalPages > 1 && (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E1D5] pt-6">
           <p className="text-sm text-[#737873]">
             Page <span className="font-semibold text-[#0F3D3E]">{page}</span> sur{" "}

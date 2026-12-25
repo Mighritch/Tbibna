@@ -6,6 +6,7 @@ import {
   CalendarCog, X, AlertCircle, Star, Award, Printer, Download, CreditCard, Lock,
 } from "lucide-react";
 import QrPaiementModal from "../shared/QrPaiementModal";
+import CalendrierInscriptions from "../shared/CalendrierInscription";
 
 const fmt = (iso) =>
   iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
@@ -387,6 +388,7 @@ export default function MesEvenements() {
   const [attestationModal, setAttestationModal] = useState(null);
   const [paiementEvent, setPaiementEvent] = useState(null);
   const [qrEvent, setQrEvent] = useState(null);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
   useEffect(() => {
@@ -670,20 +672,28 @@ export default function MesEvenements() {
       {!loading && evenements.length > 0 && (
         <div className="mb-6 flex flex-wrap gap-2 border-b border-[#E6E1D5] pb-4">
           {TABS.map(({ key, label, match, icon: Icon, on, off }) => (
-            <button key={key} type="button" onClick={() => changeFilter(setActiveTab, key)}
+            <button key={key} type="button" onClick={() => { setShowCalendar(false); changeFilter(setActiveTab, key); }}
               className={`${Icon ? "inline-flex items-center gap-1.5 " : ""}rounded-xl px-4 py-2 text-sm font-medium transition ${
-                activeTab === key
+                !showCalendar && activeTab === key
                   ? "bg-[#0F3D3E] text-white shadow-sm"
                   : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
               }`}>
-              {Icon && <Icon size={15} className={activeTab === key ? on : off} />}
+              {Icon && <Icon size={15} className={!showCalendar && activeTab === key ? on : off} />}
               {label} ({evenements.filter(match).length})
             </button>
           ))}
+          <button type="button" onClick={() => setShowCalendar(true)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium transition ${
+              showCalendar
+                ? "bg-[#0F3D3E] text-white shadow-sm"
+                : "border border-[#E6E1D5] bg-white text-[#0F3D3E] hover:bg-[#FAF8F5]"
+            }`}>
+            <CalendarDays size={15} /> Mon calendrier
+          </button>
         </div>
       )}
 
-      <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+      <div className={`mb-8 flex-col gap-3 sm:flex-row sm:flex-wrap ${showCalendar ? "hidden" : "flex"}`}>
         <div className="relative w-full sm:w-80">
           <Search size={16} className={iconClass} />
           <input type="text" value={search} onChange={(e) => changeFilter(setSearch, e.target.value)}
@@ -712,7 +722,10 @@ export default function MesEvenements() {
           {successMessage}
         </div>
       )}
-      {!loading && !error && filtered.length === 0 && (
+      {showCalendar && !loading && !error && (
+        <CalendrierInscriptions evenements={evenements} />
+      )}
+      {!showCalendar && !loading && !error && filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white p-10 text-center text-sm text-[#737873]">
           {search.trim() || activeTab !== "tous" || typeFilter !== "tous"
             ? "Aucun évènement ne correspond à vos filtres."
@@ -721,7 +734,7 @@ export default function MesEvenements() {
       )}
 
       <div className="grid gap-6 sm:grid-cols-2">
-        {paginated.map((e) => {
+        {!showCalendar && paginated.map((e) => {
           const st = STATUTS[e.statut] ?? STATUTS.en_attente;
           const StatutIcon = st.icon;
           const isAccepte = e.statut === "accepte";
@@ -899,7 +912,7 @@ export default function MesEvenements() {
         })}
       </div>
 
-      {!loading && !error && totalPages > 1 && (
+      {!showCalendar && !loading && !error && totalPages > 1 && (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E1D5] pt-6">
           <p className="text-sm text-[#737873]">
             Page <span className="font-semibold text-[#0F3D3E]">{page}</span> sur{" "}
