@@ -19,6 +19,8 @@ import {
   Stethoscope,
   Target,
   ListChecks,
+  Monitor,
+  Video,
 } from "lucide-react";
 
 const fmt = (iso) =>
@@ -33,6 +35,12 @@ const TYPES_LABELS = {
   congres: "Congrès",
   conference: "Conférence",
   seminaire: "Séminaire",
+};
+
+const MODES_LABELS = {
+  presentiel: "Présentiel",
+  online: "Online",
+  hybride: "Hybride",
 };
 
 const PUBLICS_LABELS = {
@@ -240,6 +248,13 @@ export default function DetailEvenement({ isAdmin = false }) {
                 </span>
               )}
 
+              {evenement.modeEvenement && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2A6B59]/30 bg-[#EBF3F0] px-3.5 py-1.5 text-xs font-semibold text-[#2A6B59]">
+                  <Monitor size={13} />
+                  {MODES_LABELS[evenement.modeEvenement] ?? evenement.modeEvenement}
+                </span>
+              )}
+
               {evenement.specialite && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E1D5] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F3D3E]">
                   <Stethoscope size={13} className="text-[#2A6B59]" />
@@ -348,16 +363,47 @@ export default function DetailEvenement({ isAdmin = false }) {
               </div>
 
               <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
-                <MapPin size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
+                <Monitor size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
                 <div>
                   <p className="text-xs font-semibold text-[#737873]">
-                    Localisation
+                    Mode d&apos;évènement
                   </p>
                   <p className="mt-0.5 text-sm font-semibold text-[#0F3D3E]">
-                    {evenement.localisation}
+                    {MODES_LABELS[evenement.modeEvenement] ?? evenement.modeEvenement ?? "—"}
                   </p>
                 </div>
               </div>
+
+              {evenement.localisation && (
+                <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+                  <MapPin size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
+                  <div>
+                    <p className="text-xs font-semibold text-[#737873]">
+                      Localisation
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-[#0F3D3E]">
+                      {evenement.localisation}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {evenement.lienVisio && (
+                <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+                  <Video size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#737873]">Lien de visioconférence</p>
+                    <a
+                      href={evenement.lienVisio}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-0.5 block break-all text-sm font-semibold text-[#0F3D3E] underline"
+                    >
+                      {evenement.lienVisio}
+                    </a>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
                 <Clock size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
@@ -384,7 +430,7 @@ export default function DetailEvenement({ isAdmin = false }) {
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+              <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 sm:col-span-2">
                 <Users size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />
                 <div>
                   <p className="text-xs font-semibold text-[#737873]">
@@ -395,6 +441,7 @@ export default function DetailEvenement({ isAdmin = false }) {
                   </p>
                 </div>
               </div>
+
               {evenement.rib && (
                 <div className="flex items-start gap-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 sm:col-span-2">
                   <Banknote size={20} className="mt-0.5 shrink-0 text-[#2A6B59]" />

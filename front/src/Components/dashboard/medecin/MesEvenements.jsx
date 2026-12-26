@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Plus, Search, ArrowUpDown, MapPin, Users, Clock, CalendarDays, CheckCircle2, XCircle, Hourglass,
   Pencil, Trash2, Eye, Heart, UserCheck, UserPlus, ChevronLeft, ChevronRight, Tag, Stethoscope,
-  CalendarCog, X, AlertCircle, Star, Award, Printer, Download,
+  CalendarCog, X, AlertCircle, Star, Award, Printer, Download, Monitor, Video,
 } from "lucide-react";
 import PaiementModal from "../shared/PaiementModal";
 import QrPaiementModal from "../shared/QrPaiementModal";
@@ -38,11 +38,12 @@ const SPECIALITES = [
 ];
 
 const INITIAL_FORM = {
-  titre: "", typeEvenement: "congres", specialites: [], publicCible: "les_deux", description: "",
+  titre: "", typeEvenement: "congres", modeEvenement: "presentiel", specialites: [], publicCible: "les_deux", description: "",
   programme: "", objectifs: "", dateDebut: "", dateFin: "", dateLimiteInscription: "",
-  localisation: "", nombreDeParticipant: "", prix: "0", rib: "",
+  localisation: "", lienVisio: "", nombreDeParticipant: "", prix: "0", rib: "",
 };
 const TYPES_LABELS = { congres: "Congrès", conference: "Conférence", seminaire: "Séminaire" };
+const MODES_LABELS = { presentiel: "Présentiel", online: "Online", hybride: "Hybride" };
 const PUBLICS_LABELS = { etudiants: "Étudiants", medecins: "Médecins", les_deux: "Étudiants et médecins" };
 
 const STATUTS = {
@@ -61,6 +62,7 @@ const STATUTS = {
 };
 
 const typeLabel = (e) => TYPES_LABELS[e.typeEvenement] ?? e.typeEvenement ?? "";
+const modeLabel = (e) => MODES_LABELS[e.modeEvenement] ?? e.modeEvenement ?? "";
 const byType = (a, b) => typeLabel(a).localeCompare(typeLabel(b), "fr");
 const byNumber = (key, fallback = 0) => (a, b) => (a[key] ?? fallback) - (b[key] ?? fallback);
 const reverse = (fn) => (a, b) => fn(b, a);
@@ -120,6 +122,14 @@ function toDatetimeLocal(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function isUrl(value) {
+  try {
+    return ["http:", "https:"].includes(new URL(value.trim()).protocol);
+  } catch {
+    return false;
+  }
+}
+
 function validateForm(f) {
   const e = {};
   const required = {
@@ -127,15 +137,18 @@ function validateForm(f) {
     description: "La description est obligatoire.",
     programme: "Le programme est obligatoire.",
     objectifs: "Les objectifs sont obligatoires.",
-    localisation: "La localisation est obligatoire.",
     dateDebut: "La date de début est obligatoire.",
     dateFin: "La date de fin est obligatoire.",
   };
   Object.entries(required).forEach(([key, msg]) => {
     if (key.startsWith("date") ? !f[key] : !f[key].trim()) e[key] = msg;
   });
+  if (f.modeEvenement !== "online" && !f.localisation.trim()) e.localisation = "La localisation est obligatoire.";
+  if (f.modeEvenement !== "presentiel" && !isUrl(f.lienVisio))
+    e.lienVisio = "Veuillez saisir un lien valide (https://...).";
   if (!f.specialites.length) e.specialites = "Veuillez choisir au moins une spécialité.";
   if (!Object.keys(TYPES_LABELS).includes(f.typeEvenement)) e.typeEvenement = "Le type d'évènement est obligatoire.";
+  if (!Object.keys(MODES_LABELS).includes(f.modeEvenement)) e.modeEvenement = "Le mode d'évènement est obligatoire.";
   if (!Object.keys(PUBLICS_LABELS).includes(f.publicCible)) e.publicCible = "Le public cible est obligatoire.";
   if (f.dateDebut && f.dateFin && new Date(f.dateFin) <= new Date(f.dateDebut))
     e.dateFin = "La date de fin doit être postérieure à la date de début.";
@@ -248,6 +261,7 @@ export default function MesEvenements() {
   const [activeTab, setActiveTab] = useState("tous");
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("tous");
+  const [modeFilter, setModeFilter] = useState("tous");
   const [sortBy, setSortBy] = useState("date");
   const [currentPage, setCurrentPage] = useState(1);
   const [editingId, setEditingId] = useState(null);
@@ -286,11 +300,12 @@ export default function MesEvenements() {
       (e) =>
         tab.match(e) &&
         (typeFilter === "tous" || e.typeEvenement === typeFilter) &&
+        (modeFilter === "tous" || e.modeEvenement === modeFilter) &&
         (!q || (e.titre ?? "").toLowerCase().includes(q))
     );
     const sorter = TRIS[sortBy]?.fn;
     return sorter ? list.sort(sorter) : list;
-  }, [evenements, activeTab, search, typeFilter, sortBy]);
+  }, [evenements, activeTab, search, typeFilter, modeFilter, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const page = Math.min(currentPage, totalPages);
@@ -387,9 +402,7 @@ export default function MesEvenements() {
     return envoyerInscription(ev);
   };
 
-  // Les erreurs sont relancées pour que PaiementModal les affiche sans se fermer
   const confirmerPaiement = async ({ methode }, carte) => {
-    // L'API des évènements attend "especes" (avec un s) et le champ "modePaiement"
     const modePaiement = methode === "espece" ? "especes" : methode;
     setError("");
     setSuccessMessage("");
@@ -463,6 +476,7 @@ export default function MesEvenements() {
       ])
     );
     form.specialites = (ev.specialites ?? []).filter((s) => SPECIALITES.includes(s));
+    if (form.modeEvenement === "online" && !form.lienVisio && isUrl(form.localisation)) form.lienVisio = form.localisation;
     setEditingId(ev.id);
     setEditForm(form);
     resetEditErrors();
@@ -496,10 +510,12 @@ export default function MesEvenements() {
     if (Object.keys(clientErrors).length) return setEditErrors(clientErrors);
     setEditSubmitting(true);
     const body = { ...editForm };
-    ["titre", "description", "programme", "objectifs", "localisation"].forEach(
+    ["titre", "description", "programme", "objectifs", "localisation", "lienVisio"].forEach(
       (key) => (body[key] = body[key].trim())
     );
     body.dateLimiteInscription ||= null;
+    if (body.modeEvenement === "online") body.localisation = "";
+    if (body.modeEvenement === "presentiel") body.lienVisio = "";
     body.nombreDeParticipant = Number(body.nombreDeParticipant);
     body.prix = Number(body.prix);
     try {
@@ -595,6 +611,13 @@ export default function MesEvenements() {
             {Object.entries(TYPES_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </div>
+        <div className="relative w-full sm:w-52">
+          <Monitor size={16} className={iconClass} />
+          <select value={modeFilter} onChange={(e) => changeFilter(setModeFilter, e.target.value)} className={selectClass}>
+            <option value="tous">Tous les modes</option>
+            {Object.entries(MODES_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </div>
         <div className="relative w-full sm:w-64">
           <ArrowUpDown size={16} className={iconClass} />
           <select value={sortBy} onChange={(e) => changeFilter(setSortBy, e.target.value)} className={selectClass}>
@@ -615,7 +638,7 @@ export default function MesEvenements() {
       )}
       {!showCalendar && !loading && !error && filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-[#E6E1D5] bg-white p-10 text-center text-sm text-[#737873]">
-          {search.trim() || activeTab !== "tous" || typeFilter !== "tous"
+          {search.trim() || activeTab !== "tous" || typeFilter !== "tous" || modeFilter !== "tous"
             ? "Aucun évènement ne correspond à vos filtres."
             : "Aucun évènement pour le moment."}
         </div>
@@ -670,6 +693,11 @@ export default function MesEvenements() {
                       <Tag size={12} />{typeLabel(e)}
                     </span>
                   )}
+                  {e.modeEvenement && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#2A6B59]/30 bg-[#EBF3F0] px-2.5 py-0.5 font-semibold text-[#2A6B59]">
+                      <Monitor size={12} />{modeLabel(e)}
+                    </span>
+                  )}
                   {e.specialite && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-2.5 py-0.5 font-medium text-[#0F3D3E]">
                       <Stethoscope size={12} className="text-[#2A6B59]" />{e.specialite}
@@ -700,7 +728,15 @@ export default function MesEvenements() {
                     </li>
                   )}
                   <li className="flex items-center gap-2"><Clock size={15} className="text-[#2A6B59]" /> {e.duree} h</li>
-                  <li className="flex items-center gap-2"><MapPin size={15} className="text-[#2A6B59]" /> {e.localisation}</li>
+                  {e.localisation && (
+                    <li className="flex items-center gap-2"><MapPin size={15} className="text-[#2A6B59]" /> {e.localisation}</li>
+                  )}
+                  {e.lienVisio && (
+                    <li className="flex items-center gap-2">
+                      <Video size={15} className="text-[#2A6B59]" />
+                      <a href={e.lienVisio} target="_blank" rel="noopener noreferrer" className="break-all font-semibold underline">Rejoindre la visioconférence</a>
+                    </li>
+                  )}
                   <li className="flex items-center gap-2">
                     <Users size={15} className="text-[#2A6B59]" /> {nombreInscrits} / {e.nombreDeParticipant} inscrits
                     {isAccepte && (
@@ -857,9 +893,10 @@ export default function MesEvenements() {
                 <div className="mt-6 grid gap-2 border-t border-[#E6E1D5] pt-4 text-left text-sm text-[#4A4D4A] sm:grid-cols-2">
                   {[
                     ["Type", TYPES_LABELS[attestation.categorie] ?? attestation.categorie ?? "—"],
+                    ["Mode", MODES_LABELS[attestation.modeEvenement] ?? attestation.modeEvenement ?? "—"],
                     ["Spécialité", attestation.specialite || "—"],
                     ["Dates", `${fmt(attestation.dateDebut)} → ${fmt(attestation.dateFin)}`],
-                    ["Lieu", attestation.localisation || "—"],
+                    ["Lieu", attestation.localisation || (attestation.modeEvenement === "online" ? "En ligne" : "—")],
                     ["Durée", `${attestation.duree ?? "—"} h`],
                     ["Organisateur", attestation.nomMedecin || "—"],
                   ].map(([label, value]) => (
@@ -958,8 +995,9 @@ export default function MesEvenements() {
           {editGlobalError && <div className={`mb-5 ${errorBox}`}>{editGlobalError}</div>}
           <form onSubmit={handleEditSubmit} noValidate className="space-y-5">
             {renderField("titre", "Titre")}
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-3">
               {renderField("typeEvenement", "Type d'évènement", {}, TYPES_LABELS)}
+              {renderField("modeEvenement", "Mode d'évènement", {}, MODES_LABELS)}
               {renderField("publicCible", "Public cible", {}, { ...PUBLICS_LABELS, les_deux: "Les deux" })}
             </div>
             <div role="group" aria-labelledby="specialites-label">
@@ -999,7 +1037,9 @@ export default function MesEvenements() {
               {renderField("dateFin", "Date et heure de fin", { type: "datetime-local" })}
             </div>
             {renderField("dateLimiteInscription", "Date limite d'inscription (optionnelle)", { type: "datetime-local" })}
-            {renderField("localisation", "Localisation")}
+            {editForm.modeEvenement !== "online" && renderField("localisation", "Localisation")}
+            {editForm.modeEvenement !== "presentiel" &&
+              renderField("lienVisio", "Lien de visioconférence", { type: "url", placeholder: "https://meet.google.com/..." })}
             <div className="grid gap-5 sm:grid-cols-2">
               {renderField("nombreDeParticipant", "Nombre de participants", { type: "number", min: "1", step: "1" })}
               {renderField("prix", "Prix (DT)", { type: "number", min: "0", step: "0.01" })}

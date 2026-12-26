@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Search, MapPin, Users, Clock, CalendarDays, ArrowUpDown, User as UserIcon, Heart,
   ChevronLeft, ChevronRight, Stethoscope, Tag, CheckCircle2, UserPlus, Eye, X,
-  FileText, Target, ListChecks, AlertCircle, Star, Award, Printer, Download,
+  FileText, Target, ListChecks, AlertCircle, Star, Award, Printer, Download, Monitor,
+  Video,
 } from "lucide-react";
 import PaiementModal from "../shared/PaiementModal";
 import QrPaiementModal from "../shared/QrPaiementModal";
@@ -14,9 +15,11 @@ const plural = (n) => (n > 1 ? "s" : "");
 const ITEMS_PER_PAGE = 4;
 const MODES_PAIEMENT = { especes: "Espèces", carte: "Carte bancaire", virement: "Virement" };
 const TYPES_LABELS = { congres: "Congrès", conference: "Conférence", seminaire: "Séminaire" };
+const MODES_LABELS = { presentiel: "Présentiel", online: "Online", hybride: "Hybride" };
 const PUBLICS_LABELS = { etudiants: "Étudiants", medecins: "Médecins", les_deux: "Étudiants et médecins" };
 
 const typeLabel = (e) => TYPES_LABELS[e.typeEvenement] ?? e.typeEvenement ?? "";
+const modeLabel = (e) => MODES_LABELS[e.modeEvenement] ?? e.modeEvenement ?? "";
 const byType = (a, b) => typeLabel(a).localeCompare(typeLabel(b), "fr");
 const byNumber = (key, fallback = 0) => (a, b) => (a[key] ?? fallback) - (b[key] ?? fallback);
 const reverse = (fn) => (a, b) => fn(b, a);
@@ -92,6 +95,11 @@ function CloseButton({ onClick }) {
 function Tags({ e, size }) {
   return (
     <>
+      {e.modeEvenement && (
+        <span className={`inline-flex items-center gap-1 rounded-full border border-[#2A6B59]/30 bg-[#EBF3F0] px-2.5 font-semibold text-[#2A6B59] ${size}`}>
+          <Monitor size={12} />{modeLabel(e)}
+        </span>
+      )}
       {e.specialite && (
         <span className={`inline-flex items-center gap-1 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-2.5 font-medium text-[#0F3D3E] ${size}`}>
           <Stethoscope size={12} className="text-[#2A6B59]" />{e.specialite}
@@ -160,6 +168,7 @@ export default function EvenementsEtudiant() {
   const [successMessage, setSuccessMessage] = useState("");
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("tous");
+  const [modeFilter, setModeFilter] = useState("tous");
   const [sortBy, setSortBy] = useState("date");
   const [onlyFavoris, setOnlyFavoris] = useState(false);
   const [onlyInscrits, setOnlyInscrits] = useState(false);
@@ -327,9 +336,7 @@ export default function EvenementsEtudiant() {
     return envoyerInscription(ev);
   };
 
-  // Les erreurs sont relancées pour que PaiementModal les affiche sans se fermer
   const confirmerPaiement = async ({ methode }, carte) => {
-    // L'API des évènements attend "especes" (avec un s) et le champ "modePaiement"
     const modePaiement = methode === "espece" ? "especes" : methode;
     setError("");
     setSuccessMessage("");
@@ -369,11 +376,12 @@ export default function EvenementsEtudiant() {
         (!onlyFavoris || e.isFavori) &&
         (!onlyInscrits || e.isInscrit) &&
         (typeFilter === "tous" || e.typeEvenement === typeFilter) &&
+        (modeFilter === "tous" || e.modeEvenement === modeFilter) &&
         (!q || (e.titre ?? "").toLowerCase().includes(q))
     );
     const sorter = TRIS[sortBy]?.fn;
     return sorter ? list.sort(sorter) : list;
-  }, [evenements, search, typeFilter, sortBy, onlyFavoris, onlyInscrits]);
+  }, [evenements, search, typeFilter, modeFilter, sortBy, onlyFavoris, onlyInscrits]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const page = Math.min(currentPage, totalPages);
@@ -465,6 +473,13 @@ export default function EvenementsEtudiant() {
               {Object.entries(TYPES_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </div>
+          <div className="relative w-full sm:w-52">
+            <Monitor size={16} className={iconClass} />
+            <select value={modeFilter} onChange={(e) => changeFilter(setModeFilter, e.target.value)} className={selectClass}>
+              <option value="tous">Tous les modes</option>
+              {Object.entries(MODES_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </div>
           <div className="relative w-full sm:w-60">
             <ArrowUpDown size={16} className={iconClass} />
             <select value={sortBy} onChange={(e) => changeFilter(setSortBy, e.target.value)} className={selectClass}>
@@ -491,7 +506,7 @@ export default function EvenementsEtudiant() {
             ? "Vous n'êtes inscrit à aucun évènement."
             : onlyFavoris
             ? "Vous n'avez aucun évènement en favoris."
-            : search.trim() || typeFilter !== "tous"
+            : search.trim() || typeFilter !== "tous" || modeFilter !== "tous"
             ? "Aucun évènement ne correspond à votre recherche."
             : "Aucun évènement disponible pour le moment."}
         </div>
@@ -525,7 +540,7 @@ export default function EvenementsEtudiant() {
                   </span>
                 </div>
                 <h2 className="text-lg font-semibold text-[#0F3D3E]">{e.titre}</h2>
-                {(e.specialite || e.publicCible) && (
+                {(e.modeEvenement || e.specialite || e.publicCible) && (
                   <div className="mt-2 flex flex-wrap gap-2 text-xs"><Tags e={e} size="py-0.5" /></div>
                 )}
                 <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#737873]">{e.description}</p>
@@ -541,7 +556,15 @@ export default function EvenementsEtudiant() {
                     </li>
                   )}
                   <li className="flex items-center gap-2"><Clock size={15} className="text-[#2A6B59]" /> {e.duree} h</li>
-                  <li className="flex items-center gap-2"><MapPin size={15} className="text-[#2A6B59]" /> {e.localisation}</li>
+                  {e.localisation && (
+                    <li className="flex items-center gap-2"><MapPin size={15} className="text-[#2A6B59]" /> {e.localisation}</li>
+                  )}
+                  {e.lienVisio && (
+                    <li className="flex items-center gap-2">
+                      <Video size={15} className="text-[#2A6B59]" />
+                      <a href={e.lienVisio} target="_blank" rel="noopener noreferrer" className="break-all font-semibold underline">Rejoindre la visioconférence</a>
+                    </li>
+                  )}
                   <li className="flex items-center gap-2">
                     <Users size={15} className="text-[#2A6B59]" /> {places.inscrits} / {e.nombreDeParticipant} inscrits
                     <span className={`ml-1 text-xs font-semibold ${places.color}`}>({places.text})</span>
@@ -648,7 +671,16 @@ export default function EvenementsEtudiant() {
                 ),
               },
               { label: "Durée", icon: Clock, value: `${selected.duree ?? ""} h` },
-              { label: "Lieu", icon: MapPin, value: selected.localisation },
+              { label: "Mode", icon: Monitor, value: modeLabel(selected) || "—" },
+              selected.localisation && { label: "Lieu", icon: MapPin, value: selected.localisation },
+              selected.lienVisio && {
+                label: "Visioconférence",
+                icon: Video,
+                wide: true,
+                value: (
+                  <a href={selected.lienVisio} target="_blank" rel="noopener noreferrer" className="break-all font-semibold underline">Rejoindre la visioconférence</a>
+                ),
+              },
               {
                 label: "Inscrits",
                 icon: Users,
@@ -739,9 +771,10 @@ export default function EvenementsEtudiant() {
                 <div className="mt-6 grid gap-2 border-t border-[#E6E1D5] pt-4 text-left text-sm text-[#4A4D4A] sm:grid-cols-2">
                   {[
                     ["Type", TYPES_LABELS[attestation.categorie] ?? attestation.categorie ?? "—"],
+                    ["Mode", MODES_LABELS[attestation.modeEvenement] ?? attestation.modeEvenement ?? "—"],
                     ["Spécialité", attestation.specialite || "—"],
                     ["Dates", `${fmt(attestation.dateDebut)} → ${fmt(attestation.dateFin)}`],
-                    ["Lieu", attestation.localisation || "—"],
+                    ["Lieu", attestation.localisation || (attestation.modeEvenement === "online" ? "En ligne" : "—")],
                     ["Durée", `${attestation.duree ?? "—"} h`],
                     ["Organisateur", attestation.nomMedecin || "—"],
                   ].map(([label, value]) => (

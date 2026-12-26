@@ -28,6 +28,7 @@ const SPECIALITES = [
 const INITIAL = {
   titre: "",
   typeEvenement: "congres",
+  modeEvenement: "presentiel",
   specialites: [],
   publicCible: "les_deux",
   description: "",
@@ -36,16 +37,28 @@ const INITIAL = {
   dateDebut: "",
   dateFin: "",
   localisation: "",
+  lienVisio: "",
   nombreDeParticipant: "",
   prix: "0",
   rib: "",
 };
+
+function isUrl(value) {
+  try {
+    return ["http:", "https:"].includes(new URL(value.trim()).protocol);
+  } catch {
+    return false;
+  }
+}
 
 function validate(f) {
   const e = {};
   if (!f.titre.trim()) e.titre = "Le titre est obligatoire.";
   if (!["congres", "conference", "seminaire"].includes(f.typeEvenement)) {
     e.typeEvenement = "Le type d'évènement est obligatoire.";
+  }
+  if (!["presentiel", "online", "hybride"].includes(f.modeEvenement)) {
+    e.modeEvenement = "Le mode d'évènement est obligatoire.";
   }
   if (!f.specialites.length) e.specialites = "Veuillez choisir au moins une spécialité.";
   if (!["etudiants", "medecins", "les_deux"].includes(f.publicCible)) {
@@ -54,7 +67,9 @@ function validate(f) {
   if (!f.description.trim()) e.description = "La description est obligatoire.";
   if (!f.programme.trim()) e.programme = "Le programme est obligatoire.";
   if (!f.objectifs.trim()) e.objectifs = "Les objectifs sont obligatoires.";
-  if (!f.localisation.trim()) e.localisation = "La localisation est obligatoire.";
+  if (f.modeEvenement !== "online" && !f.localisation.trim()) e.localisation = "La localisation est obligatoire.";
+  if (f.modeEvenement !== "presentiel" && !isUrl(f.lienVisio))
+    e.lienVisio = "Veuillez saisir un lien valide (https://...).";
   if (!f.dateDebut) e.dateDebut = "La date de début est obligatoire.";
   if (!f.dateFin) e.dateFin = "La date de fin est obligatoire.";
   if (f.dateDebut && f.dateFin && new Date(f.dateFin) <= new Date(f.dateDebut)) {
@@ -127,12 +142,14 @@ export default function AjouterEvenement() {
         body: JSON.stringify({
           titre: form.titre.trim(),
           typeEvenement: form.typeEvenement,
+          modeEvenement: form.modeEvenement,
           specialites: form.specialites,
           publicCible: form.publicCible,
           description: form.description.trim(),
           programme: form.programme.trim(),
           objectifs: form.objectifs.trim(),
-          localisation: form.localisation.trim(),
+          localisation: form.modeEvenement === "online" ? "" : form.localisation.trim(),
+          lienVisio: form.modeEvenement === "presentiel" ? "" : form.lienVisio.trim(),
           dateDebut: form.dateDebut,
           dateFin: form.dateFin,
           nombreDeParticipant: Number(form.nombreDeParticipant),
@@ -191,7 +208,7 @@ export default function AjouterEvenement() {
             <input name="titre" value={form.titre} onChange={handleChange} className={inputClass} />
           </Field>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-3">
             <Field label="Type d'évènement" error={errors.typeEvenement}>
               <select
                 name="typeEvenement"
@@ -202,6 +219,19 @@ export default function AjouterEvenement() {
                 <option value="congres">Congrès</option>
                 <option value="conference">Conférence</option>
                 <option value="seminaire">Séminaire</option>
+              </select>
+            </Field>
+
+            <Field label="Mode d'évènement" error={errors.modeEvenement}>
+              <select
+                name="modeEvenement"
+                value={form.modeEvenement}
+                onChange={handleChange}
+                className={inputClass}
+              >
+                <option value="presentiel">Présentiel</option>
+                <option value="online">Online</option>
+                <option value="hybride">Hybride</option>
               </select>
             </Field>
 
@@ -300,14 +330,24 @@ export default function AjouterEvenement() {
             </Field>
           </div>
 
-          <Field label="Localisation" error={errors.localisation}>
-            <input
-              name="localisation"
-              value={form.localisation}
-              onChange={handleChange}
-              className={inputClass}
-            />
-          </Field>
+          {form.modeEvenement !== "online" && (
+            <Field label="Localisation" error={errors.localisation}>
+              <input name="localisation" value={form.localisation} onChange={handleChange} className={inputClass} />
+            </Field>
+          )}
+
+          {form.modeEvenement !== "presentiel" && (
+            <Field label="Lien de visioconférence" error={errors.lienVisio}>
+              <input
+                type="url"
+                name="lienVisio"
+                placeholder="https://meet.google.com/..."
+                value={form.lienVisio}
+                onChange={handleChange}
+                className={inputClass}
+              />
+            </Field>
+          )}
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Nombre de participants" error={errors.nombreDeParticipant}>

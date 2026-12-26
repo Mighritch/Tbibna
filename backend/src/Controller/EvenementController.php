@@ -36,12 +36,18 @@ class EvenementController extends AbstractController
             return new Response($this->htmlPage('Billet non valide', '<p>Ce billet est introuvable ou l\'inscription a été annulée.</p>'), 404);
         }
 
+        $modesLabels = [
+            Evenement::MODE_PRESENTIEL => 'Présentiel',
+            Evenement::MODE_ONLINE => 'Online',
+            Evenement::MODE_HYBRIDE => 'Hybride',
+        ];
         $mode = $evenement->getModePaiement($userId);
         $lignes = [
             'Nom' => $certificat->getNomBeneficiaire(),
             'Évènement' => $evenement->getTitre(),
+            'Mode' => $modesLabels[$evenement->getModeEvenement()] ?? '—',
             'Date' => $evenement->getDateDebut()?->setTimezone(new \DateTimeZone('Africa/Tunis'))->format('d/m/Y à H:i'),
-            'Lieu' => $evenement->getLocalisation(),
+            'Lieu' => $evenement->getLocalisation() ?: 'En ligne',
             'Montant' => $evenement->getPrix() . ' DT',
             'Mode de paiement' => Evenement::MODES_PAIEMENT[$mode] ?? '—',
             'Référence' => $certificat->getNumero(),
@@ -51,6 +57,10 @@ class EvenementController extends AbstractController
 
         foreach ($lignes as $label => $valeur) {
             $corps .= sprintf('<dl><dt>%s</dt><dd>%s</dd></dl>', $label, htmlspecialchars((string) $valeur, ENT_QUOTES, 'UTF-8'));
+        }
+
+        if ($lien = $evenement->getLienVisio()) {
+            $corps .= sprintf('<dl><dt>Visioconférence</dt><dd><a href="%1$s">%1$s</a></dd></dl>', htmlspecialchars($lien, ENT_QUOTES, 'UTF-8'));
         }
 
         if ($mode !== Evenement::PAIEMENT_CARTE) {
@@ -270,6 +280,7 @@ class EvenementController extends AbstractController
             'participantEmail' => $certificat->getParticipantEmail(),
             'titreActivite' => $certificat->getTitreActivite(),
             'categorie' => $certificat->getCategorie(),
+            'modeEvenement' => $evenement->getModeEvenement(),
             'specialite' => $evenement->getSpecialite(),
             'nomMedecin' => $certificat->getNomMedecin(),
             'dateDebut' => $this->atom($evenement->getDateDebut()),
@@ -730,6 +741,7 @@ HTML;
         return $evenement
             ->setTitre($v['titre'])
             ->setTypeEvenement($v['typeEvenement'])
+            ->setModeEvenement($v['modeEvenement'])
             ->setSpecialites($v['specialites'])
             ->setPublicCible($v['publicCible'])
             ->setDescription($v['description'])
@@ -740,6 +752,7 @@ HTML;
             ->setDateLimiteInscription($v['dateLimiteInscription'])
             ->setDuree((int) ceil(($v['fin']->getTimestamp() - $v['debut']->getTimestamp()) / 3600))
             ->setLocalisation($v['localisation'])
+            ->setLienVisio($v['lienVisio'])
             ->setNombreDeParticipant($v['nombre'])
             ->setPrix($v['prix'])
             ->setStatut(Evenement::STATUT_EN_ATTENTE);
@@ -773,15 +786,22 @@ HTML;
     {
         $h = fn (mixed $valeur): string => htmlspecialchars((string) $valeur, ENT_QUOTES, 'UTF-8');
         $types = ['congres' => 'Congrès', 'conference' => 'Conférence', 'seminaire' => 'Séminaire'];
+        $modes = [
+            Evenement::MODE_PRESENTIEL => 'Présentiel',
+            Evenement::MODE_ONLINE => 'Online',
+            Evenement::MODE_HYBRIDE => 'Hybride',
+        ];
         $cle = (string) $certificat->getCategorie();
+        $cleMode = (string) $evenement->getModeEvenement();
 
         $numero = $h($certificat->getNumero());
         $nom = $h($certificat->getNomBeneficiaire());
         $email = $h($certificat->getParticipantEmail());
         $titre = $h($certificat->getTitreActivite());
         $categorie = $h($types[$cle] ?? ($cle !== '' ? $cle : '—'));
+        $mode = $h($modes[$cleMode] ?? ($cleMode !== '' ? $cleMode : '—'));
         $specialite = $h($evenement->getSpecialite() ?: '—');
-        $localisation = $h($evenement->getLocalisation() ?: '—');
+        $localisation = $h($evenement->getLocalisation() ?: ($cleMode === Evenement::MODE_ONLINE ? 'En ligne' : '—'));
         $organisateur = $h($certificat->getNomMedecin() ?: '—');
         $duree = $evenement->getDuree() !== null ? $evenement->getDuree() . ' h' : '—';
         $dateDebut = $evenement->getDateDebut()?->format('d/m/Y à H:i') ?? '—';
@@ -823,10 +843,10 @@ HTML;
             <p class="label">est dûment inscrit(e) à l'évènement</p>
             <div class="event-title">« {$titre} »</div>
             <table class="details">
-                <tr><td><strong>Type :</strong> {$categorie}</td><td><strong>Spécialité :</strong> {$specialite}</td></tr>
+                <tr><td><strong>Type :</strong> {$categorie}</td><td><strong>Mode :</strong> {$mode}</td></tr>
+                <tr><td><strong>Spécialité :</strong> {$specialite}</td><td><strong>Durée :</strong> {$duree}</td></tr>
                 <tr><td><strong>Date de début :</strong> {$dateDebut}</td><td><strong>Date de fin :</strong> {$dateFin}</td></tr>
-                <tr><td><strong>Lieu :</strong> {$localisation}</td><td><strong>Durée :</strong> {$duree}</td></tr>
-                <tr><td colspan="2"><strong>Organisé par :</strong> {$organisateur}</td></tr>
+                <tr><td><strong>Lieu :</strong> {$localisation}</td><td><strong>Organisé par :</strong> {$organisateur}</td></tr>
             </table>
             <p class="footer">Délivrée le {$delivreLe}</p>
         </div>
@@ -867,7 +887,7 @@ HTML;
         $texte = fn (string $champ): string => trim((string) ($data[$champ] ?? ''));
         $valeurs = [];
 
-        foreach (['titre', 'description', 'localisation', 'programme', 'objectifs'] as $champ) {
+        foreach (['titre', 'description', 'programme', 'objectifs'] as $champ) {
             if (($valeurs[$champ] = $texte($champ)) === '') {
                 $errors[$champ] = 'Ce champ est obligatoire.';
             }
@@ -887,8 +907,27 @@ HTML;
             $errors['typeEvenement'] = "Le type d'évènement doit être Congrès, Conférence ou Séminaire.";
         }
 
+        if (!in_array($valeurs['modeEvenement'] = $texte('modeEvenement'), Evenement::MODES, true)) {
+            $errors['modeEvenement'] = "Le mode d'évènement doit être Présentiel, Online ou Hybride.";
+        }
+
         if (!in_array($valeurs['publicCible'] = $texte('publicCible'), Evenement::PUBLICS_CIBLES, true)) {
             $errors['publicCible'] = 'Le public cible doit être Étudiants, Médecins ou Les deux.';
+        }
+
+        $mode = $valeurs['modeEvenement'];
+        $valeurs['localisation'] = $mode === Evenement::MODE_ONLINE ? '' : $texte('localisation');
+        $valeurs['lienVisio'] = $mode === Evenement::MODE_PRESENTIEL ? null : $texte('lienVisio');
+
+        if ($mode !== Evenement::MODE_ONLINE && $valeurs['localisation'] === '') {
+            $errors['localisation'] = 'La localisation est obligatoire.';
+        }
+
+        if ($mode !== Evenement::MODE_PRESENTIEL
+            && (!filter_var($valeurs['lienVisio'], FILTER_VALIDATE_URL)
+                || !preg_match('#^https?://#i', $valeurs['lienVisio']))
+        ) {
+            $errors['lienVisio'] = 'Veuillez saisir un lien valide (https://...).';
         }
 
         $debut = $this->parseDate($data['dateDebut'] ?? null, 'dateDebut', 'La date de début', $errors);
@@ -1038,6 +1077,7 @@ HTML;
             'id' => $e->getId(),
             'titre' => $e->getTitre(),
             'typeEvenement' => $e->getTypeEvenement(),
+            'modeEvenement' => $e->getModeEvenement(),
             'specialite' => $e->getSpecialite(),
             'specialites' => $e->getSpecialites(),
             'publicCible' => $e->getPublicCible(),
@@ -1049,6 +1089,7 @@ HTML;
             'dateLimiteInscription' => $this->atom($e->getDateLimiteInscription()),
             'duree' => $e->getDuree(),
             'localisation' => $e->getLocalisation(),
+            'lienVisio' => $isMine || $isInscrit || $this->isGranted('ROLE_ADMIN') ? $e->getLienVisio() : null,
             'nombreDeParticipant' => $e->getNombreDeParticipant(),
             'nombreInscrits' => $e->getNombreInscrits(),
             'placesRestantes' => $e->getPlacesRestantes(),

@@ -5,6 +5,7 @@ import {
   X,
   Calendar,
   MapPin,
+  Video,
   Users,
   Clock,
   Hourglass,
@@ -14,6 +15,7 @@ import {
   Tag,
   Stethoscope,
   Search,
+  Monitor,
 } from "lucide-react";
 
 const API = "/api/admin/evenements";
@@ -22,6 +24,12 @@ const TYPES_LABELS = {
   congres: "Congrès",
   conference: "Conférence",
   seminaire: "Séminaire",
+};
+
+const MODES_LABELS = {
+  presentiel: "Présentiel",
+  online: "Online",
+  hybride: "Hybride",
 };
 
 const PUBLICS_LABELS = {
@@ -72,6 +80,7 @@ export default function AdminEvenements() {
   const [filtre, setFiltre] = useState("en_attente");
   const [recherche, setRecherche] = useState("");
   const [typeFiltre, setTypeFiltre] = useState("tous");
+  const [modeFiltre, setModeFiltre] = useState("tous");
   const [publicFiltre, setPublicFiltre] = useState("tous");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -131,23 +140,25 @@ export default function AdminEvenements() {
       (e) =>
         (!q || (e.titre ?? "").toLowerCase().includes(q)) &&
         (typeFiltre === "tous" || e.typeEvenement === typeFiltre) &&
+        (modeFiltre === "tous" || e.modeEvenement === modeFiltre) &&
         (publicFiltre === "tous" || e.publicCible === publicFiltre)
     );
     resultats.forEach((e) => {
       (groupes[e.statut] ?? groupes.en_attente).push(e);
     });
     return groupes;
-  }, [evenements, recherche, typeFiltre, publicFiltre]);
+  }, [evenements, recherche, typeFiltre, modeFiltre, publicFiltre]);
 
   const st = STATUTS[filtre];
   const StatutIcon = st.icon;
   const liste = parStatut[filtre];
   const filtresActifs =
-    recherche.trim() !== "" || typeFiltre !== "tous" || publicFiltre !== "tous";
+    recherche.trim() !== "" || typeFiltre !== "tous" || modeFiltre !== "tous" || publicFiltre !== "tous";
 
   const reinitialiser = () => {
     setRecherche("");
     setTypeFiltre("tous");
+    setModeFiltre("tous");
     setPublicFiltre("tous");
   };
 
@@ -232,6 +243,19 @@ export default function AdminEvenements() {
           ))}
         </select>
         <select
+          value={modeFiltre}
+          onChange={(e) => setModeFiltre(e.target.value)}
+          aria-label="Filtrer par mode d'évènement"
+          className={`${champClass} sm:w-52`}
+        >
+          <option value="tous">Tous les modes</option>
+          {Object.entries(MODES_LABELS).map(([valeur, label]) => (
+            <option key={valeur} value={valeur}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
           value={publicFiltre}
           onChange={(e) => setPublicFiltre(e.target.value)}
           aria-label="Filtrer par public cible"
@@ -304,6 +328,12 @@ export default function AdminEvenements() {
                           {TYPES_LABELS[e.typeEvenement] ?? e.typeEvenement}
                         </span>
                       )}
+                      {e.modeEvenement && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#2A6B59]/30 bg-[#EBF3F0] px-2.5 py-0.5 font-semibold text-[#2A6B59]">
+                          <Monitor size={12} />
+                          {MODES_LABELS[e.modeEvenement] ?? e.modeEvenement}
+                        </span>
+                      )}
                       {e.specialite && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D5] bg-[#FAF8F5] px-2.5 py-0.5 font-medium text-[#0F3D3E]">
                           <Stethoscope size={12} className="text-[#2A6B59]" />
@@ -330,9 +360,17 @@ export default function AdminEvenements() {
                       <li className="flex items-center gap-2">
                         <Clock size={15} /> {e.duree} h
                       </li>
-                      <li className="flex items-center gap-2">
-                        <MapPin size={15} /> {e.localisation}
-                      </li>
+                      {e.localisation && (
+                        <li className="flex items-center gap-2">
+                          <MapPin size={15} /> {e.localisation}
+                        </li>
+                      )}
+                      {e.lienVisio && (
+                        <li className="flex items-center gap-2">
+                          <Video size={15} />
+                          <a href={e.lienVisio} target="_blank" rel="noopener noreferrer" className="break-all font-semibold underline">Rejoindre la visioconférence</a>
+                        </li>
+                      )}
                       <li className="flex items-center gap-2">
                         <Users size={15} /> {e.nombreDeParticipant} participants —{" "}
                         {e.prix > 0 ? `${e.prix} DT` : "Gratuit"}

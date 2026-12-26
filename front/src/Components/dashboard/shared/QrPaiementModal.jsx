@@ -3,10 +3,11 @@ import { QRCodeCanvas } from "qrcode.react";
 import { Download, X } from "lucide-react";
 
 const LIBELLES = { especes: "Espèces", virement: "Virement" };
+const MODES_LABELS = { presentiel: "Présentiel", online: "Online", hybride: "Hybride" };
 
 export default function QrPaiementModal({ evenement, onClose }) {
   const zone = useRef(null);
-  const { id, titre, dateDebut, localisation, prix, modePaiement, rib, attestationNumero } = evenement;
+  const { id, titre, modeEvenement, dateDebut, localisation, prix, modePaiement, rib, attestationNumero } = evenement;
   const [nom, setNom] = useState("");
   const [erreur, setErreur] = useState("");
 
@@ -37,6 +38,7 @@ export default function QrPaiementModal({ evenement, onClose }) {
   const infos = [
     ["Nom", nom],
     ["Évènement", titre],
+    modeEvenement && ["Mode", MODES_LABELS[modeEvenement] ?? modeEvenement],
     ["Date", date],
     ["Lieu", localisation ?? "non renseigné"],
     ["Montant", `${prix} DT (${LIBELLES[modePaiement]})`],

@@ -22,6 +22,16 @@ class Evenement
         self::TYPE_SEMINAIRE,
     ];
 
+    public const MODE_PRESENTIEL = 'presentiel';
+    public const MODE_ONLINE     = 'online';
+    public const MODE_HYBRIDE    = 'hybride';
+
+    public const MODES = [
+        self::MODE_PRESENTIEL,
+        self::MODE_ONLINE,
+        self::MODE_HYBRIDE,
+    ];
+
     public const PUBLIC_ETUDIANTS = 'etudiants';
     public const PUBLIC_MEDECINS  = 'medecins';
     public const PUBLIC_LES_DEUX  = 'les_deux';
@@ -78,6 +88,9 @@ class Evenement
     private ?string $typeEvenement = null;
 
     #[ODM\Field(type: "string")]
+    private ?string $modeEvenement = self::MODE_PRESENTIEL;
+
+    #[ODM\Field(type: "string")]
     private ?string $programme = null;
 
     #[ODM\Field(type: "string")]
@@ -106,6 +119,9 @@ class Evenement
 
     #[ODM\Field(type: "string")]
     private ?string $localisation = null;
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $lienVisio = null;
 
     #[ODM\Field(type: "int")]
     private ?int $nombreDeParticipant = null;
@@ -181,6 +197,17 @@ class Evenement
     public function setTypeEvenement(string $typeEvenement): static
     {
         $this->typeEvenement = $typeEvenement;
+        return $this;
+    }
+
+    public function getModeEvenement(): ?string
+    {
+        return $this->modeEvenement;
+    }
+
+    public function setModeEvenement(string $modeEvenement): static
+    {
+        $this->modeEvenement = $modeEvenement;
         return $this;
     }
 
@@ -290,6 +317,17 @@ class Evenement
     public function setLocalisation(string $localisation): static
     {
         $this->localisation = $localisation;
+        return $this;
+    }
+
+    public function getLienVisio(): ?string
+    {
+        return $this->lienVisio;
+    }
+
+    public function setLienVisio(?string $lienVisio): static
+    {
+        $this->lienVisio = $lienVisio;
         return $this;
     }
 
