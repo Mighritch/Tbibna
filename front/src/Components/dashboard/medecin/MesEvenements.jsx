@@ -5,6 +5,7 @@ import {
   Pencil, Trash2, Eye, Heart, UserCheck, UserPlus, ChevronLeft, ChevronRight, Tag, Stethoscope,
   CalendarCog, X, AlertCircle, Star, Award, Printer, Download, Monitor, Video,
 } from "lucide-react";
+import { chargerGoogle, creerLienMeet } from "../../../utils/googleMeet";
 import PaiementModal from "../shared/PaiementModal";
 import QrPaiementModal from "../shared/QrPaiementModal";
 import CalendrierInscriptions from "../shared/CalendrierInscription";
@@ -144,8 +145,6 @@ function validateForm(f) {
     if (key.startsWith("date") ? !f[key] : !f[key].trim()) e[key] = msg;
   });
   if (f.modeEvenement !== "online" && !f.localisation.trim()) e.localisation = "La localisation est obligatoire.";
-  if (f.modeEvenement !== "presentiel" && !isUrl(f.lienVisio))
-    e.lienVisio = "Veuillez saisir un lien valide (https://...).";
   if (!f.specialites.length) e.specialites = "Veuillez choisir au moins une spécialité.";
   if (!Object.keys(TYPES_LABELS).includes(f.typeEvenement)) e.typeEvenement = "Le type d'évènement est obligatoire.";
   if (!Object.keys(MODES_LABELS).includes(f.modeEvenement)) e.modeEvenement = "Le mode d'évènement est obligatoire.";
@@ -469,6 +468,7 @@ export default function MesEvenements() {
   };
 
   const openEditModal = (ev) => {
+    chargerGoogle().catch(() => {});
     const form = Object.fromEntries(
       Object.entries(INITIAL_FORM).map(([key, def]) => [
         key,
@@ -515,7 +515,18 @@ export default function MesEvenements() {
     );
     body.dateLimiteInscription ||= null;
     if (body.modeEvenement === "online") body.localisation = "";
-    if (body.modeEvenement === "presentiel") body.lienVisio = "";
+    if (body.modeEvenement === "presentiel") {
+      body.lienVisio = "";
+    } else if (!body.lienVisio) {
+      try {
+        body.lienVisio = await creerLienMeet();
+        setEditForm((prev) => ({ ...prev, lienVisio: body.lienVisio }));
+      } catch (err) {
+        setEditGlobalError(err.message);
+        setEditSubmitting(false);
+        return;
+      }
+    }
     body.nombreDeParticipant = Number(body.nombreDeParticipant);
     body.prix = Number(body.prix);
     try {
@@ -1038,8 +1049,11 @@ export default function MesEvenements() {
             </div>
             {renderField("dateLimiteInscription", "Date limite d'inscription (optionnelle)", { type: "datetime-local" })}
             {editForm.modeEvenement !== "online" && renderField("localisation", "Localisation")}
-            {editForm.modeEvenement !== "presentiel" &&
-              renderField("lienVisio", "Lien de visioconférence", { type: "url", placeholder: "https://meet.google.com/..." })}
+            {editForm.modeEvenement !== "presentiel" && (
+              <p className="rounded-xl bg-[#EBF3F0] px-4 py-3 text-sm text-[#2A6B59]">
+                {editForm.lienVisio || "Le lien Google Meet sera généré automatiquement à l'enregistrement."}
+              </p>
+            )}
             <div className="grid gap-5 sm:grid-cols-2">
               {renderField("nombreDeParticipant", "Nombre de participants", { type: "number", min: "1", step: "1" })}
               {renderField("prix", "Prix (DT)", { type: "number", min: "0", step: "0.01" })}

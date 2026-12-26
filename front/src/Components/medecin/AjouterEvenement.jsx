@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, CalendarPlus, Stethoscope } from "lucide-react";
+import { chargerGoogle, creerLienMeet } from "../../utils/googleMeet";
 
 const SPECIALITES = [
   "Premiers secours",
@@ -37,19 +38,10 @@ const INITIAL = {
   dateDebut: "",
   dateFin: "",
   localisation: "",
-  lienVisio: "",
   nombreDeParticipant: "",
   prix: "0",
   rib: "",
 };
-
-function isUrl(value) {
-  try {
-    return ["http:", "https:"].includes(new URL(value.trim()).protocol);
-  } catch {
-    return false;
-  }
-}
 
 function validate(f) {
   const e = {};
@@ -68,8 +60,6 @@ function validate(f) {
   if (!f.programme.trim()) e.programme = "Le programme est obligatoire.";
   if (!f.objectifs.trim()) e.objectifs = "Les objectifs sont obligatoires.";
   if (f.modeEvenement !== "online" && !f.localisation.trim()) e.localisation = "La localisation est obligatoire.";
-  if (f.modeEvenement !== "presentiel" && !isUrl(f.lienVisio))
-    e.lienVisio = "Veuillez saisir un lien valide (https://...).";
   if (!f.dateDebut) e.dateDebut = "La date de début est obligatoire.";
   if (!f.dateFin) e.dateFin = "La date de fin est obligatoire.";
   if (f.dateDebut && f.dateFin && new Date(f.dateFin) <= new Date(f.dateDebut)) {
@@ -107,6 +97,12 @@ export default function AjouterEvenement() {
   const [globalError, setGlobalError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const lienGenere = useRef("");
+
+  useEffect(() => {
+    chargerGoogle().catch(() => {});
+  }, []);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -135,6 +131,17 @@ export default function AjouterEvenement() {
 
     setSubmitting(true);
     try {
+      let lienVisio = "";
+      if (form.modeEvenement !== "presentiel") {
+        try {
+          lienGenere.current ||= await creerLienMeet();
+          lienVisio = lienGenere.current;
+        } catch (err) {
+          setGlobalError(err.message);
+          return;
+        }
+      }
+
       const res = await fetch("/api/evenements", {
         method: "POST",
         credentials: "include",
@@ -149,7 +156,7 @@ export default function AjouterEvenement() {
           programme: form.programme.trim(),
           objectifs: form.objectifs.trim(),
           localisation: form.modeEvenement === "online" ? "" : form.localisation.trim(),
-          lienVisio: form.modeEvenement === "presentiel" ? "" : form.lienVisio.trim(),
+          lienVisio,
           dateDebut: form.dateDebut,
           dateFin: form.dateFin,
           nombreDeParticipant: Number(form.nombreDeParticipant),
@@ -256,26 +263,30 @@ export default function AjouterEvenement() {
             >
               <Stethoscope size={16} /> Spécialités / Catégories *
             </p>
-            <div className="flex flex-wrap gap-2 rounded-3xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+            <div className="grid gap-2 rounded-2xl border border-[#E6E1D5] bg-[#FAF8F5] p-4 sm:grid-cols-2 md:grid-cols-3">
               {SPECIALITES.map((specialite) => {
                 const active = form.specialites.includes(specialite);
                 return (
-                  <button
+                  <label
                     key={specialite}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => toggleSpecialite(specialite)}
-                    className={`rounded-full px-3 py-2 text-sm transition ${
+                    className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${
                       active
-                        ? "bg-[#0F3D3E] font-semibold text-white"
-                        : "text-[#181919] hover:bg-[#0F3D3E]/10"
+                        ? "border-[#0F3D3E] bg-[#0F3D3E] font-semibold text-white"
+                        : "border-[#E6E1D5] bg-white text-[#181919] hover:border-[#0F3D3E]"
                     }`}
                   >
+                    <input
+                      type="checkbox"
+                      checked={active}
+                      onChange={() => toggleSpecialite(specialite)}
+                      className="h-4 w-4 shrink-0 accent-[#D4AF37]"
+                    />
                     {specialite}
-                  </button>
+                  </label>
                 );
               })}
             </div>
+            <p className="mt-1 text-xs text-[#737873]">{form.specialites.length} spécialité(s) sélectionnée(s)</p>
             {errors.specialites && <p className="mt-1 text-xs text-red-600">{errors.specialites}</p>}
           </div>
 
@@ -337,16 +348,9 @@ export default function AjouterEvenement() {
           )}
 
           {form.modeEvenement !== "presentiel" && (
-            <Field label="Lien de visioconférence" error={errors.lienVisio}>
-              <input
-                type="url"
-                name="lienVisio"
-                placeholder="https://meet.google.com/..."
-                value={form.lienVisio}
-                onChange={handleChange}
-                className={inputClass}
-              />
-            </Field>
+            <p className="rounded-xl bg-[#EBF3F0] px-4 py-3 text-sm text-[#2A6B59]">
+              Le lien Google Meet sera généré automatiquement lors de la création.
+            </p>
           )}
 
           <div className="grid gap-5 sm:grid-cols-2">

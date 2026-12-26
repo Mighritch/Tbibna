@@ -1066,14 +1066,14 @@ HTML;
             $certificat = $this->certificatRepo->findOneByEvenementAndEmail($e, $email);
         }
 
-        $peutVoirRib = $userId !== null
+        $peutVoirDetails = $userId !== null
             && ($isMine
                 || $this->isGranted('ROLE_ADMIN')
                 || ($e->getStatut() === Evenement::STATUT_ACCEPTE
                     && $this->isRoleAllowedForPublicCible($e->getPublicCible())));
 
         return [
-            'rib' => $peutVoirRib && $e->getPrix() > 0 ? $e->getRib() : null,
+            'rib' => $peutVoirDetails && $e->getPrix() > 0 ? $e->getRib() : null,
             'id' => $e->getId(),
             'titre' => $e->getTitre(),
             'typeEvenement' => $e->getTypeEvenement(),
@@ -1089,7 +1089,7 @@ HTML;
             'dateLimiteInscription' => $this->atom($e->getDateLimiteInscription()),
             'duree' => $e->getDuree(),
             'localisation' => $e->getLocalisation(),
-            'lienVisio' => $isMine || $isInscrit || $this->isGranted('ROLE_ADMIN') ? $e->getLienVisio() : null,
+            'lienVisio' => ($peutVoirDetails || $isInscrit) && $e->getModeEvenement() !== Evenement::MODE_PRESENTIEL ? $e->getLienVisio() : null,
             'nombreDeParticipant' => $e->getNombreDeParticipant(),
             'nombreInscrits' => $e->getNombreInscrits(),
             'placesRestantes' => $e->getPlacesRestantes(),
