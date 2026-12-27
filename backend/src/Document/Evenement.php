@@ -528,6 +528,19 @@ class Evenement
         return true;
     }
 
+    /**
+     * Modes de paiement acceptés : les évènements online et hybrides
+     * se paient uniquement par carte bancaire ou par virement.
+     */
+    public function getModesPaiementAutorises(): array
+    {
+        if (in_array($this->modeEvenement, [self::MODE_ONLINE, self::MODE_HYBRIDE], true)) {
+            return [self::PAIEMENT_CARTE, self::PAIEMENT_VIREMENT];
+        }
+
+        return array_keys(self::MODES_PAIEMENT);
+    }
+
     public function getModePaiement(?string $userId): ?string
     {
         return $userId === null ? null : ($this->modesPaiement[$userId] ?? null);

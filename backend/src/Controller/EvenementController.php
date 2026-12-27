@@ -155,8 +155,12 @@ class EvenementController extends AbstractController
             $payload = $this->readJson($request) ?? [];
             $modePaiement = $payload['modePaiement'] ?? null;
 
-            if (!is_string($modePaiement) || !isset(Evenement::MODES_PAIEMENT[$modePaiement])) {
-                return $this->error('Veuillez choisir un mode de paiement : espèces, carte bancaire ou virement.', 422);
+            $modesAutorises = $evenement->getModesPaiementAutorises();
+
+            if (!is_string($modePaiement) || !in_array($modePaiement, $modesAutorises, true)) {
+                $libelles = array_map(fn (string $m) => Evenement::MODES_PAIEMENT[$m], $modesAutorises);
+
+                return $this->error(sprintf('Modes de paiement acceptés pour cet évènement : %s.', implode(', ', $libelles)), 422);
             }
 
             if ($modePaiement === Evenement::PAIEMENT_CARTE) {

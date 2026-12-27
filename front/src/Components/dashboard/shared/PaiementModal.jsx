@@ -17,6 +17,12 @@ export default function PaiementModal({ formation, onClose, onConfirm }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // Évènements online ou hybrides : pas de paiement en espèces
+  const sansEspeces = ["online", "hybride"].includes(formation.modeEvenement);
+  const methodes = METHODES.filter(
+    ([value]) => !(value === "espece" && sansEspeces) && !(value === "virement" && !formation.rib)
+  );
+
   const change = (key) => (e) => setCarte((prev) => ({ ...prev, [key]: e.target.value }));
 
   const validerCarte = () => {
@@ -70,7 +76,7 @@ export default function PaiementModal({ formation, onClose, onConfirm }) {
         <p className="mt-4 text-2xl font-bold text-[#0F3D3E]">{Number(formation.prix).toFixed(2)} DT</p>
 
         <div className="mt-4 grid gap-2">
-          {METHODES.filter(([value]) => value !== "virement" || formation.rib).map(([value, label, Icon]) => (
+          {methodes.map(([value, label, Icon]) => (
             <label
               key={value}
               className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold text-[#0F3D3E] ${
