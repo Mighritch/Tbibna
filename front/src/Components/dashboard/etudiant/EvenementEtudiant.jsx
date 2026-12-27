@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import CarteLocalisation from "../shared/CarteLocalisation";
 import {
-  Search, MapPin, Users, Clock, CalendarDays, ArrowUpDown, User as UserIcon, Heart,
+  Search, Users, Clock, CalendarDays, ArrowUpDown, User as UserIcon, Heart,
   ChevronLeft, ChevronRight, Stethoscope, Tag, CheckCircle2, UserPlus, Eye, X,
   FileText, Target, ListChecks, AlertCircle, Star, Award, Printer, Download, Monitor,
   Video,
@@ -557,7 +558,7 @@ export default function EvenementsEtudiant() {
                   )}
                   <li className="flex items-center gap-2"><Clock size={15} className="text-[#2A6B59]" /> {e.duree} h</li>
                   {e.localisation && (
-                    <li className="flex items-center gap-2"><MapPin size={15} className="text-[#2A6B59]" /> {e.localisation}</li>
+                    <li><CarteLocalisation adresse={e.localisation} /></li>
                   )}
                   {e.lienVisio && (
                     <li className="flex items-center gap-2">
@@ -672,7 +673,6 @@ export default function EvenementsEtudiant() {
               },
               { label: "Durée", icon: Clock, value: `${selected.duree ?? ""} h` },
               { label: "Mode", icon: Monitor, value: modeLabel(selected) || "—" },
-              selected.localisation && { label: "Lieu", icon: MapPin, value: selected.localisation },
               selected.lienVisio && {
                 label: "Visioconférence",
                 icon: Video,
@@ -709,6 +709,11 @@ export default function EvenementsEtudiant() {
                 </div>
               ))}
           </div>
+          {selected.localisation && (
+            <div className="mt-4 text-sm text-[#4A4D4A]">
+              <CarteLocalisation key={selected.id} adresse={selected.localisation} ouverte />
+            </div>
+          )}
           {starRating(selected)}
 
           <div className="mt-6 space-y-5">

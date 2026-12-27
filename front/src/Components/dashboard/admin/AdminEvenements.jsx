@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import CarteLocalisation from "../shared/CarteLocalisation";
 import { Link } from "react-router-dom";
 import {
   Check,
   X,
   Calendar,
-  MapPin,
   Video,
   Users,
   Clock,
@@ -361,10 +361,8 @@ export default function AdminEvenements() {
                         <Clock size={15} /> {e.duree} h
                       </li>
                       {e.localisation && (
-                        <li className="flex items-center gap-2">
-                          <MapPin size={15} /> {e.localisation}
-                        </li>
-                      )}
+                    <li><CarteLocalisation adresse={e.localisation} /></li>
+                  )}
                       {e.lienVisio && (
                         <li className="flex items-center gap-2">
                           <Video size={15} />

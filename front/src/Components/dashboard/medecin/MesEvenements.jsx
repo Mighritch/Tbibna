@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import CarteLocalisation from "../shared/CarteLocalisation";
 import { Link } from "react-router-dom";
 import {
-  Plus, Search, ArrowUpDown, MapPin, Users, Clock, CalendarDays, CheckCircle2, XCircle, Hourglass,
+  Plus, Search, ArrowUpDown, Users, Clock, CalendarDays, CheckCircle2, XCircle, Hourglass,
   Pencil, Trash2, Eye, Heart, UserCheck, UserPlus, ChevronLeft, ChevronRight, Tag, Stethoscope,
   CalendarCog, X, AlertCircle, Star, Award, Printer, Download, Monitor, Video,
 } from "lucide-react";
@@ -740,7 +741,7 @@ export default function MesEvenements() {
                   )}
                   <li className="flex items-center gap-2"><Clock size={15} className="text-[#2A6B59]" /> {e.duree} h</li>
                   {e.localisation && (
-                    <li className="flex items-center gap-2"><MapPin size={15} className="text-[#2A6B59]" /> {e.localisation}</li>
+                    <li><CarteLocalisation adresse={e.localisation} /></li>
                   )}
                   {e.lienVisio && (
                     <li className="flex items-center gap-2">
@@ -1048,7 +1049,12 @@ export default function MesEvenements() {
               {renderField("dateFin", "Date et heure de fin", { type: "datetime-local" })}
             </div>
             {renderField("dateLimiteInscription", "Date limite d'inscription (optionnelle)", { type: "datetime-local" })}
-            {editForm.modeEvenement !== "online" && renderField("localisation", "Localisation")}
+            {editForm.modeEvenement !== "online" && (
+              <div className="space-y-2 text-sm text-[#4A4D4A]">
+                {renderField("localisation", "Localisation")}
+                <CarteLocalisation adresse={editForm.localisation} />
+              </div>
+            )}
             {editForm.modeEvenement !== "presentiel" && (
               <p className="rounded-xl bg-[#EBF3F0] px-4 py-3 text-sm text-[#2A6B59]">
                 {editForm.lienVisio || "Le lien Google Meet sera généré automatiquement à l'enregistrement."}
