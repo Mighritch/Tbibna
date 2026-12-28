@@ -108,6 +108,10 @@ class Formation
     #[ODM\Field(type: "collection")]
     private array $avis = [];
 
+    /** E-mails des auteurs dont l'avis est masqué (conservé même s'ils suppriment puis republient) */
+    #[ODM\Field(type: "collection")]
+    private array $avisMasques = [];
+
     #[ODM\Field(type: "collection")]
     private array $paiements = [];
 
@@ -525,6 +529,30 @@ class Formation
         );
 
         return count($this->avis) < $initialCount;
+    }
+
+    public function isAvisMasque(?string $userIdentifier): bool
+    {
+        return $userIdentifier !== null && in_array($userIdentifier, $this->avisMasques, true);
+    }
+
+    public function masquerAvis(string $userIdentifier, bool $masque): void
+    {
+        $autres = array_values(array_filter($this->avisMasques, fn(string $id) => $id !== $userIdentifier));
+        $this->avisMasques = $masque ? [...$autres, $userIdentifier] : $autres;
+    }
+
+    public function signalerAvis(string $userIdentifier, string $motif): bool
+    {
+        foreach ($this->avis as $index => $item) {
+            if (($item['userEmail'] ?? null) === $userIdentifier && empty($item['signale'])) {
+                $this->avis[$index]['signale'] = true;
+                $this->avis[$index]['motifSignalement'] = $motif;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function getNombreAvis(): int

@@ -6,6 +6,7 @@ import {
   UserPlus, CheckCircle2, Check, Mail, MessageSquare, Lock, Award,
 } from "lucide-react";
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
+import ModerationAvis from "../shared/ModerationAvis";
 import CalendrierFormations from "../shared/CalendrierFormations";
 import PaiementModal from "../shared/PaiementModal";
 import QrBilletFormationModal, { aUnBillet } from "../shared/QrBilletFormationModal";
@@ -1120,6 +1121,7 @@ export default function MesFormations() {
       {avisFormation && (
         <Modal title="Notes & Avis" subtitle={avisFormation.titre} onClose={() => setAvisFormation(null)}>
           <FormationAvisSection formation={avisFormation} onFormationUpdated={syncFormation} />
+          <ModerationAvis formation={avisFormation} onFormationUpdated={syncFormation} />
         </Modal>
       )}
 

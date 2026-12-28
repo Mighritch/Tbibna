@@ -8,6 +8,7 @@ use App\Document\User;
 use App\Repository\CertificatRepository;
 use App\Repository\FormationRepository;
 use App\Service\CertificatService;
+use App\Service\FiltreGrosMots;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -31,6 +32,7 @@ class FormationController extends AbstractController
         private FormationRepository $repository,
         private CertificatRepository $certificatRepository,
         private CertificatService $certificatService,
+        private FiltreGrosMots $filtreGrosMots,
         #[Autowire('%kernel.secret%')]
         private string $secret
     ) {}
@@ -605,6 +607,10 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Le commentaire ne doit pas dépasser 1000 caractères'], 400);
         }
 
+        if ($commentaire !== null && $this->filtreGrosMots->contientGrosMot($commentaire)) {
+            return $this->json(['error' => 'Votre avis contient des propos inappropriés. Veuillez le reformuler.'], 422);
+        }
+
         $isNew = $formation->ajouterOuModifierAvis($userIdentifier, $note, $commentaire);
 
         if ($isNew && $formation->getCreatedBy()) {
@@ -650,6 +656,69 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Aucun avis trouvé à supprimer'], 404);
         }
 
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
+    #[Route('/{id}/avis/signaler', name: 'api_formations_signaler_avis', methods: ['PATCH'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function signalerAvis(string $id, Request $request): JsonResponse
+    {
+        $formation = $this->repository->find($id);
+
+        if (!$formation) {
+            return $this->json(['error' => 'Formation non trouvée'], 404);
+        }
+        if (!$this->canManage($formation)) {
+            return $this->json(['error' => 'Accès refusé'], 403);
+        }
+
+        $data = json_decode($request->getContent(), true);
+        $email = is_array($data) ? (string) ($data['email'] ?? '') : '';
+        $motif = is_array($data) ? mb_substr(trim((string) ($data['motif'] ?? '')), 0, 300) : '';
+
+        if ($motif === '') {
+            return $this->json(['error' => 'Le motif du signalement est obligatoire'], 400);
+        }
+        if (!$formation->signalerAvis($email, $motif)) {
+            return $this->json(['error' => 'Avis introuvable ou déjà signalé'], 409);
+        }
+
+        $notification = new Notification();
+        $notification
+            ->setType('avis_signale')
+            ->setTitre('Avis signalé')
+            ->setMessage(sprintf('Un avis de %s sur la formation « %s » a été signalé. Motif : %s', $email, $formation->getTitre(), $motif))
+            ->setLien('/dashboard/admin/formations')
+            ->setDestinataireRole('ROLE_ADMIN');
+        $this->dm->persist($notification);
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
+    #[Route('/{id}/avis/masquer', name: 'api_formations_masquer_avis', methods: ['PATCH'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function masquerAvis(string $id, Request $request): JsonResponse
+    {
+        $formation = $this->repository->find($id);
+
+        if (!$formation) {
+            return $this->json(['error' => 'Formation non trouvée'], 404);
+        }
+        if (!$this->canManage($formation)) {
+            return $this->json(['error' => 'Accès refusé'], 403);
+        }
+
+        $data = json_decode($request->getContent(), true);
+        $email = is_array($data) ? (string) ($data['email'] ?? '') : '';
+
+        if (!$formation->getAvisBy($email)) {
+            return $this->json(['error' => 'Avis introuvable'], 404);
+        }
+
+        $formation->masquerAvis($email, (bool) ($data['masque'] ?? true));
         $this->dm->flush();
 
         return $this->json($this->serialize($formation));
@@ -1081,6 +1150,14 @@ class FormationController extends AbstractController
         $resolved = [];
         foreach ($rawAvis as $item) {
             $email = $item['userEmail'] ?? '';
+            $masque = $formation->isAvisMasque($email);
+            $peutModerer = $this->canManage($formation);
+
+            // Un avis masqué n'est visible que par son auteur, le créateur et l'admin
+            if ($masque && !$peutModerer && $email !== $currentUserIdentifier) {
+                continue;
+            }
+
             $user = $usersByEmail[$email] ?? null;
             $roles = $user ? $user->getRoles() : [];
 
@@ -1104,6 +1181,8 @@ class FormationController extends AbstractController
                 'createdAt'   => $item['createdAt'] ?? null,
                 'updatedAt'   => $item['updatedAt'] ?? null,
                 'isMine'      => $currentUserIdentifier !== null && $email === $currentUserIdentifier,
+                'masque'      => $masque,
+                'signale'     => $peutModerer && !empty($item['signale']),
             ];
         }
 
@@ -1198,7 +1277,7 @@ class FormationController extends AbstractController
             'moyenneNote'      => $f->getMoyenneNote(),
             'nombreAvis'       => $f->getNombreAvis(),
             'avisList'         => $canViewDetails ? $this->resolveAvisDetails($f, $userIdentifier) : [],
-            'monAvis'          => $canViewDetails ? $f->getAvisBy($userIdentifier) : null,
+            'monAvis'          => $canViewDetails ? array_diff_key($f->getAvisBy($userIdentifier) ?? [], ['signale' => 0, 'motifSignalement' => 0]) ?: null : null,
             'canRate'          => $canRate,
             'canViewDetails'   => $canViewDetails,
         ];
