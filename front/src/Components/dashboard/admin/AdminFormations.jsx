@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, Clock, Check, X, Trash2, Loader2, RefreshCw, Calendar, User, Eye, Users, Globe, AlertCircle } from "lucide-react";
+import { BookOpen, Clock, Check, X, Trash2, Loader2, RefreshCw, Calendar, User, Eye, Users, Globe, AlertCircle, Search } from "lucide-react";
 
 const API = "http://localhost:8000/api/formations";
 
@@ -18,6 +18,141 @@ const STATUT_BADGE = {
 
 const getStatut = (f) => f.statut || "en_attente";
 
+const METHODES = { carte: "Carte", virement: "Virement", espece: "Espèces" };
+
+const nomComplet = (i) => `${i.prenom || ""} ${i.nom || ""}`.trim() || i.email;
+
+function InscritsModal({ formation, onClose }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch(`${API}/${formation.id}/inscrits`, {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || "Impossible de charger les inscrits.");
+        setData(body);
+      })
+      .catch((err) => {
+        if (err.name !== "AbortError") setError(err.message);
+      });
+
+    return () => controller.abort();
+  }, [formation.id]);
+
+  const inscrits = data?.inscrits ?? [];
+  const terme = search.trim().toLowerCase();
+  const filtres = inscrits.filter((i) =>
+    `${nomComplet(i)} ${i.email}`.toLowerCase().includes(terme)
+  );
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl bg-white p-6 shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-serif text-lg font-semibold text-[#0F3D3E]">Liste des inscrits</h2>
+            <p className="text-sm text-[#737873]">
+              {formation.titre}
+              {data &&
+                ` · ${inscrits.length}${data.capaciteMax != null ? `/${data.capaciteMax}` : ""} inscrit(s)`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="rounded-lg p-1 text-[#737873] hover:bg-[#F3EFE6]"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {error ? (
+          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        ) : !data ? (
+          <div className="flex justify-center py-10">
+            <Loader2 size={22} className="animate-spin text-[#0F3D3E]" />
+          </div>
+        ) : inscrits.length === 0 ? (
+          <p className="py-10 text-center text-sm text-[#737873]">Aucun inscrit pour le moment.</p>
+        ) : (
+          <>
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] px-3 py-2">
+              <Search size={16} className="text-[#737873]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Rechercher par nom ou e-mail"
+                className="w-full bg-transparent text-sm text-[#0F3D3E] focus:outline-none"
+              />
+            </div>
+
+            <div className="mt-4 overflow-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase text-[#737873]">
+                  <tr className="border-b border-[#E6E1D5]">
+                    <th className="py-2 pr-3">Nom</th>
+                    <th className="py-2 pr-3">E-mail</th>
+                    <th className="py-2 pr-3">Profil</th>
+                    <th className="py-2">Paiement</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtres.map((i) => (
+                    <tr key={i.email} className="border-b border-[#F3EFE6] text-[#0F3D3E]">
+                      <td className="py-2 pr-3 font-medium">{nomComplet(i)}</td>
+                      <td className="py-2 pr-3">{i.email}</td>
+                      <td className="py-2 pr-3">{i.profil}</td>
+                      <td className="py-2">
+                        {i.paiement ? (
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                              i.paiement.statut === "paye"
+                                ? "bg-green-100 text-green-700"
+                                : "bg-amber-100 text-amber-700"
+                            }`}
+                          >
+                            {i.paiement.statut === "paye" ? "Payé" : "En attente"} ·{" "}
+                            {METHODES[i.paiement.methode] || i.paiement.methode}
+                          </span>
+                        ) : (
+                          <span className="text-[#737873]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {filtres.length === 0 && (
+                <p className="py-6 text-center text-sm text-[#737873]">Aucun résultat.</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminFormations() {
   const [formations, setFormations] = useState([]);
   const [tab, setTab] = useState("en_attente");
@@ -29,6 +164,7 @@ export default function AdminFormations() {
   const [refusModal, setRefusModal] = useState(null);
   const [motifRefus, setMotifRefus] = useState("");
   const [refusError, setRefusError] = useState(null);
+  const [inscritsModal, setInscritsModal] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -245,9 +381,9 @@ export default function AdminFormations() {
 
                   <p className="mt-3 line-clamp-3 text-sm text-[#737873]">{f.description}</p>
 
-                  {f.publicCible && (
+                  {f.publicCible?.length > 0 && (
                     <p className="mt-2 line-clamp-1 text-xs text-[#737873]">
-                      <span className="font-medium text-[#0F3D3E]">Public cible :</span> {f.publicCible}
+                      <span className="font-medium text-[#0F3D3E]">Public cible :</span> {[].concat(f.publicCible).join(", ")}
                     </p>
                   )}
 
@@ -310,6 +446,14 @@ export default function AdminFormations() {
                             <Eye size={14} /> Détails
                           </Link>
 
+                          <button
+                            type="button"
+                            onClick={() => setInscritsModal(f)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1D5] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#F3EFE6]"
+                          >
+                            <Users size={14} /> Inscrits ({f.nombreInscrits ?? 0})
+                          </button>
+
                           {statut !== "acceptee" && (
                             <button
                               type="button"
@@ -346,6 +490,10 @@ export default function AdminFormations() {
           </div>
         )}
       </div>
+
+      {inscritsModal && (
+        <InscritsModal formation={inscritsModal} onClose={() => setInscritsModal(null)} />
+      )}
 
       {refusModal && (
         <div
