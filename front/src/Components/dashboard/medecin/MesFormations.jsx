@@ -106,6 +106,16 @@ const toYMD = (d) => {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 };
 
+// Durée = nombre de jours (début et fin inclus) × heures par jour
+const calculerDuree = ({ dateDebut, dateFin, heureDebut, heureFin }) => {
+  if (!dateDebut || !dateFin || !heureDebut || !heureFin) return "";
+  const enMinutes = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const jours = Math.round((Date.parse(dateFin) - Date.parse(dateDebut)) / 86400000) + 1;
+  const minutes = enMinutes(heureFin) - enMinutes(heureDebut);
+  if (jours < 1 || minutes <= 0) return "";
+  return Math.max(1, Math.round((jours * minutes) / 60));
+};
+
 const toEditForm = (f) => ({
   ...Object.fromEntries(Object.entries(INITIAL_EDIT_FORM).map(([k, def]) => [k, f[k] ?? def])),
   publicCible: normalizePublics(f.publicCible),
@@ -733,8 +743,9 @@ export default function MesFormations() {
     if (dateDebut && dateFin && dateFin < dateDebut) {
       return patchEdit({ error: "La date de fin ne peut pas être antérieure à la date de début." });
     }
-    if (dateDebut && dateFin && dateDebut === dateFin && heureDebut && heureFin && heureFin <= heureDebut) {
-      return patchEdit({ error: "L'heure de fin doit être postérieure à l'heure de début." });
+    const duree = calculerDuree(form);
+    if (duree === "") {
+      return patchEdit({ error: "Vérifiez les dates et les heures : la fin doit être après le début." });
     }
 
     const rib = (form.rib || "").replace(/\s/g, "");
@@ -754,7 +765,7 @@ export default function MesFormations() {
           langue: form.langue || "Français",
           publicCible: form.publicCible,
           programme: trimOrNull(form.programme),
-          duree: Number(form.duree),
+          duree,
           capaciteMax: form.capaciteMax !== "" ? Number(form.capaciteMax) : null,
           dateDebut: dateDebut || null,
           dateFin: dateFin || null,
@@ -1286,18 +1297,21 @@ export default function MesFormations() {
               {field("programme", "Programme détaillé", { as: "textarea", rows: 5, placeholder: "Module 1 : ...\nModule 2 : ..." })}
 
               <div className={grid2}>
-                {field("duree", "Durée (heures) *", { type: "number", required: true, min: "1", placeholder: "Ex: 40" })}
+                {field("duree", "Durée (heures)", {
+                  type: "number", readOnly: true, value: calculerDuree(edit.form),
+                  title: "Calculée automatiquement : nombre de jours × heures par jour", placeholder: "Remplissez les dates et les heures",
+                })}
                 {field("capaciteMax", "Capacité maximale (places)", { type: "number", min: "1", placeholder: "Ex: 30" })}
               </div>
 
               <div className={grid2}>
-                {field("dateDebut", "Date de début", { type: "date" })}
-                {field("dateFin", "Date de fin", { type: "date", min: edit.form.dateDebut || undefined })}
+                {field("dateDebut", "Date de début *", { required: true, type: "date" })}
+                {field("dateFin", "Date de fin *", { required: true, type: "date", min: edit.form.dateDebut || undefined })}
               </div>
 
               <div className={grid2}>
-                {field("heureDebut", "Heure de début", { type: "time" })}
-                {field("heureFin", "Heure de fin", { type: "time" })}
+                {field("heureDebut", "Heure de début *", { required: true, type: "time" })}
+                {field("heureFin", "Heure de fin *", { required: true, type: "time" })}
               </div>
 
               <div className={grid2}>

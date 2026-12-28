@@ -143,7 +143,6 @@ class FormationController extends AbstractController
             ->setLangue(trim((string) ($data['langue'] ?? '')) ?: null)
             ->setPublicCible($publicsCibles)
             ->setProgramme(trim((string) ($data['programme'] ?? '')) ?: null)
-            ->setDuree((int) ($data['duree'] ?? 0))
             ->setCapaciteMax($capaciteMax)
             ->setNombreInscrits(0)
             ->setHeureDebut($heureDebut)
@@ -172,11 +171,11 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'La date de fin doit être après la date de début'], 400);
         }
 
-        if ($heureDebut && $heureFin && $formation->getDateDebut() && $formation->getDateFin()
-            && $formation->getDateDebut()->format('Y-m-d') === $formation->getDateFin()->format('Y-m-d')
-            && $heureFin <= $heureDebut) {
-            return $this->json(['error' => 'L\'heure de fin doit être après l\'heure de début'], 400);
+        $duree = $this->calculerDuree($formation);
+        if ($duree === null) {
+            return $this->json(['error' => 'Renseignez les dates et les heures : la fin doit être après le début'], 400);
         }
+        $formation->setDuree($duree);
 
         $this->dm->persist($formation);
         $this->dm->flush();
@@ -732,9 +731,6 @@ class FormationController extends AbstractController
         if (array_key_exists('heureFin', $data)) {
             $formation->setHeureFin(trim((string) $data['heureFin']) ?: null);
         }
-        if (array_key_exists('duree', $data)) {
-            $formation->setDuree((int) $data['duree']);
-        }
         if (array_key_exists('gratuit', $data)) {
             $formation->setGratuit((bool) $data['gratuit']);
         }
@@ -774,11 +770,13 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'La date de fin doit être après la date de début'], 400);
         }
 
-        if ($formation->getHeureDebut() && $formation->getHeureFin()
-            && $formation->getDateDebut() && $formation->getDateFin()
-            && $formation->getDateDebut()->format('Y-m-d') === $formation->getDateFin()->format('Y-m-d')
-            && $formation->getHeureFin() <= $formation->getHeureDebut()) {
-            return $this->json(['error' => 'L\'heure de fin doit être après l\'heure de début'], 400);
+        // Recalcul seulement si les dates ou les heures sont envoyées
+        if (array_intersect(['dateDebut', 'dateFin', 'heureDebut', 'heureFin'], array_keys($data))) {
+            $duree = $this->calculerDuree($formation);
+            if ($duree === null) {
+                return $this->json(['error' => 'Renseignez les dates et les heures : la fin doit être après le début'], 400);
+            }
+            $formation->setDuree($duree);
         }
 
         if (!$this->isGranted('ROLE_ADMIN')) {
@@ -891,6 +889,31 @@ class FormationController extends AbstractController
         $this->dm->flush();
 
         return $this->json(null, 204);
+    }
+
+    /** Nombre de jours (début et fin inclus) × heures par jour, arrondi à l'heure */
+    private function calculerDuree(Formation $f): ?int
+    {
+        $dateDebut = $f->getDateDebut();
+        $dateFin = $f->getDateFin();
+        $format = '/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
+
+        if (!$dateDebut || !$dateFin || $dateFin < $dateDebut
+            || !preg_match($format, (string) $f->getHeureDebut())
+            || !preg_match($format, (string) $f->getHeureFin())) {
+            return null;
+        }
+
+        $enMinutes = static fn(string $h): int => (int) substr($h, 0, 2) * 60 + (int) substr($h, 3, 2);
+        $minutes = $enMinutes($f->getHeureFin()) - $enMinutes($f->getHeureDebut());
+
+        if ($minutes <= 0) {
+            return null;
+        }
+
+        $jours = $dateDebut->diff($dateFin)->days + 1;
+
+        return max(1, (int) round($jours * $minutes / 60));
     }
 
     private function normalizePublicsCibles(mixed $raw): array

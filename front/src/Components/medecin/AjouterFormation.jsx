@@ -36,6 +36,16 @@ const PUBLICS_CIBLES = [
   "Médecins spécialistes",
 ];
 
+// Durée = nombre de jours (début et fin inclus) × heures par jour
+const calculerDuree = ({ dateDebut, dateFin, heureDebut, heureFin }) => {
+  if (!dateDebut || !dateFin || !heureDebut || !heureFin) return "";
+  const enMinutes = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const jours = Math.round((Date.parse(dateFin) - Date.parse(dateDebut)) / 86400000) + 1;
+  const minutes = enMinutes(heureFin) - enMinutes(heureDebut);
+  if (jours < 1 || minutes <= 0) return "";
+  return Math.max(1, Math.round((jours * minutes) / 60));
+};
+
 export default function AjouterFormation({ isAdmin = false }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -49,7 +59,6 @@ export default function AjouterFormation({ isAdmin = false }) {
     langue: "Français",
     publicCible: [],
     programme: "",
-    duree: "",
     capaciteMax: "",
     dateDebut: "",
     dateFin: "",
@@ -59,6 +68,8 @@ export default function AjouterFormation({ isAdmin = false }) {
     gratuit: false,
     objectifs: "",
   });
+
+  const duree = calculerDuree(form);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -90,6 +101,11 @@ export default function AjouterFormation({ isAdmin = false }) {
       return;
     }
 
+    if (duree === "") {
+      setError("Vérifiez les dates et les heures : la fin doit être après le début.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -102,7 +118,7 @@ export default function AjouterFormation({ isAdmin = false }) {
         },
         body: JSON.stringify({
           ...form,
-          duree: Number(form.duree),
+          duree,
           capaciteMax: form.capaciteMax !== "" ? Number(form.capaciteMax) : null,
           prix: form.gratuit ? 0 : Number(form.prix || 0),
         }),
@@ -286,17 +302,15 @@ export default function AjouterFormation({ isAdmin = false }) {
 
             <div className="grid gap-6 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Durée (heures) *</label>
+                <label className={labelClass}>Durée (heures)</label>
                 <input
                   type="number"
-                  name="duree"
-                  required
-                  min="1"
-                  value={form.duree}
-                  onChange={handleChange}
-                  className={inputClass}
-                  placeholder="Ex: 12"
+                  readOnly
+                  value={duree}
+                  className={`${inputClass} cursor-not-allowed opacity-70`}
+                  placeholder="Remplissez les dates et les heures"
                 />
+                <p className="mt-1 text-xs text-[#737873]">Calculée automatiquement : nombre de jours × heures par jour</p>
               </div>
 
               <div>
@@ -315,10 +329,11 @@ export default function AjouterFormation({ isAdmin = false }) {
 
             <div className="grid gap-6 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Date de début</label>
+                <label className={labelClass}>Date de début *</label>
                 <input
                   type="date"
                   name="dateDebut"
+                  required
                   value={form.dateDebut}
                   onChange={handleChange}
                   className={inputClass}
@@ -326,10 +341,11 @@ export default function AjouterFormation({ isAdmin = false }) {
               </div>
 
               <div>
-                <label className={labelClass}>Date de fin</label>
+                <label className={labelClass}>Date de fin *</label>
                 <input
                   type="date"
                   name="dateFin"
+                  required
                   value={form.dateFin}
                   min={form.dateDebut || undefined}
                   onChange={handleChange}
@@ -340,10 +356,11 @@ export default function AjouterFormation({ isAdmin = false }) {
 
             <div className="grid gap-6 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Heure de début</label>
+                <label className={labelClass}>Heure de début *</label>
                 <input
                   type="time"
                   name="heureDebut"
+                  required
                   value={form.heureDebut}
                   onChange={handleChange}
                   className={inputClass}
@@ -351,10 +368,11 @@ export default function AjouterFormation({ isAdmin = false }) {
               </div>
 
               <div>
-                <label className={labelClass}>Heure de fin</label>
+                <label className={labelClass}>Heure de fin *</label>
                 <input
                   type="time"
                   name="heureFin"
+                  required
                   value={form.heureFin}
                   onChange={handleChange}
                   className={inputClass}
