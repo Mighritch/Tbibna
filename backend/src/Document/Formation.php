@@ -101,6 +101,10 @@ class Formation
     #[ODM\Field(type: "collection")]
     private array $inscritsBy = [];
 
+    /** E-mails en attente d'une place, dans l'ordre d'arrivée */
+    #[ODM\Field(type: "collection")]
+    private array $listeAttente = [];
+
     #[ODM\Field(type: "collection")]
     private array $avis = [];
 
@@ -414,6 +418,7 @@ class Formation
 
         $this->inscritsBy[] = $userIdentifier;
         $this->nombreInscrits = count($this->inscritsBy);
+        $this->quitterListeAttente($userIdentifier);
         return true;
     }
 
@@ -427,6 +432,43 @@ class Formation
             array_filter($this->inscritsBy, fn(string $id) => $id !== $userIdentifier)
         );
         $this->nombreInscrits = count($this->inscritsBy);
+        return true;
+    }
+
+    public function getListeAttente(): array
+    {
+        return $this->listeAttente;
+    }
+
+    /** Position à partir de 1, ou null si l'utilisateur n'est pas dans la liste */
+    public function getPositionListeAttente(?string $userIdentifier): ?int
+    {
+        $index = array_search($userIdentifier, $this->listeAttente, true);
+
+        return $index === false ? null : $index + 1;
+    }
+
+    public function rejoindreListeAttente(string $userIdentifier): bool
+    {
+        if (!$this->isComplet()
+            || $this->isInscritBy($userIdentifier)
+            || $this->getPositionListeAttente($userIdentifier) !== null) {
+            return false;
+        }
+
+        $this->listeAttente[] = $userIdentifier;
+        return true;
+    }
+
+    public function quitterListeAttente(string $userIdentifier): bool
+    {
+        if ($this->getPositionListeAttente($userIdentifier) === null) {
+            return false;
+        }
+
+        $this->listeAttente = array_values(
+            array_filter($this->listeAttente, fn(string $id) => $id !== $userIdentifier)
+        );
         return true;
     }
 

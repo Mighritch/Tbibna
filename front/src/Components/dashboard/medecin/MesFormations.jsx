@@ -553,12 +553,12 @@ function FormationCard({
           {!f.isMine && accepted && (
             <CardBtn
               onClick={() => onInscription(f)}
-              disabled={inscribing || (!f.isInscrit && full)}
+              disabled={inscribing}
               cls={`disabled:cursor-not-allowed disabled:opacity-50 ${
                 f.isInscrit
                   ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                   : full
-                    ? "border-gray-200 bg-gray-100 text-gray-500"
+                    ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
                     : "border-[#0F3D3E] bg-[#0F3D3E] text-white hover:bg-[#082829]"
               }`}
             >
@@ -567,7 +567,12 @@ function FormationCard({
               ) : f.isInscrit ? (
                 <><CheckCircle2 size={14} /> Inscrit (Annuler)</>
               ) : full ? (
-                "Complet"
+                <>
+                  <Clock size={14} />
+                  {f.positionListeAttente
+                    ? `Quitter la liste d'attente (n°${f.positionListeAttente})`
+                    : "S'inscrire en liste d'attente"}
+                </>
               ) : (
                 <><UserPlus size={14} /> S'inscrire</>
               )}
@@ -818,7 +823,23 @@ export default function MesFormations() {
   const toggleInscription = async (f) => {
     if (busyInscription || f.isMine || f.statut !== "acceptee") return;
     const already = Boolean(f.isInscrit);
-    if (!already && isFull(f)) return alert("Cette formation est complète.");
+    if (!already && isFull(f)) {
+      setBusyInscription(f.id);
+      try {
+        const res = await api(`${API}/${f.id}/liste-attente`, {
+          method: f.positionListeAttente ? "DELETE" : "POST",
+          fallback: "Impossible de mettre à jour la liste d'attente.",
+          parse: true,
+        });
+        syncFormation(await res.json());
+      } catch (err) {
+        console.error(err);
+        alert(err.message);
+      } finally {
+        setBusyInscription(null);
+      }
+      return;
+    }
     if (!already && !f.gratuit && Number(f.prix) > 0 && f.paiement?.statut !== "paye") return setPaiementFormation(f);
 
     setBusyInscription(f.id);

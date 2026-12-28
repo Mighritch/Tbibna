@@ -439,6 +439,59 @@ class FormationController extends AbstractController
         return $this->json($this->serialize($formation));
     }
 
+    #[Route('/{id}/liste-attente', name: 'api_formations_attente_rejoindre', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function rejoindreListeAttente(string $id): JsonResponse
+    {
+        if (!$this->isGranted('ROLE_ETUDIANT') && !$this->isGranted('ROLE_MEDECIN')) {
+            return $this->json(['error' => 'Seuls les étudiants et les médecins peuvent rejoindre la liste d\'attente'], 403);
+        }
+
+        $formation = $this->repository->find($id);
+
+        if (!$formation || $formation->getStatut() !== Formation::STATUT_ACCEPTEE) {
+            return $this->json(['error' => 'Formation non trouvée ou non validée'], 404);
+        }
+
+        $userIdentifier = $this->getUser()->getUserIdentifier();
+
+        if ($formation->getCreatedBy() === $userIdentifier) {
+            return $this->json(['error' => 'Vous ne pouvez pas vous inscrire à votre propre formation'], 400);
+        }
+        if ($formation->isInscritBy($userIdentifier)) {
+            return $this->json(['error' => 'Vous êtes déjà inscrit à cette formation'], 409);
+        }
+        if (!$formation->isComplet()) {
+            return $this->json(['error' => 'Des places sont disponibles : inscrivez-vous directement'], 400);
+        }
+        if (!$formation->rejoindreListeAttente($userIdentifier)) {
+            return $this->json(['error' => 'Vous êtes déjà sur la liste d\'attente'], 409);
+        }
+
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
+    #[Route('/{id}/liste-attente', name: 'api_formations_attente_quitter', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function quitterListeAttente(string $id): JsonResponse
+    {
+        $formation = $this->repository->find($id);
+
+        if (!$formation) {
+            return $this->json(['error' => 'Formation non trouvée'], 404);
+        }
+
+        if (!$formation->quitterListeAttente($this->getUser()->getUserIdentifier())) {
+            return $this->json(['error' => 'Vous n\'êtes pas sur la liste d\'attente'], 400);
+        }
+
+        $this->dm->flush();
+
+        return $this->json($this->serialize($formation));
+    }
+
     #[Route('/{id}/certificat', name: 'api_formations_certificat_pdf', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function downloadCertificat(string $id): Response
@@ -497,9 +550,13 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Vous n\'êtes pas inscrit à cette formation'], 400);
         }
 
+        $etaitComplet = $formation->isComplet();
         $formation->desinscrire($userIdentifier);
         if (($formation->getPaiementBy($userIdentifier)['statut'] ?? null) !== Formation::PAIEMENT_PAYE) {
             $formation->supprimerPaiement($userIdentifier);
+        }
+        if ($etaitComplet) {
+            $this->notifierPlaceDisponible($formation);
         }
         $this->dm->flush();
 
@@ -616,6 +673,8 @@ class FormationController extends AbstractController
         if (!is_array($data)) {
             return $this->json(['error' => 'Données invalides'], 400);
         }
+
+        $etaitComplet = $formation->isComplet();
 
         if (array_key_exists('titre', $data)) {
             $titre = trim((string) $data['titre']);
@@ -736,6 +795,10 @@ class FormationController extends AbstractController
             $this->dm->persist($notification);
         }
 
+        if ($etaitComplet) {
+            $this->notifierPlaceDisponible($formation);
+        }
+
         $this->dm->flush();
 
         return $this->json($this->serialize($formation));
@@ -803,6 +866,7 @@ class FormationController extends AbstractController
 
         if ($statut === Formation::STATUT_ACCEPTEE && $ancienStatut !== Formation::STATUT_ACCEPTEE) {
             $this->notifierPublicationFormation($formation, $createurUserId);
+            $this->notifierPlaceDisponible($formation);
         }
 
         $this->dm->flush();
@@ -870,6 +934,33 @@ class FormationController extends AbstractController
         }
 
         $this->dm->persist($notifMedecins);
+    }
+
+    /** Prévient toute la liste d'attente ; le premier qui s'inscrit obtient la place. */
+    private function notifierPlaceDisponible(Formation $formation): void
+    {
+        $emails = $formation->getListeAttente();
+
+        if (empty($emails)
+            || $formation->isComplet()
+            || $formation->getStatut() !== Formation::STATUT_ACCEPTEE) {
+            return;
+        }
+
+        $users = $this->dm->getRepository(User::class)->findBy(['email' => ['$in' => $emails]]);
+
+        foreach ($users as $user) {
+            $espace = in_array('ROLE_MEDECIN', $user->getRoles(), true) ? 'medecin' : 'etudiant';
+
+            $notification = new Notification();
+            $notification
+                ->setType('place_disponible_formation')
+                ->setTitre('Une place s\'est libérée')
+                ->setMessage(sprintf('Une place est disponible pour la formation « %s ». Inscrivez-vous vite : premier arrivé, premier servi.', $formation->getTitre()))
+                ->setLien('/dashboard/' . $espace . '/formations')
+                ->setDestinataireUserId((string) $user->getId());
+            $this->dm->persist($notification);
+        }
     }
 
     private function canViewDetails(Formation $f): bool
@@ -1073,6 +1164,8 @@ class FormationController extends AbstractController
             'isMine'           => $isMine,
             'isFavori'         => $f->isFavoriBy($userIdentifier),
             'isInscrit'        => $isInscrit,
+            'positionListeAttente' => $f->getPositionListeAttente($userIdentifier),
+            'nombreListeAttente'   => count($f->getListeAttente()),
             'paiement'         => $f->getPaiementBy($userIdentifier),
             'billetUrl'        => $isInscrit ? $this->construireBilletUrl($f, $userIdentifier) : null,
             'paiementValide'   => $isInscrit && $f->hasPaiementValide($userIdentifier),

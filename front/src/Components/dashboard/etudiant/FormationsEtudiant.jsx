@@ -287,8 +287,15 @@ function InscriptionButton({ f, busy, onClick, variant }) {
       : "border border-red-200 bg-red-50 text-red-600 hover:bg-red-100";
     content = card ? <><CheckCircle2 size={15} /> Inscrit (Annuler)</> : "Se désinscrire";
   } else if (complet) {
-    cls = "bg-gray-200 text-gray-500";
-    content = card ? "Complet" : "Formation complète";
+    cls = "border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100";
+    content = (
+      <>
+        <Clock size={card ? 15 : 16} />
+        {f.positionListeAttente
+          ? `Quitter la liste d'attente (n°${f.positionListeAttente})`
+          : "S'inscrire en liste d'attente"}
+      </>
+    );
   } else {
     cls = "bg-[#0F3D3E] text-white hover:bg-[#082829]";
     content = (
@@ -302,7 +309,7 @@ function InscriptionButton({ f, busy, onClick, variant }) {
     <button
       type="button"
       onClick={onClick}
-      disabled={busy || (!f.isInscrit && complet)}
+      disabled={busy}
       className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
         card ? "flex-1 px-4 py-2.5 text-xs" : "gap-2 px-5 py-2.5 text-sm"
       } ${cls}`}
@@ -677,7 +684,29 @@ export default function FormationsEtudiant() {
 
     const isAlreadyInscrit = Boolean(formation.isInscrit);
     if (!isAlreadyInscrit && isFull(formation)) {
-      alert("Cette formation est complète.");
+      await withBusy(setInscribingIds, formation.id, async () => {
+        try {
+          const res = await request(
+            `/${formation.id}/liste-attente`,
+            formation.positionListeAttente ? "DELETE" : "POST"
+          );
+          if (res.status === 401) throw new Error("Veuillez vous connecter pour rejoindre la liste d'attente.");
+          if (!res.ok) {
+            let msg = "Impossible de mettre à jour la liste d'attente.";
+            try {
+              const errData = await res.json();
+              msg = errData.error || errData.message || msg;
+            } catch (parseErr) {
+              console.error(parseErr);
+            }
+            throw new Error(msg);
+          }
+          syncFormationState(await res.json());
+        } catch (err) {
+          console.error(err);
+          alert(err.message);
+        }
+      });
       return;
     }
     if (!isAlreadyInscrit && !formation.gratuit && getPrix(formation) > 0 && formation.paiement?.statut !== "paye") {
