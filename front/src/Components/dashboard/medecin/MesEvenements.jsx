@@ -261,6 +261,11 @@ function StarRating({ evenement, disabled, hoverValue, onHover, onRate, onDelete
           </div>
         )}
       </div>
+      {evenement.isInscrit && evenement.paiementRequis && !evenement.paiementConfirme && (
+        <p className="mt-1 text-[11px] text-amber-700">
+          Vous pourrez donner votre avis après la confirmation de votre paiement.
+        </p>
+      )}
       {peutNoter && (
         <p className="mt-1 text-[11px] text-[#737873]">
           {maNote ? `Votre note : ${maNote} / 5` : "Cliquez sur une étoile pour noter cet évènement"}

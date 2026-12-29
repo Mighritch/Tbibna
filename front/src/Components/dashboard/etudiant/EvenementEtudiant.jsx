@@ -153,6 +153,11 @@ function StarRating({ evenement, disabled, hoverValue, onHover, onRate, onDelete
           </div>
         )}
       </div>
+      {evenement.isInscrit && evenement.paiementRequis && !evenement.paiementConfirme && (
+        <p className="mt-1 text-[11px] text-amber-700">
+          Vous pourrez donner votre avis après la confirmation de votre paiement.
+        </p>
+      )}
       {peutNoter && (
         <p className="mt-1 text-[11px] text-[#737873]">
           {maNote ? `Votre note : ${maNote} / 5` : "Cliquez sur une étoile pour noter cet évènement"}
@@ -326,6 +331,8 @@ export default function EvenementsEtudiant() {
       },
       message: "Impossible de mettre à jour votre inscription.",
       success: (d) => {
+        if (d.isInscrit && d.paiementRequis && !d.paiementConfirme)
+          return `Vous êtes inscrit à « ${d.titre} ». Paiement en attente de confirmation par le médecin organisateur.`;
         return d.isInscrit
           ? `Vous êtes inscrit à « ${d.titre} ». Votre attestation d'inscription (${d.attestationNumero ?? ""}) a été générée.`
           : `Votre inscription à « ${d.titre} » a été annulée.`;
@@ -349,7 +356,7 @@ export default function EvenementsEtudiant() {
     replaceEvent(data);
     setPaiementEvent(null);
     if (data.isInscrit && ["especes", "virement"].includes(data.modePaiement)) setQrEvent(data);
-    setSuccessMessage(`Vous êtes inscrit à « ${data.titre} ». Votre attestation d'inscription (${data.attestationNumero ?? ""}) a été générée.`);
+    setSuccessMessage(`Vous êtes inscrit à « ${data.titre} ». Paiement en attente de confirmation par le médecin organisateur.`);
   };
 
   const handleNoter = (ev, note) =>
@@ -403,7 +410,7 @@ export default function EvenementsEtudiant() {
     const status = getInscriptionStatus(e);
     return (
       <>
-        {e.isInscrit && e.attestationNumero && (
+        {e.isInscrit && e.attestationNumero && (!e.paiementRequis || e.paiementConfirme) && (
           <button type="button" onClick={() => openAttestation(e)}
             className={`${actionBtn} border border-[#D4AF37]/50 bg-[#FAF6E8] text-[#0F3D3E] transition hover:bg-[#D4AF37] hover:text-white`}>
             <Award size={16} /> Attestation
@@ -581,7 +588,12 @@ export default function EvenementsEtudiant() {
                       {e.modePaiement === "carte" && e.carteDerniers4 ? ` (•••• ${e.carteDerniers4})` : ""}
                     </li>
                   )}
-                  {e.isInscrit && ["especes", "virement"].includes(e.modePaiement) && (
+                  {e.isInscrit && e.paiementRequis && (
+                    <li className={`font-semibold ${e.paiementConfirme ? "text-emerald-700" : "text-amber-700"}`}>
+                      {e.paiementConfirme ? "Paiement confirmé" : "Paiement en attente de confirmation"}
+                    </li>
+                  )}
+                  {e.isInscrit && !e.paiementConfirme && ["especes", "virement"].includes(e.modePaiement) && (
                     <li>
                       <button type="button" onClick={() => setQrEvent(e)}
                         className="font-semibold text-[#0F3D3E] underline">
@@ -693,6 +705,11 @@ export default function EvenementsEtudiant() {
               },
               selected.auteurNom && { label: "Organisé par", icon: UserIcon, value: selected.auteurNom },
               selected.rib && { label: "RIB bancaire", icon: FileText, wide: true, value: selected.rib },
+              selected.isInscrit && selected.paiementRequis && {
+                label: "Statut du paiement",
+                icon: CheckCircle2,
+                value: selected.paiementConfirme ? "Confirmé" : "En attente de confirmation",
+              },
               selected.isInscrit && selected.modePaiement && {
                 label: "Mode de paiement",
                 icon: CheckCircle2,

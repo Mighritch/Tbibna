@@ -355,6 +355,10 @@ class EvenementController extends AbstractController
             return $this->error('Vous devez être inscrit à cet évènement pour le noter.', 403);
         }
 
+        if (!$evenement->isPaiementConfirme($userId)) {
+            return $this->error('Votre paiement doit être confirmé par le médecin organisateur pour donner votre avis.', 403);
+        }
+
         if (($data = $this->readJson($request)) === null) {
             return $this->error('JSON invalide.', 400);
         }
@@ -1206,7 +1210,8 @@ HTML;
                 && $this->isParticipant()
                 && !$isMine
                 && $e->getStatut() === Evenement::STATUT_ACCEPTE
-                && $isInscrit,
+                && $isInscrit
+                && $e->isPaiementConfirme($userId),
         ];
     }
 }
