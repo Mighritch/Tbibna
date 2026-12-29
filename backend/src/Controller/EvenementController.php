@@ -5,9 +5,11 @@ namespace App\Controller;
 use App\Document\Certificat;
 use App\Document\Etudiant;
 use App\Document\Evenement;
+use App\Document\MessageEvenement;
 use App\Document\Notification;
 use App\Repository\CertificatRepository;
 use App\Repository\EvenementRepository;
+use App\Repository\MessageEvenementRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -476,6 +478,55 @@ class EvenementController extends AbstractController
         ]);
     }
 
+    #[Route('/evenements/{id}/messages', name: 'api_evenement_messages', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function messages(string $id, EvenementRepository $repo, MessageEvenementRepository $messages): JsonResponse
+    {
+        if (!$evenement = $repo->find($id)) {
+            return $this->notFound();
+        }
+
+        $userId = $this->currentUserId();
+
+        if (!$evenement->peutAccederDiscussion($userId)) {
+            return $this->error('Vous n\'avez pas accès à cette discussion.', 403);
+        }
+
+        return $this->json(array_map(
+            fn (MessageEvenement $m) => $this->serializeMessage($m, $evenement, $userId),
+            $messages->findDerniers($id)
+        ));
+    }
+
+    #[Route('/evenements/{id}/messages', name: 'api_evenement_envoyer_message', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function envoyerMessage(string $id, Request $request, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    {
+        if (!$evenement = $repo->find($id)) {
+            return $this->notFound();
+        }
+
+        [$userId, $userNom] = $this->auteur();
+
+        if (!$evenement->peutAccederDiscussion($userId)) {
+            return $this->error('Vous n\'avez pas accès à cette discussion.', 403);
+        }
+
+        $contenu = $this->readJson($request)['contenu'] ?? null;
+        $contenu = is_string($contenu) ? trim($contenu) : '';
+
+        if ($contenu === '' || mb_strlen($contenu) > 1000) {
+            return $this->error('Le message doit contenir entre 1 et 1000 caractères.', 422);
+        }
+
+        $prefixe = $this->isGranted('ROLE_MEDECIN') ? 'Dr. ' : '';
+        $message = new MessageEvenement($id, $userId, $prefixe . $userNom, $contenu);
+        $dm->persist($message);
+        $dm->flush();
+
+        return $this->json($this->serializeMessage($message, $evenement, $userId), 201);
+    }
+
     #[Route('/evenements/{id}', name: 'api_evenement_show', methods: ['GET'])]
     public function show(string $id, EvenementRepository $repo): JsonResponse
     {
@@ -576,6 +627,10 @@ class EvenementController extends AbstractController
             return $this->error('Vous ne pouvez supprimer que vos propres évènements.', 403);
         }
 
+        foreach ($dm->getRepository(MessageEvenement::class)->findBy(['evenementId' => $id]) as $message) {
+            $dm->remove($message);
+        }
+
         $dm->remove($evenement);
         $dm->flush();
 
@@ -674,6 +729,18 @@ class EvenementController extends AbstractController
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $this->currentUserId()));
+    }
+
+    private function serializeMessage(MessageEvenement $m, Evenement $evenement, string $userId): array
+    {
+        return [
+            'id' => $m->getId(),
+            'auteurNom' => $m->getAuteurNom(),
+            'contenu' => $m->getContenu(),
+            'creeLe' => $this->atom($m->getCreeLe()),
+            'estMoi' => $m->getAuteurId() === $userId,
+            'estOrganisateur' => $m->getAuteurId() === $evenement->getAuteurId(),
+        ];
     }
 
     private function validerCarte(mixed $carte): array
@@ -1186,6 +1253,7 @@ HTML;
             'isMine' => $isMine,
             'isFavori' => $e->isFavoriBy($userId),
             'isInscrit' => $isInscrit,
+            'peutDiscuter' => $e->peutAccederDiscussion($userId),
             'modePaiement' => $e->getModePaiement($userId),
             'carteDerniers4' => $e->getDetailsPaiementCarte($userId)['derniers4'] ?? null,
             'attestationId' => $certificat?->getId(),

@@ -7,6 +7,7 @@ import {
   Video,
 } from "lucide-react";
 import PaiementModal from "../shared/PaiementModal";
+import ChatEvenement from "../shared/ChatEvenement";
 import QrPaiementModal from "../shared/QrPaiementModal";
 import CalendrierInscriptions from "../shared/CalendrierInscription";
 
@@ -189,6 +190,7 @@ export default function EvenementsEtudiant() {
   const [attestationModal, setAttestationModal] = useState(null);
   const [paiementEvent, setPaiementEvent] = useState(null);
   const [qrEvent, setQrEvent] = useState(null);
+  const [chatEvent, setChatEvent] = useState(null);
   const [showCalendar, setShowCalendar] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
@@ -410,6 +412,12 @@ export default function EvenementsEtudiant() {
     const status = getInscriptionStatus(e);
     return (
       <>
+        {e.peutDiscuter && (
+          <button type="button" onClick={() => setChatEvent(e)}
+            className={`${actionBtn} border border-[#2A6B59]/25 bg-white text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white`}>
+            Discussion
+          </button>
+        )}
         {e.isInscrit && e.attestationNumero && (!e.paiementRequis || e.paiementConfirme) && (
           <button type="button" onClick={() => openAttestation(e)}
             className={`${actionBtn} border border-[#D4AF37]/50 bg-[#FAF6E8] text-[#0F3D3E] transition hover:bg-[#D4AF37] hover:text-white`}>
@@ -828,6 +836,7 @@ export default function EvenementsEtudiant() {
       {paiementEvent && (
         <PaiementModal formation={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
       )}
+      {chatEvent && <ChatEvenement evenement={chatEvent} onClose={() => setChatEvent(null)} />}
       {qrEvent && <QrPaiementModal evenement={qrEvent} onClose={() => setQrEvent(null)} />}
 
     </div>

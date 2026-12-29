@@ -629,6 +629,17 @@ class Evenement
         $this->paiementsConfirmes[$userId] = (new \DateTime())->format(\DateTimeInterface::ATOM);
     }
 
+    /** Discussion : le créateur et les inscrits (paiement confirmé si payant). */
+    public function peutAccederDiscussion(?string $userId): bool
+    {
+        if ($userId === null) {
+            return false;
+        }
+
+        return $this->auteurId === $userId
+            || ($this->isInscritBy($userId) && $this->isPaiementConfirme($userId));
+    }
+
     public function getRib(): ?string
     {
         return $this->rib;

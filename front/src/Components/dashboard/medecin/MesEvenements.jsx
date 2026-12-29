@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { chargerGoogle, creerLienMeet } from "../../../utils/googleMeet";
 import PaiementModal from "../shared/PaiementModal";
+import ChatEvenement from "../shared/ChatEvenement";
 import QrPaiementModal from "../shared/QrPaiementModal";
 import CalendrierInscriptions from "../shared/CalendrierInscription";
 
@@ -301,6 +302,7 @@ export default function MesEvenements() {
   const [attestationModal, setAttestationModal] = useState(null);
   const [paiementEvent, setPaiementEvent] = useState(null);
   const [qrEvent, setQrEvent] = useState(null);
+  const [chatEvent, setChatEvent] = useState(null);
   const [showCalendar, setShowCalendar] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
 
@@ -874,6 +876,12 @@ export default function MesEvenements() {
                     </button>
                   )
                 )}
+                {e.peutDiscuter && (
+                  <button type="button" onClick={() => setChatEvent(e)}
+                    className={`${actionBtn} border border-[#2A6B59]/25 bg-white text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white`}>
+                    Discussion
+                  </button>
+                )}
                 <Link to={`/dashboard/medecin/evenements/${e.id}`}
                   className={`${actionBtn} border border-[#2A6B59]/25 bg-[#EBF3F0]/60 text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white`}>
                   <Eye size={14} /> Détails
@@ -1154,6 +1162,7 @@ export default function MesEvenements() {
       {paiementEvent && (
         <PaiementModal formation={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
       )}
+      {chatEvent && <ChatEvenement evenement={chatEvent} onClose={() => setChatEvent(null)} />}
       {qrEvent && <QrPaiementModal evenement={qrEvent} onClose={() => setQrEvent(null)} />}
 
     </div>
