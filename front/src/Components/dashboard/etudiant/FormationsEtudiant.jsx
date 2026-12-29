@@ -635,6 +635,36 @@ export default function FormationsEtudiant() {
     };
   }, []);
 
+  // Affiche l'avis et le chat dès que le paiement est confirmé, sans recharger la page
+  const attentePaiement = formations.some((f) => f.isInscrit && !f.paiementValide);
+  useEffect(() => {
+    if (!attentePaiement) return;
+    let actif = true;
+    const actualiser = async () => {
+      try {
+        const res = await request("");
+        if (!res.ok) return;
+        const data = (await res.json()).filter((f) => f.statut === "acceptee");
+        if (!actif) return;
+        setFormations(data);
+        // La fenêtre ouverte n'est remplacée que si l'accès change, pour ne pas effacer une saisie
+        setSelectedFormation((prev) => {
+          const maj = prev && data.find((f) => f.id === prev.id);
+          return maj && maj.paiementValide !== prev.paiementValide ? maj : prev;
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const minuteur = setInterval(actualiser, 10000);
+    window.addEventListener("focus", actualiser);
+    return () => {
+      actif = false;
+      clearInterval(minuteur);
+      window.removeEventListener("focus", actualiser);
+    };
+  }, [attentePaiement]);
+
   const syncFormationState = (updated) => {
     setFormations((prev) => prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
     setSelectedFormation((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));

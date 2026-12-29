@@ -283,7 +283,7 @@ class FormationController extends AbstractController
             $notification
                 ->setType('paiement_formation_confirme')
                 ->setTitre('Paiement confirmé')
-                ->setMessage(sprintf('Votre paiement pour la formation « %s » a été confirmé.', $formation->getTitre()))
+                ->setMessage(sprintf('Votre paiement pour la formation « %s » a été confirmé. Vous pouvez maintenant donner votre avis et discuter dans le chat du groupe.', $formation->getTitre()))
                 ->setLien($estMedecin ? '/dashboard/medecin/formations' : '/dashboard/etudiant/formations')
                 ->setDestinataireUserId((string) $participant->getId());
             $this->dm->persist($notification);
