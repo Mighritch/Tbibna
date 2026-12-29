@@ -43,6 +43,28 @@ const INITIAL = {
   rib: "",
 };
 
+// Même règle que le serveur (Evenement.php) :
+// nombre de jours (début et fin inclus) x (heure de fin - heure de début).
+// Évènement de nuit : temps réellement écoulé. Arrondi à l'heure supérieure.
+function calculerDuree(dateDebut, dateFin) {
+  if (!dateDebut || !dateFin) return null;
+
+  // Valeurs "AAAA-MM-JJTHH:mm", lues en UTC pour éviter les changements d'heure
+  const debut = new Date(`${dateDebut}Z`);
+  const fin = new Date(`${dateFin}Z`);
+  if (!(fin > debut)) return null;
+
+  const minutes = (d) => d.getUTCHours() * 60 + d.getUTCMinutes();
+  const minutesParJour = minutes(fin) - minutes(debut);
+
+  if (minutesParJour <= 0) return Math.ceil((fin - debut) / 3_600_000);
+
+  const jour = (d) => Math.floor(d.getTime() / 86_400_000);
+  const jours = jour(fin) - jour(debut) + 1;
+
+  return Math.ceil((jours * minutesParJour) / 60);
+}
+
 function validate(f) {
   const e = {};
   if (!f.titre.trim()) e.titre = "Le titre est obligatoire.";
@@ -98,6 +120,7 @@ export default function AjouterEvenement() {
   const [submitting, setSubmitting] = useState(false);
 
   const lienGenere = useRef("");
+  const duree = calculerDuree(form.dateDebut, form.dateFin);
 
   useEffect(() => {
     chargerGoogle().catch(() => {});
@@ -340,6 +363,15 @@ export default function AjouterEvenement() {
               />
             </Field>
           </div>
+
+          <Field label="Durée (calculée automatiquement)">
+            <input
+              readOnly
+              value={duree === null ? "" : `${duree} h`}
+              placeholder="Choisissez les dates et heures de début et de fin"
+              className={`${inputClass} cursor-default bg-[#FAF8F5]`}
+            />
+          </Field>
 
           {form.modeEvenement !== "online" && (
             <Field label="Localisation" error={errors.localisation}>

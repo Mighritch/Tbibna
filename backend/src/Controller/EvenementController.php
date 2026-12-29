@@ -754,7 +754,6 @@ HTML;
             ->setDateDebut($v['debut'])
             ->setDateFin($v['fin'])
             ->setDateLimiteInscription($v['dateLimiteInscription'])
-            ->setDuree((int) ceil(($v['fin']->getTimestamp() - $v['debut']->getTimestamp()) / 3600))
             ->setLocalisation($v['localisation'])
             ->setLienVisio($v['lienVisio'])
             ->setNombreDeParticipant($v['nombre'])
@@ -990,7 +989,7 @@ HTML;
         }
 
         try {
-            return new \DateTime((string) $value);
+            return new \DateTime((string) $value, new \DateTimeZone('Africa/Tunis'));
         } catch (\Exception) {
             $errors[$key] = "$label est invalide.";
             return null;

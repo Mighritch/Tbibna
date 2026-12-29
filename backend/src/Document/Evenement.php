@@ -273,6 +273,7 @@ class Evenement
     public function setDateDebut(\DateTime $dateDebut): static
     {
         $this->dateDebut = $dateDebut;
+        $this->actualiserDuree();
         return $this;
     }
 
@@ -284,6 +285,7 @@ class Evenement
     public function setDateFin(\DateTime $dateFin): static
     {
         $this->dateFin = $dateFin;
+        $this->actualiserDuree();
         return $this;
     }
 
@@ -298,9 +300,46 @@ class Evenement
         return $this;
     }
 
+    /**
+     * Durée en heures, calculée à partir des dates et des heures.
+     * La valeur enregistrée ne sert que si une date manque.
+     */
     public function getDuree(): ?int
     {
-        return $this->duree;
+        return $this->calculerDuree() ?? $this->duree;
+    }
+
+    /**
+     * Nombre de jours (début et fin inclus) x heures par jour (heure fin - heure début).
+     * Exemple : du 01/03 à 09:00 au 03/03 à 17:00 = 3 jours x 8 h = 24 h.
+     * Si l'heure de fin n'est pas après l'heure de début (évènement de nuit),
+     * on compte le temps réellement écoulé. Le résultat est arrondi à l'heure supérieure.
+     */
+    private function calculerDuree(): ?int
+    {
+        if ($this->dateDebut === null || $this->dateFin === null || $this->dateFin <= $this->dateDebut) {
+            return null;
+        }
+
+        $fuseau = new \DateTimeZone('Africa/Tunis');
+        $debut = \DateTimeImmutable::createFromMutable($this->dateDebut)->setTimezone($fuseau);
+        $fin = \DateTimeImmutable::createFromMutable($this->dateFin)->setTimezone($fuseau);
+
+        $minutesParJour = ((int) $fin->format('H') * 60 + (int) $fin->format('i'))
+            - ((int) $debut->format('H') * 60 + (int) $debut->format('i'));
+
+        if ($minutesParJour <= 0) {
+            return (int) ceil(($fin->getTimestamp() - $debut->getTimestamp()) / 3600);
+        }
+
+        $jours = $debut->setTime(0, 0)->diff($fin->setTime(0, 0))->days + 1;
+
+        return (int) ceil($jours * $minutesParJour / 60);
+    }
+
+    private function actualiserDuree(): void
+    {
+        $this->duree = $this->calculerDuree() ?? $this->duree;
     }
 
     public function setDuree(int $duree): static
