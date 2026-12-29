@@ -9,6 +9,7 @@ import {
 import { chargerGoogle, creerLienMeet } from "../../../utils/googleMeet";
 import PaiementModal from "../shared/PaiementModal";
 import ChatEvenement from "../shared/ChatEvenement";
+import AvisEvenement from "../shared/AvisEvenement";
 import QrPaiementModal from "../shared/QrPaiementModal";
 import CalendrierInscriptions from "../shared/CalendrierInscription";
 
@@ -301,6 +302,7 @@ export default function MesEvenements() {
   const [confirmingId, setConfirmingId] = useState(null);
   const [attestationModal, setAttestationModal] = useState(null);
   const [paiementEvent, setPaiementEvent] = useState(null);
+  const [avisEvent, setAvisEvent] = useState(null);
   const [qrEvent, setQrEvent] = useState(null);
   const [chatEvent, setChatEvent] = useState(null);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -904,6 +906,12 @@ export default function MesEvenements() {
                     </>
                   )
                 )}
+                {isAccepte && (
+                  <button type="button" onClick={() => setAvisEvent(e)}
+                    className={`${actionBtn} border border-[#2A6B59]/25 bg-white text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white`}>
+                    Avis
+                  </button>
+                )}
                 {e.peutDiscuter && (
                   <button type="button" onClick={() => setChatEvent(e)}
                     className={`${actionBtn} border border-[#2A6B59]/25 bg-white text-[#2A6B59] transition hover:bg-[#2A6B59] hover:text-white`}>
@@ -1190,6 +1198,7 @@ export default function MesEvenements() {
       {paiementEvent && (
         <PaiementModal formation={paiementEvent} onClose={() => setPaiementEvent(null)} onConfirm={confirmerPaiement} />
       )}
+      {avisEvent && <AvisEvenement evenement={avisEvent} onClose={() => setAvisEvent(null)} />}
       {chatEvent && <ChatEvenement evenement={chatEvent} onClose={() => setChatEvent(null)} />}
       {qrEvent && <QrPaiementModal evenement={qrEvent} onClose={() => setQrEvent(null)} />}
 

@@ -8,6 +8,9 @@ use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
 #[ODM\Document(collection: "evenements", repositoryClass: EvenementRepository::class)]
 class Evenement
 {
+    use ListeAttenteTrait;
+    use AvisEvenementTrait;
+
     public const STATUT_EN_ATTENTE = 'en_attente';
     public const STATUT_ACCEPTE    = 'accepte';
     public const STATUT_REFUSE     = 'refuse';

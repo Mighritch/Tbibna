@@ -10,6 +10,7 @@ use App\Document\Notification;
 use App\Repository\CertificatRepository;
 use App\Repository\EvenementRepository;
 use App\Repository\MessageEvenementRepository;
+use App\Service\FiltreGrosMots;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -451,6 +452,143 @@ class EvenementController extends AbstractController
         return $this->json($this->serialize($evenement, $userId));
     }
 
+    #[Route('/evenements/{id}/avis', name: 'api_evenement_avis', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function listerAvis(string $id, EvenementRepository $repo): JsonResponse
+    {
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        $userId = $this->currentUserId();
+
+        if ($evenement->getAuteurId() !== $userId
+            && !$this->isGranted('ROLE_ADMIN')
+            && !$this->isRoleAllowedForPublicCible($evenement->getPublicCible())
+        ) {
+            return $this->error('Accès refusé à cet évènement.', 403);
+        }
+
+        return $this->reponseAvis($evenement, $userId);
+    }
+
+    #[Route('/evenements/{id}/avis', name: 'api_evenement_publier_avis', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function publierAvis(string $id, Request $request, EvenementRepository $repo, DocumentManager $dm, FiltreGrosMots $filtre): JsonResponse
+    {
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        [$userId, $userNom] = $this->auteur();
+
+        if (!$this->peutPublierAvis($evenement, $userId)) {
+            return $this->error('Seuls les inscrits, avec un paiement confirmé, peuvent donner un avis.', 403);
+        }
+
+        $commentaire = $this->readJson($request)['commentaire'] ?? null;
+        $commentaire = is_string($commentaire) ? trim($commentaire) : '';
+
+        if ($commentaire === '' || mb_strlen($commentaire) > 500) {
+            return $this->error('L\'avis doit contenir entre 1 et 500 caractères.', 422);
+        }
+
+        if ($filtre->contientGrosMot($commentaire)) {
+            return $this->error('Votre avis contient des propos grossiers. Reformulez-le pour le publier.', 422);
+        }
+
+        $prefixe = $this->isGranted('ROLE_MEDECIN') ? 'Dr. ' : '';
+        $evenement->publierAvis($userId, $prefixe . $userNom, $commentaire);
+        $dm->flush();
+
+        return $this->reponseAvis($evenement, $userId);
+    }
+
+    #[Route('/evenements/{id}/avis', name: 'api_evenement_retirer_avis', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function retirerAvis(string $id, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    {
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        $userId = $this->currentUserId();
+
+        if (!($evenement->getAvisDe($userId)['commentaire'] ?? null)) {
+            return $this->error('Aucun avis à supprimer.', 404);
+        }
+
+        $evenement->retirerAvis($userId);
+        $dm->flush();
+
+        return $this->reponseAvis($evenement, $userId);
+    }
+
+    #[Route('/evenements/{id}/avis/{avisId}/masquer', name: 'api_evenement_masquer_avis', methods: ['PATCH'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function masquerUnAvis(string $id, string $avisId, Request $request, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    {
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        if ($evenement->getAuteurId() !== $this->currentUserId()) {
+            return $this->error('Seul le créateur de l\'évènement peut masquer un avis.', 403);
+        }
+
+        if (!($evenement->getAvisDe($avisId)['commentaire'] ?? null)) {
+            return $this->error('Avis introuvable.', 404);
+        }
+
+        $evenement->masquerAvis($avisId, (bool) ($this->readJson($request)['masque'] ?? true));
+        $dm->flush();
+
+        return $this->reponseAvis($evenement, $this->currentUserId());
+    }
+
+    #[Route('/evenements/{id}/avis/{avisId}/signaler', name: 'api_evenement_signaler_avis', methods: ['POST'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function signalerUnAvis(string $id, string $avisId, Request $request, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    {
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        if ($evenement->getAuteurId() !== $this->currentUserId()) {
+            return $this->error('Seul le créateur de l\'évènement peut signaler un avis.', 403);
+        }
+
+        $avis = $evenement->getAvisDe($avisId);
+
+        if (!($avis['commentaire'] ?? null)) {
+            return $this->error('Avis introuvable.', 404);
+        }
+
+        if ($avis['signale'] ?? false) {
+            return $this->error('Cet avis est déjà signalé.', 409);
+        }
+
+        $motif = trim((string) ($this->readJson($request)['motif'] ?? ''));
+
+        if ($motif === '' || mb_strlen($motif) > 300) {
+            return $this->error('Indiquez un motif de 300 caractères maximum.', 422);
+        }
+
+        $evenement->signalerAvis($avisId, $motif);
+
+        $message = sprintf(
+            'Avis de %s signalé sur l\'évènement « %s ». Motif : %s. Avis : « %s »',
+            $avis['auteurNom'], $evenement->getTitre(), $motif, $avis['commentaire']
+        );
+        $dm->persist(
+            $this->notification('avis_signale', 'Avis signalé', $message, '/dashboard/admin/evenements')
+                ->setDestinataireRole('ROLE_ADMIN')
+        );
+        $dm->flush();
+
+        return $this->reponseAvis($evenement, $this->currentUserId());
+    }
+
     #[Route('/evenements/{id}/inscrits', name: 'api_evenement_inscrits', methods: ['GET'])]
     #[IsGranted('ROLE_MEDECIN')]
     public function inscrits(string $id, EvenementRepository $repo, DocumentManager $dm): JsonResponse
@@ -811,6 +949,50 @@ class EvenementController extends AbstractController
                     ->setDestinataireUserId((string) $user->getId())
             );
         }
+    }
+
+    private function peutPublierAvis(Evenement $evenement, string $userId): bool
+    {
+        return $this->isParticipant()
+            && $evenement->getAuteurId() !== $userId
+            && $evenement->isInscritBy($userId)
+            && $evenement->isPaiementConfirme($userId);
+    }
+
+    private function reponseAvis(Evenement $evenement, string $userId): JsonResponse
+    {
+        $estOrganisateur = $evenement->getAuteurId() === $userId;
+        $moderateur = $estOrganisateur || $this->isGranted('ROLE_ADMIN');
+        $liste = [];
+
+        foreach ($evenement->getAvisEvenement() as $avisId => $avis) {
+            $avisId = (string) $avisId;
+            $estMoi = $avisId === $userId;
+            $masque = $avis['masque'] ?? false;
+
+            if (empty($avis['commentaire']) || ($masque && !$moderateur && !$estMoi)) {
+                continue;
+            }
+
+            $liste[] = [
+                'id' => $avisId,
+                'auteurNom' => $avis['auteurNom'],
+                'commentaire' => $avis['commentaire'],
+                'date' => $avis['date'],
+                'note' => $evenement->getNoteBy($avisId),
+                'masque' => $masque,
+                'signale' => $moderateur && ($avis['signale'] ?? false),
+                'estMoi' => $estMoi,
+            ];
+        }
+
+        usort($liste, fn (array $a, array $b) => $b['date'] <=> $a['date']);
+
+        return $this->json([
+            'avis' => $liste,
+            'estOrganisateur' => $estOrganisateur,
+            'peutPublier' => $this->peutPublierAvis($evenement, $userId),
+        ]);
     }
 
     private function serializeMessage(MessageEvenement $m, Evenement $evenement, string $userId): array
