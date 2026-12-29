@@ -9,6 +9,7 @@ import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvis
 import ModerationAvis from "../shared/ModerationAvis";
 import CalendrierFormations from "../shared/CalendrierFormations";
 import PaiementModal from "../shared/PaiementModal";
+import ChatFormationModal from "../shared/ChatFormationModal";
 import QrBilletFormationModal, { aUnBillet } from "../shared/QrBilletFormationModal";
 
 const API = "http://localhost:8000/api/formations";
@@ -403,6 +404,7 @@ function FormationCard({
   onAvis,
   onInscrits,
   onBillet,
+  onChat,
   onEdit,
   onDelete,
 }) {
@@ -555,6 +557,12 @@ function FormationCard({
             <p className="w-full text-xs text-amber-700">Paiement en attente. Référence : {f.paiement?.reference}{f.paiement?.methode === "virement" && f.rib && <span className="block break-all">RIB : {f.rib}</span>}</p>
           )}
 
+          {accepted && (f.isMine || f.paiementValide) && (
+            <CardBtn onClick={() => onChat(f)} cls="border-[#0F3D3E] text-[#0F3D3E] hover:bg-[#F3EFE6]">
+              <MessageSquare size={14} /> Chat du groupe
+            </CardBtn>
+          )}
+
           {!f.isMine && aUnBillet(f) && (
             <CardBtn onClick={() => onBillet(f)} cls="border-[#0F3D3E] text-[#0F3D3E] hover:bg-[#F3EFE6]">
               Mon billet
@@ -621,6 +629,7 @@ export default function MesFormations() {
   const [busyInscription, setBusyInscription] = useState(null);
   const [paiementFormation, setPaiementFormation] = useState(null);
   const [billet, setBillet] = useState(null);
+  const [chat, setChat] = useState(null);
   const [busyCertificat, setBusyCertificat] = useState(null);
 
   const [del, setDel] = useState(null);
@@ -1114,6 +1123,7 @@ export default function MesFormations() {
                   onAvis={setAvisFormation}
                   onInscrits={openInscrits}
                   onBillet={setBillet}
+                  onChat={setChat}
                   onEdit={openEdit}
                   onDelete={(item) => setDel({ item, busy: false, error: null })}
                 />
@@ -1218,6 +1228,8 @@ export default function MesFormations() {
           )}
         </Modal>
       )}
+
+      {chat && <ChatFormationModal formation={chat} onClose={() => setChat(null)} />}
 
       {billet && <QrBilletFormationModal formation={billet} onClose={() => setBillet(null)} />}
 

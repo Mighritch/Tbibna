@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Document\Formation;
+use App\Document\MessageFormation;
 use App\Document\Notification;
 use App\Document\User;
 use App\Repository\CertificatRepository;
@@ -975,6 +976,9 @@ class FormationController extends AbstractController
             return $this->json(['error' => 'Accès refusé'], 403);
         }
 
+        foreach ($this->dm->getRepository(MessageFormation::class)->findBy(['formationId' => $id]) as $message) {
+            $this->dm->remove($message);
+        }
         $this->dm->remove($formation);
         $this->dm->flush();
 

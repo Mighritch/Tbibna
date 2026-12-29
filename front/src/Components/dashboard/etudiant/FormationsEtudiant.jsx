@@ -6,6 +6,7 @@ import {
 import FormationAvisSection, { StarRatingDisplay } from "../shared/FormationAvisSection";
 import CalendrierFormations from "../shared/CalendrierFormations";
 import PaiementModal from "../shared/PaiementModal";
+import ChatFormationModal from "../shared/ChatFormationModal";
 import QrBilletFormationModal, { aUnBillet } from "../shared/QrBilletFormationModal";
 
 const API = "http://localhost:8000/api/formations";
@@ -319,7 +320,7 @@ function InscriptionButton({ f, busy, onClick, variant }) {
   );
 }
 
-function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onDetails, onBillet }) {
+function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onDetails, onBillet, onChat }) {
   const complet = isFull(f);
   const favLabel = f.isFavori ? "Retirer des favoris" : "Ajouter aux favoris";
   const publicsLabel = formatPublics(f.publicCible);
@@ -416,6 +417,11 @@ function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavor
           </button>
         )}
         <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="card" />
+        {f.paiementValide && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); onChat(f); }} className="w-full rounded-xl border border-[#0F3D3E] px-4 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#F3EFE6]">
+            Chat du groupe
+          </button>
+        )}
         {aUnBillet(f) && (
           <button type="button" onClick={(e) => { e.stopPropagation(); onBillet(f); }} className="w-full rounded-xl border border-[#0F3D3E] px-4 py-2 text-xs font-semibold text-[#0F3D3E] hover:bg-[#F3EFE6]">
             Voir mon billet (QR code)
@@ -429,7 +435,7 @@ function FormationCard({ f, busyFavori, busyInscription, busyCertificat, onFavor
   );
 }
 
-function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onClose, onUpdated, onBillet }) {
+function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavori, onInscription, onCertificat, onClose, onUpdated, onBillet, onChat }) {
   const periode = f.dateDebut
     ? `${formatDate(f.dateDebut)}${f.dateFin ? ` au ${formatDate(f.dateFin)}` : ""}`
     : "Non précisée";
@@ -559,6 +565,11 @@ function FormationModal({ f, busyFavori, busyInscription, busyCertificat, onFavo
               </button>
             )}
             <InscriptionButton f={f} busy={busyInscription} onClick={(e) => onInscription(e, f)} variant="modal" />
+            {f.paiementValide && (
+              <button type="button" onClick={() => onChat(f)} className="rounded-xl border border-[#0F3D3E] px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#F3EFE6]">
+                Chat du groupe
+              </button>
+            )}
             {aUnBillet(f) && (
               <button type="button" onClick={() => onBillet(f)} className="rounded-xl border border-[#0F3D3E] px-5 py-2.5 text-sm font-semibold text-[#0F3D3E] hover:bg-[#F3EFE6]">
                 Voir mon billet
@@ -594,6 +605,7 @@ export default function FormationsEtudiant() {
   const [inscribingIds, setInscribingIds] = useState({});
   const [paiementFormation, setPaiementFormation] = useState(null);
   const [billet, setBillet] = useState(null);
+  const [chat, setChat] = useState(null);
   const [certificatIds, setCertificatIds] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -1027,7 +1039,7 @@ export default function FormationsEtudiant() {
                   busyInscription={Boolean(inscribingIds[f.id])}
                   busyCertificat={Boolean(certificatIds[f.id])}
                   onFavori={handleToggleFavori}
-                  onInscription={handleToggleInscription} onBillet={setBillet}
+                  onInscription={handleToggleInscription} onBillet={setBillet} onChat={setChat}
                   onCertificat={handleDownloadCertificat}
                   onDetails={setSelectedFormation}
                 />
@@ -1044,6 +1056,8 @@ export default function FormationsEtudiant() {
         )}
       </div>
 
+      {chat && <ChatFormationModal formation={chat} onClose={() => setChat(null)} />}
+
       {billet && <QrBilletFormationModal formation={billet} onClose={() => setBillet(null)} />}
 
       {paiementFormation && (
@@ -1057,7 +1071,7 @@ export default function FormationsEtudiant() {
           busyInscription={Boolean(inscribingIds[selectedFormation.id])}
           busyCertificat={Boolean(certificatIds[selectedFormation.id])}
           onFavori={handleToggleFavori}
-          onInscription={handleToggleInscription} onBillet={setBillet}
+          onInscription={handleToggleInscription} onBillet={setBillet} onChat={setChat}
           onCertificat={handleDownloadCertificat}
           onClose={() => setSelectedFormation(null)}
           onUpdated={syncFormationState}
