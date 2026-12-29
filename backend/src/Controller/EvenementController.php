@@ -186,6 +186,7 @@ class EvenementController extends AbstractController
         }
 
         $evenement->inscrireUser($userId);
+        $evenement->quitterListeAttente($userId);
 
         if ($modePaiement !== null) {
             $evenement->setModePaiement($userId, $modePaiement);
@@ -264,6 +265,7 @@ class EvenementController extends AbstractController
             return $this->error('Impossible de se désinscrire car l\'évènement a déjà commencé.', 400);
         }
 
+        $etaitComplet = $evenement->isComplet();
         $evenement->desinscrireUser($userId);
         $userEmail = $this->currentUserEmail();
 
@@ -271,6 +273,59 @@ class EvenementController extends AbstractController
             $dm->remove($certificat);
         }
 
+        if ($etaitComplet) {
+            $this->notifierListeAttente($evenement, $dm);
+        }
+
+        $dm->flush();
+
+        return $this->json($this->serialize($evenement, $userId));
+    }
+
+    #[Route('/evenements/{id}/liste-attente', name: 'api_evenement_rejoindre_attente', methods: ['POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function rejoindreAttente(string $id, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    {
+        if (!$this->isParticipant()) {
+            return $this->error('Seuls les étudiants et les médecins peuvent rejoindre la liste d\'attente.', 403);
+        }
+
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        $userId = $this->currentUserId();
+
+        $erreur = match (true) {
+            $evenement->getAuteurId() === $userId => ['Vous organisez cet évènement.', 400],
+            !$this->isRoleAllowedForPublicCible($evenement->getPublicCible()) => ['Accès refusé à cet évènement.', 403],
+            $evenement->isInscritBy($userId) => ['Vous êtes déjà inscrit à cet évènement.', 409],
+            $evenement->getPositionListeAttente($userId) !== null => ['Vous êtes déjà sur la liste d\'attente.', 409],
+            $evenement->isEvenementCommence(), $evenement->isEvenementTermine(), $evenement->isDateLimiteDepassee() => ['Les inscriptions sont closes.', 400],
+            !$evenement->isComplet() => ['Des places sont disponibles : inscrivez-vous directement.', 400],
+            default => null,
+        };
+
+        if ($erreur) {
+            return $this->error(...$erreur);
+        }
+
+        $evenement->rejoindreListeAttente($userId);
+        $dm->flush();
+
+        return $this->json($this->serialize($evenement, $userId));
+    }
+
+    #[Route('/evenements/{id}/liste-attente', name: 'api_evenement_quitter_attente', methods: ['DELETE'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function quitterAttente(string $id, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    {
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        $userId = $this->currentUserId();
+        $evenement->quitterListeAttente($userId);
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $userId));
@@ -695,6 +750,9 @@ class EvenementController extends AbstractController
             );
         }
 
+        // Couvre le cas d'une capacité augmentée par l'organisateur
+        $this->notifierListeAttente($evenement, $dm);
+
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $this->currentUserId()));
@@ -729,6 +787,30 @@ class EvenementController extends AbstractController
         $dm->flush();
 
         return $this->json($this->serialize($evenement, $this->currentUserId()));
+    }
+
+    private function notifierListeAttente(Evenement $evenement, DocumentManager $dm): void
+    {
+        $ids = $evenement->getListeAttenteUserIds();
+
+        if (!$ids || $evenement->isComplet() || !$evenement->isInscriptionOuverte()) {
+            return;
+        }
+
+        $userClass = $dm->getClassMetadata(get_class($this->getUser()))->rootDocumentName;
+        $message = sprintf(
+            'Une place s\'est libérée pour l\'évènement « %s ». Inscrivez-vous vite : la première inscription l\'emporte.',
+            $evenement->getTitre()
+        );
+
+        foreach ($dm->getRepository($userClass)->findBy(['id' => ['$in' => $ids]]) as $user) {
+            $espace = in_array('ROLE_MEDECIN', $user->getRoles(), true) ? 'medecin' : 'etudiant';
+
+            $dm->persist(
+                $this->notification('place_disponible', 'Une place est disponible', $message, sprintf('/dashboard/%s/evenements', $espace))
+                    ->setDestinataireUserId((string) $user->getId())
+            );
+        }
     }
 
     private function serializeMessage(MessageEvenement $m, Evenement $evenement, string $userId): array
@@ -1241,6 +1323,20 @@ HTML;
             'nombreInscrits' => $e->getNombreInscrits(),
             'placesRestantes' => $e->getPlacesRestantes(),
             'isComplet' => $e->isComplet(),
+            'enListeAttente' => $e->getPositionListeAttente($userId) !== null,
+            'positionListeAttente' => $e->getPositionListeAttente($userId),
+            'nombreEnAttente' => count($e->getListeAttenteUserIds()),
+            'peutRejoindreListeAttente' => $userId !== null
+                && $this->isParticipant()
+                && !$isMine
+                && !$isInscrit
+                && $e->getStatut() === Evenement::STATUT_ACCEPTE
+                && $this->isRoleAllowedForPublicCible($e->getPublicCible())
+                && $e->isComplet()
+                && !$e->isDateLimiteDepassee()
+                && !$e->isEvenementCommence()
+                && !$e->isEvenementTermine()
+                && $e->getPositionListeAttente($userId) === null,
             'isDateLimiteDepassee' => $e->isDateLimiteDepassee(),
             'isEvenementCommence' => $e->isEvenementCommence(),
             'isEvenementTermine' => $e->isEvenementTermine(),

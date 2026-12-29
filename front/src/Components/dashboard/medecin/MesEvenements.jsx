@@ -434,6 +434,18 @@ export default function MesEvenements() {
     return envoyerInscription(ev);
   };
 
+  const handleListeAttente = (ev) =>
+    mutate({
+      ev, busy: inscribingId, setBusy: setInscribingId, path: "liste-attente",
+      options: { method: ev.enListeAttente ? "DELETE" : "POST" },
+      apiError: "Erreur avec la liste d'attente.",
+      fallback: "Impossible de mettre à jour la liste d'attente.",
+      success: (d) =>
+        d.enListeAttente
+          ? `Vous êtes sur la liste d'attente de « ${d.titre} ». Vous recevrez une notification si une place se libère.`
+          : `Vous avez quitté la liste d'attente de « ${d.titre} ».`,
+    });
+
   const confirmerPaiement = async ({ methode }, carte) => {
     const modePaiement = methode === "espece" ? "especes" : methode;
     setError("");
@@ -807,6 +819,11 @@ export default function MesEvenements() {
                       </span>
                     )}
                   </li>
+                  {e.enListeAttente && (
+                    <li className="font-semibold text-amber-700">
+                      Liste d&apos;attente : vous êtes n° {e.positionListeAttente} sur {e.nombreEnAttente}
+                    </li>
+                  )}
                   {e.rib && (
                     <li className="break-all">
                       RIB bancaire : <strong className="select-all text-[#0F3D3E]">{e.rib}</strong>
@@ -868,12 +885,23 @@ export default function MesEvenements() {
                       Réservé aux étudiants
                     </span>
                   ) : (
-                    <button type="button" disabled={inscribingId === e.id || inscription.blocked}
-                      onClick={() => handleToggleInscription(e)}
-                      className={`${actionBtn} bg-[#0F3D3E] text-white transition hover:bg-[#082829] disabled:cursor-not-allowed disabled:opacity-50`}>
-                      <UserPlus size={14} />
-                      {inscribingId === e.id ? "Inscription..." : inscription.label}
-                    </button>
+                    <>
+                      {(e.enListeAttente || e.peutRejoindreListeAttente) && (
+                        <button type="button" disabled={inscribingId === e.id} onClick={() => handleListeAttente(e)}
+                          className={`${actionBtn} border border-amber-300 bg-amber-50 text-amber-800 transition hover:bg-amber-100 disabled:opacity-50`}>
+                          <Clock size={16} />
+                          {e.enListeAttente ? "Quitter la liste d'attente" : "Rejoindre la liste d'attente"}
+                        </button>
+                      )}
+                      {!(e.isComplet && (e.enListeAttente || e.peutRejoindreListeAttente)) && (
+                        <button type="button" disabled={inscribingId === e.id || inscription.blocked}
+                          onClick={() => handleToggleInscription(e)}
+                          className={`${actionBtn} bg-[#0F3D3E] text-white transition hover:bg-[#082829] disabled:cursor-not-allowed disabled:opacity-50`}>
+                          <UserPlus size={14} />
+                          {inscribingId === e.id ? "Inscription..." : inscription.label}
+                        </button>
+                      )}
+                    </>
                   )
                 )}
                 {e.peutDiscuter && (

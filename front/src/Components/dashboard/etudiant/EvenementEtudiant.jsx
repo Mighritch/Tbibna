@@ -346,6 +346,17 @@ export default function EvenementsEtudiant() {
     return envoyerInscription(ev);
   };
 
+  const handleListeAttente = (ev) =>
+    mutate({
+      ev, ids: inscribingIds, setIds: setInscribingIds, path: "liste-attente",
+      options: { method: ev.enListeAttente ? "DELETE" : "POST" },
+      message: "Impossible de mettre à jour la liste d'attente.",
+      success: (d) =>
+        d.enListeAttente
+          ? `Vous êtes sur la liste d'attente de « ${d.titre} ». Vous recevrez une notification si une place se libère.`
+          : `Vous avez quitté la liste d'attente de « ${d.titre} ».`,
+    });
+
   const confirmerPaiement = async ({ methode }, carte) => {
     const modePaiement = methode === "espece" ? "especes" : methode;
     setError("");
@@ -435,11 +446,22 @@ export default function EvenementsEtudiant() {
             Réservé aux médecins
           </span>
         ) : (
-          <button type="button" disabled={busy || status.blocked} onClick={() => handleToggleInscription(e)}
-            className={`${actionBtn} bg-[#2A6B59] text-white shadow-sm transition hover:bg-[#0F3D3E] disabled:cursor-not-allowed disabled:opacity-50`}>
-            <UserPlus size={16} />
-            {busy ? "Inscription..." : status.label}
-          </button>
+          <>
+            {(e.enListeAttente || e.peutRejoindreListeAttente) && (
+              <button type="button" disabled={busy} onClick={() => handleListeAttente(e)}
+                className={`${actionBtn} border border-amber-300 bg-amber-50 text-amber-800 transition hover:bg-amber-100 disabled:opacity-50`}>
+                <Clock size={16} />
+                {e.enListeAttente ? "Quitter la liste d'attente" : "Rejoindre la liste d'attente"}
+              </button>
+            )}
+            {!(e.isComplet && (e.enListeAttente || e.peutRejoindreListeAttente)) && (
+              <button type="button" disabled={busy || status.blocked} onClick={() => handleToggleInscription(e)}
+                className={`${actionBtn} bg-[#2A6B59] text-white shadow-sm transition hover:bg-[#0F3D3E] disabled:cursor-not-allowed disabled:opacity-50`}>
+                <UserPlus size={16} />
+                {busy ? "Inscription..." : status.label}
+              </button>
+            )}
+          </>
         )}
       </>
     );
@@ -585,6 +607,11 @@ export default function EvenementsEtudiant() {
                     <Users size={15} className="text-[#2A6B59]" /> {places.inscrits} / {e.nombreDeParticipant} inscrits
                     <span className={`ml-1 text-xs font-semibold ${places.color}`}>({places.text})</span>
                   </li>
+                  {e.enListeAttente && (
+                    <li className="font-semibold text-amber-700">
+                      Liste d&apos;attente : vous êtes n° {e.positionListeAttente} sur {e.nombreEnAttente}
+                    </li>
+                  )}
                   {e.auteurNom && (
                     <li className="flex items-center gap-2">
                       <UserIcon size={15} className="text-[#2A6B59]" /> Organisé par {e.auteurNom}
@@ -710,6 +737,11 @@ export default function EvenementsEtudiant() {
                     <span className={`font-semibold ${selectedPlaces.color}`}>({selectedPlaces.text})</span>
                   </>
                 ),
+              },
+              selected.enListeAttente && {
+                label: "Liste d'attente",
+                icon: Clock,
+                value: `vous êtes n° ${selected.positionListeAttente} sur ${selected.nombreEnAttente}`,
               },
               selected.auteurNom && { label: "Organisé par", icon: UserIcon, value: selected.auteurNom },
               selected.rib && { label: "RIB bancaire", icon: FileText, wide: true, value: selected.rib },
