@@ -263,8 +263,29 @@ class FormationController extends AbstractController
         $data = json_decode($request->getContent(), true);
         $email = is_array($data) ? (string) ($data['email'] ?? '') : '';
 
-        if (!$formation->isInscritBy($email) || !$formation->changerStatutPaiement($email, Formation::PAIEMENT_PAYE)) {
+        $paiement = $formation->getPaiementBy($email);
+
+        if (!$formation->isInscritBy($email) || !$paiement) {
             return $this->json(['error' => 'Paiement introuvable'], 404);
+        }
+
+        if ($paiement['statut'] === Formation::PAIEMENT_PAYE) {
+            return $this->json(['error' => 'Ce paiement est déjà confirmé'], 409);
+        }
+
+        $formation->changerStatutPaiement($email, Formation::PAIEMENT_PAYE);
+
+        $participant = $this->dm->getRepository(User::class)->findOneBy(['email' => $email]);
+        if ($participant) {
+            $estMedecin = in_array('ROLE_MEDECIN', $participant->getRoles(), true);
+            $notification = new Notification();
+            $notification
+                ->setType('paiement_formation_confirme')
+                ->setTitre('Paiement confirmé')
+                ->setMessage(sprintf('Votre paiement pour la formation « %s » a été confirmé.', $formation->getTitre()))
+                ->setLien($estMedecin ? '/dashboard/medecin/formations' : '/dashboard/etudiant/formations')
+                ->setDestinataireUserId((string) $participant->getId());
+            $this->dm->persist($notification);
         }
 
         $this->dm->flush();

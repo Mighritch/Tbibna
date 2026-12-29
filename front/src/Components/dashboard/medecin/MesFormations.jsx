@@ -626,6 +626,7 @@ export default function MesFormations() {
   const [del, setDel] = useState(null);
   const [edit, setEdit] = useState(null);
   const [ins, setIns] = useState(null);
+  const [busyPaiement, setBusyPaiement] = useState(null);
   const [avisFormation, setAvisFormation] = useState(null);
 
   const dateRefs = { dateDebut: useRef(null), dateFin: useRef(null) };
@@ -817,6 +818,9 @@ export default function MesFormations() {
   };
 
   const validerPaiement = async (email) => {
+    if (busyPaiement) return;
+    if (!window.confirm(`Confirmez-vous avoir reçu le paiement de ${email} ?`)) return;
+    setBusyPaiement(email);
     try {
       const res = await api(`${API}/${ins.formation.id}/paiement`, {
         method: "PATCH",
@@ -829,6 +833,8 @@ export default function MesFormations() {
       syncFormation({ ...ins.formation, inscritsDetails: data.inscrits });
     } catch (err) {
       alert(err.message);
+    } finally {
+      setBusyPaiement(null);
     }
   };
 
@@ -1199,8 +1205,8 @@ export default function MesFormations() {
                         {p.paiement.statut === "paye" ? (
                           <span className="font-semibold text-emerald-700">Payé</span>
                         ) : (
-                          <button type="button" onClick={() => validerPaiement(p.email)} className="rounded-lg bg-[#0F3D3E] px-3 py-1.5 font-semibold text-white">
-                            Confirmer le paiement
+                          <button type="button" disabled={Boolean(busyPaiement)} onClick={() => validerPaiement(p.email)} className="rounded-lg bg-[#0F3D3E] px-3 py-1.5 font-semibold text-white disabled:opacity-60">
+                            {busyPaiement === p.email ? "Confirmation..." : "Confirmer le paiement"}
                           </button>
                         )}
                       </div>
