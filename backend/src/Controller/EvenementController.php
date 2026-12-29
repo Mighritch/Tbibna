@@ -53,18 +53,24 @@ class EvenementController extends AbstractController
             'Référence' => $certificat->getNumero(),
         ];
 
+        $paye = $evenement->isPaiementConfirme($userId);
+
+        if ($evenement->isPaiementRequis()) {
+            $lignes['Statut du paiement'] = $paye ? 'Confirmé' : 'En attente de confirmation';
+        }
+
         $corps = '';
 
         foreach ($lignes as $label => $valeur) {
             $corps .= sprintf('<dl><dt>%s</dt><dd>%s</dd></dl>', $label, htmlspecialchars((string) $valeur, ENT_QUOTES, 'UTF-8'));
         }
 
-        if ($lien = $evenement->getLienVisio()) {
+        if ($paye && $lien = $evenement->getLienVisio()) {
             $corps .= sprintf('<dl><dt>Visioconférence</dt><dd><a href="%1$s">%1$s</a></dd></dl>', htmlspecialchars($lien, ENT_QUOTES, 'UTF-8'));
         }
 
-        if ($mode !== Evenement::PAIEMENT_CARTE) {
-            $corps .= '<p>Paiement à confirmer par l\'organisateur</p>';
+        if (!$paye) {
+            $corps .= '<p>Paiement à confirmer par le médecin organisateur</p>';
         }
 
         return new Response($this->htmlPage('Billet d\'entrée', $corps), 200, ['Cache-Control' => 'no-store']);
@@ -221,6 +227,10 @@ class EvenementController extends AbstractController
                 if ($detailsCarte !== null) {
                     $message .= sprintf(' (Carte •••• %s)', $detailsCarte['derniers4']);
                 }
+            }
+
+            if ($evenement->isPaiementRequis()) {
+                $message .= ' Paiement à confirmer.';
             }
 
             $dm->persist(
@@ -407,9 +417,59 @@ class EvenementController extends AbstractController
             fn (string $userId) => $this->serializeInscrit($userId, $users[$userId] ?? null) + [
                 'modePaiement' => $evenement->getModePaiement($userId),
                 'carteDerniers4' => $evenement->getDetailsPaiementCarte($userId)['derniers4'] ?? null,
+                'paiementRequis' => $evenement->isPaiementRequis(),
+                'paiementConfirme' => $evenement->isPaiementConfirme($userId),
+                'datePaiementConfirme' => $evenement->getDatePaiementConfirme($userId),
             ],
             $ids
         ));
+    }
+
+    #[Route('/evenements/{id}/inscrits/{userId}/paiement', name: 'api_evenement_confirmer_paiement', methods: ['PATCH'])]
+    #[IsGranted('ROLE_MEDECIN')]
+    public function confirmerPaiement(string $id, string $userId, EvenementRepository $repo, DocumentManager $dm): JsonResponse
+    {
+        if (!$evenement = $this->findAccepte($repo, $id)) {
+            return $this->notFound();
+        }
+
+        if ($evenement->getAuteurId() !== $this->currentUserId()) {
+            return $this->error('Seul le créateur de l\'évènement peut confirmer un paiement.', 403);
+        }
+
+        if (!$evenement->isInscritBy($userId)) {
+            return $this->error('Cet utilisateur n\'est pas inscrit à cet évènement.', 404);
+        }
+
+        if (!$evenement->isPaiementRequis()) {
+            return $this->error('Cet évènement est gratuit.', 400);
+        }
+
+        if ($evenement->isPaiementConfirme($userId)) {
+            return $this->error('Ce paiement est déjà confirmé.', 409);
+        }
+
+        $evenement->confirmerPaiement($userId);
+
+        $userClass = $dm->getClassMetadata(get_class($this->getUser()))->rootDocumentName;
+        $participant = $dm->getRepository($userClass)->find($userId);
+        $espace = $participant && in_array('ROLE_MEDECIN', $participant->getRoles(), true) ? 'medecin' : 'etudiant';
+
+        $dm->persist(
+            $this->notification(
+                'paiement_confirme',
+                'Paiement confirmé',
+                sprintf('Votre paiement pour l\'évènement « %s » a été confirmé.', $evenement->getTitre()),
+                sprintf('/dashboard/%s/evenements', $espace)
+            )->setDestinataireUserId($userId)
+        );
+        $dm->flush();
+
+        return $this->json([
+            'id' => $userId,
+            'paiementConfirme' => true,
+            'datePaiementConfirme' => $evenement->getDatePaiementConfirme($userId),
+        ]);
     }
 
     #[Route('/evenements/{id}', name: 'api_evenement_show', methods: ['GET'])]
@@ -776,6 +836,10 @@ HTML;
             return $this->error("Vous devez être inscrit à cet évènement pour $action votre attestation.", 403);
         }
 
+        if (!$evenement->isPaiementConfirme($this->currentUserId())) {
+            return $this->error("Votre paiement doit être confirmé par le médecin organisateur pour $action votre attestation.", 403);
+        }
+
         if (($email = $this->currentUserEmail()) === null) {
             return $this->error('Impossible de récupérer l\'email de l\'utilisateur.', 400);
         }
@@ -1092,7 +1156,16 @@ HTML;
             'dateLimiteInscription' => $this->atom($e->getDateLimiteInscription()),
             'duree' => $e->getDuree(),
             'localisation' => $e->getLocalisation(),
-            'lienVisio' => ($peutVoirDetails || $isInscrit) && $e->getModeEvenement() !== Evenement::MODE_PRESENTIEL ? $e->getLienVisio() : null,
+            'lienVisio' => $e->getModeEvenement() !== Evenement::MODE_PRESENTIEL
+                && ($isMine
+                    || $this->isGranted('ROLE_ADMIN')
+                    || ($e->isPaiementRequis()
+                        ? $isInscrit && $e->isPaiementConfirme($userId)
+                        : $peutVoirDetails || $isInscrit))
+                ? $e->getLienVisio()
+                : null,
+            'paiementRequis' => $e->isPaiementRequis(),
+            'paiementConfirme' => $isInscrit && $e->isPaiementConfirme($userId),
             'nombreDeParticipant' => $e->getNombreDeParticipant(),
             'nombreInscrits' => $e->getNombreInscrits(),
             'placesRestantes' => $e->getPlacesRestantes(),

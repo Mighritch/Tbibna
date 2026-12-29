@@ -17,6 +17,9 @@ export default function PaiementModal({ formation, onClose, onConfirm }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // Les évènements ont un mode ; pour eux, le médecin créateur confirme chaque paiement
+  const estEvenement = Boolean(formation.modeEvenement);
+
   // Évènements online ou hybrides : pas de paiement en espèces
   const sansEspeces = ["online", "hybride"].includes(formation.modeEvenement);
   const methodes = METHODES.filter(
@@ -28,7 +31,9 @@ export default function PaiementModal({ formation, onClose, onConfirm }) {
   const validerCarte = () => {
     const numero = carte.numero.replace(/\s/g, "");
     if (!carte.titulaire.trim()) return "Saisissez le nom du titulaire.";
-    if (!/^\d{13,19}$/.test(numero)) return "Numéro de carte invalide.";
+    // Le serveur des évènements exige exactement 16 chiffres
+    const formatNumero = estEvenement ? /^\d{16}$/ : /^\d{13,19}$/;
+    if (!formatNumero.test(numero)) return "Numéro de carte invalide.";
     const match = carte.expiration.match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
     if (!match) return "Date d'expiration invalide (MM/AA).";
     if (new Date(2000 + Number(match[2]), Number(match[1]), 1) <= new Date()) return "Cette carte est expirée.";
@@ -98,6 +103,10 @@ export default function PaiementModal({ formation, onClose, onConfirm }) {
           </div>
         )}
 
+        {methode === "carte" && estEvenement && (
+          <p className="mt-4 text-sm text-[#737873]">Votre place est réservée. L'accès sera activé après confirmation du paiement par le médecin organisateur.</p>
+        )}
+
         {methode === "espece" && (
           <p className="mt-4 text-sm text-[#737873]">Payez en espèces auprès de l'organisateur. Votre place est réservée et l'accès sera activé après confirmation du paiement.</p>
         )}
@@ -115,7 +124,7 @@ export default function PaiementModal({ formation, onClose, onConfirm }) {
         {error && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
         <button type="submit" disabled={busy} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60">
-          {busy ? <Loader2 size={16} className="animate-spin" /> : methode === "carte" ? "Payer et s'inscrire" : "Confirmer l'inscription"}
+          {busy ? <Loader2 size={16} className="animate-spin" /> : methode === "carte" && !estEvenement ? "Payer et s'inscrire" : "Confirmer l'inscription"}
         </button>
       </form>
     </div>

@@ -132,6 +132,28 @@ function isUrl(value) {
   }
 }
 
+// Même règle que le serveur (Evenement.php) :
+// nombre de jours (début et fin inclus) x (heure de fin - heure de début).
+// Évènement de nuit : temps réellement écoulé. Arrondi à l'heure supérieure.
+function calculerDuree(dateDebut, dateFin) {
+  if (!dateDebut || !dateFin) return null;
+
+  // Valeurs "AAAA-MM-JJTHH:mm", lues en UTC pour éviter les changements d'heure
+  const debut = new Date(`${dateDebut}Z`);
+  const fin = new Date(`${dateFin}Z`);
+  if (!(fin > debut)) return null;
+
+  const minutes = (d) => d.getUTCHours() * 60 + d.getUTCMinutes();
+  const minutesParJour = minutes(fin) - minutes(debut);
+
+  if (minutesParJour <= 0) return Math.ceil((fin - debut) / 3_600_000);
+
+  const jour = (d) => Math.floor(d.getTime() / 86_400_000);
+  const jours = jour(fin) - jour(debut) + 1;
+
+  return Math.ceil((jours * minutesParJour) / 60);
+}
+
 function validateForm(f) {
   const e = {};
   const required = {
@@ -270,6 +292,7 @@ export default function MesEvenements() {
   const [editGlobalError, setEditGlobalError] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [inscritsModal, setInscritsModal] = useState(null);
+  const [confirmingId, setConfirmingId] = useState(null);
   const [attestationModal, setAttestationModal] = useState(null);
   const [paiementEvent, setPaiementEvent] = useState(null);
   const [qrEvent, setQrEvent] = useState(null);
@@ -391,6 +414,8 @@ export default function MesEvenements() {
       apiError: "Erreur lors de l'inscription.",
       fallback: "Impossible de mettre à jour votre inscription.",
       success: (d) => {
+        if (d.isInscrit && d.paiementRequis && !d.paiementConfirme)
+          return `Vous êtes inscrit à « ${d.titre} ». Paiement en attente de confirmation par le médecin organisateur.`;
         return d.isInscrit
           ? `Vous êtes inscrit à « ${d.titre} ». Votre attestation d'inscription (${d.attestationNumero ?? ""}) a été générée.`
           : `Votre inscription à « ${d.titre} » a été annulée.`;
@@ -414,7 +439,7 @@ export default function MesEvenements() {
     replaceEvent(data);
     setPaiementEvent(null);
     if (data.isInscrit && ["especes", "virement"].includes(data.modePaiement)) setQrEvent(data);
-    setSuccessMessage(`Vous êtes inscrit à « ${data.titre} ». Votre attestation d'inscription (${data.attestationNumero ?? ""}) a été générée.`);
+    setSuccessMessage(`Vous êtes inscrit à « ${data.titre} ». Paiement en attente de confirmation par le médecin organisateur.`);
   };
 
   const handleNoter = (ev, note) => {
@@ -451,8 +476,26 @@ export default function MesEvenements() {
     }
   };
 
-  const openInscritsModal = async ({ id, titre }) => {
-    setInscritsModal({ id, titre, loading: true, error: "", list: [] });
+  const confirmerPaiementInscrit = async (userId, nom) => {
+    if (!window.confirm(`Confirmer la réception du paiement de ${nom} ?`)) return;
+    const eventId = inscritsModal.id;
+    const fallback = "Impossible de confirmer le paiement.";
+    const update = (changes) =>
+      setInscritsModal((prev) => (prev && prev.id === eventId ? { ...prev, ...changes(prev) } : prev));
+    setConfirmingId(userId);
+    update(() => ({ paiementError: "" }));
+    try {
+      const data = await api(`/api/evenements/${eventId}/inscrits/${userId}/paiement`, fallback, { method: "PATCH" });
+      update((prev) => ({ list: prev.list.map((i) => (i.id === userId ? { ...i, ...data } : i)) }));
+    } catch (err) {
+      update(() => ({ paiementError: err.message || fallback }));
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
+  const openInscritsModal = async ({ id, titre, statut }) => {
+    setInscritsModal({ id, titre, statut, loading: true, error: "", list: [] });
     const update = (changes) => setInscritsModal((prev) => (prev && prev.id === id ? { ...prev, ...changes } : prev));
     const fallback = "Impossible de charger la liste des inscrits.";
     try {
@@ -768,7 +811,12 @@ export default function MesEvenements() {
                       {e.modePaiement === "carte" && e.carteDerniers4 ? ` (•••• ${e.carteDerniers4})` : ""}
                     </li>
                   )}
-                  {e.isInscrit && ["especes", "virement"].includes(e.modePaiement) && (
+                  {e.isInscrit && e.paiementRequis && (
+                    <li className={`font-semibold ${e.paiementConfirme ? "text-emerald-700" : "text-amber-700"}`}>
+                      {e.paiementConfirme ? "Paiement confirmé" : "Paiement en attente de confirmation"}
+                    </li>
+                  )}
+                  {e.isInscrit && !e.paiementConfirme && ["especes", "virement"].includes(e.modePaiement) && (
                     <li>
                       <button type="button" onClick={() => setQrEvent(e)}
                         className="font-semibold text-[#0F3D3E] underline">
@@ -794,7 +842,7 @@ export default function MesEvenements() {
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#E6E1D5] pt-4">
-                {!e.isMine && isAccepte && e.isInscrit && e.attestationNumero && (
+                {!e.isMine && isAccepte && e.isInscrit && e.attestationNumero && (!e.paiementRequis || e.paiementConfirme) && (
                   <button type="button" onClick={() => openAttestation(e)}
                     className={`${actionBtn} border border-[#D4AF37]/50 bg-[#FAF6E8] text-[#0F3D3E] transition hover:bg-[#D4AF37] hover:text-white`}>
                     <Award size={14} /> Attestation
@@ -960,8 +1008,9 @@ export default function MesEvenements() {
               <p className="mb-3 text-sm font-semibold text-[#2A6B59]">
                 {inscritsModal.list.length} inscrit{plural(inscritsModal.list.length)}
               </p>
+              {inscritsModal.paiementError && <div className={`mb-3 ${errorBox}`}>{inscritsModal.paiementError}</div>}
               <ul className="divide-y divide-[#E6E1D5] rounded-xl border border-[#E6E1D5]">
-                {inscritsModal.list.map(({ id, role, nom, email, modePaiement, carteDerniers4 }) => (
+                {inscritsModal.list.map(({ id, role, nom, email, modePaiement, carteDerniers4, paiementRequis, paiementConfirme }) => (
                   <li key={id} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[#0F3D3E]">{role === "medecin" ? "Dr. " : ""}{nom}</p>
@@ -975,11 +1024,25 @@ export default function MesEvenements() {
                         </p>
                       )}
                     </div>
-                    {role && (
-                      <span className="shrink-0 rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-xs font-medium text-[#2A6B59]">
-                        {role === "medecin" ? "Médecin" : "Étudiant"}
-                      </span>
-                    )}
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      {role && (
+                        <span className="rounded-full bg-[#EBF3F0] px-2.5 py-0.5 text-xs font-medium text-[#2A6B59]">
+                          {role === "medecin" ? "Médecin" : "Étudiant"}
+                        </span>
+                      )}
+                      {paiementRequis &&
+                        (paiementConfirme ? (
+                          <span className="text-xs font-semibold text-emerald-700">Paiement confirmé</span>
+                        ) : inscritsModal.statut === "accepte" ? (
+                          <button type="button" disabled={confirmingId !== null}
+                            onClick={() => confirmerPaiementInscrit(id, nom)}
+                            className={`${actionBtn} bg-[#0F3D3E] text-white disabled:opacity-50`}>
+                            {confirmingId === id ? "Confirmation..." : "Confirmer le paiement"}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-amber-700">En attente (évènement non validé)</span>
+                        ))}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -1048,6 +1111,10 @@ export default function MesEvenements() {
               {renderField("dateDebut", "Date et heure de début", { type: "datetime-local" })}
               {renderField("dateFin", "Date et heure de fin", { type: "datetime-local" })}
             </div>
+            <Field label="Durée (calculée automatiquement)">
+              <input readOnly className={`${inputClass} cursor-default bg-[#FAF8F5]`}
+                value={`${calculerDuree(editForm.dateDebut, editForm.dateFin) ?? "—"} h`} />
+            </Field>
             {renderField("dateLimiteInscription", "Date limite d'inscription (optionnelle)", { type: "datetime-local" })}
             {editForm.modeEvenement !== "online" && (
               <div className="space-y-2 text-sm text-[#4A4D4A]">

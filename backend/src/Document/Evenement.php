@@ -162,6 +162,10 @@ class Evenement
     #[ODM\Field(type: "string", nullable: true)]
     private ?string $rib = null;
 
+    /** userId => date de confirmation du paiement (format ATOM) */
+    #[ODM\Field(type: "hash")]
+    private array $paiementsConfirmes = [];
+
     public function getId(): ?string
     {
         return $this->id;
@@ -563,7 +567,7 @@ class Evenement
         $this->inscritsUserIds = array_values(
             array_filter($this->inscritsUserIds, fn (string $id) => $id !== $userId)
         );
-        unset($this->modesPaiement[$userId], $this->detailsPaiementCarte[$userId]);
+        unset($this->modesPaiement[$userId], $this->detailsPaiementCarte[$userId], $this->paiementsConfirmes[$userId]);
         return true;
     }
 
@@ -598,6 +602,31 @@ class Evenement
     public function setDetailsPaiementCarte(string $userId, array $details): void
     {
         $this->detailsPaiementCarte[$userId] = $details;
+    }
+
+    public function isPaiementRequis(): bool
+    {
+        return (float) $this->prix > 0;
+    }
+
+    /** Un évènement gratuit ne demande aucune confirmation. */
+    public function isPaiementConfirme(?string $userId): bool
+    {
+        if (!$this->isPaiementRequis()) {
+            return true;
+        }
+
+        return $userId !== null && isset($this->paiementsConfirmes[$userId]);
+    }
+
+    public function getDatePaiementConfirme(?string $userId): ?string
+    {
+        return $userId === null ? null : ($this->paiementsConfirmes[$userId] ?? null);
+    }
+
+    public function confirmerPaiement(string $userId): void
+    {
+        $this->paiementsConfirmes[$userId] = (new \DateTime())->format(\DateTimeInterface::ATOM);
     }
 
     public function getRib(): ?string
