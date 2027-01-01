@@ -10,6 +10,7 @@ import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
 import SecurePreviewModal from "../shared/SecurePreviewModal";
 import NotesCoursModal from "../shared/NotesCoursModal";
+import QuizModal from "../shared/QuizModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -86,6 +87,7 @@ export default function CoursEtudiant() {
   const [chatCoursId, setChatCoursId] = useState(null);
   const [notesCoursId, setNotesCoursId] = useState(null);
   const [previewCours, setPreviewCours] = useState(null);
+  const [quizCours, setQuizCours] = useState(null);
   const [detailsCoursId, setDetailsCoursId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -466,6 +468,9 @@ export default function CoursEtudiant() {
                               {c.estTermine ? "Cours terminé" : "Marquer comme terminé"}
                             </button>
                           )}
+                          {c.estInscrit && c.quizPublie && (
+                            <button type="button" onClick={() => setQuizCours(c)} className={`${BTN} bg-violet-600 text-white hover:bg-violet-700`}>Passer le quiz</button>
+                          )}
                           {c.estInscrit && (
                             <button type="button" onClick={() => setChatCoursId(c.id)} className={`${BTN} bg-sky-600 text-white hover:bg-sky-700`}><MessageCircle size={16} /> Discuter avec le médecin</button>
                           )}
@@ -507,6 +512,7 @@ export default function CoursEtudiant() {
       {parId(notesCoursId) && <NotesCoursModal cours={parId(notesCoursId)} onClose={() => setNotesCoursId(null)} onSaved={handleAvisChange} />}
       {detailsCoursId && <DetailsCoursModal coursId={detailsCoursId} coursInitial={parId(detailsCoursId)} onClose={() => setDetailsCoursId(null)} />}
       {previewCours && <SecurePreviewModal cours={previewCours} onClose={() => setPreviewCours(null)} />}
+      {quizCours && <QuizModal cours={quizCours} onClose={() => setQuizCours(null)} onChange={handleAvisChange} />}
     </div>
   );
 }

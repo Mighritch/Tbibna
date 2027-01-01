@@ -11,6 +11,7 @@ import AvisCoursModal from "../shared/AvisCoursModal";
 import ChatCours from "../shared/ChatCours";
 import SecurePreviewModal from "../shared/SecurePreviewModal";
 import NotesCoursModal from "../shared/NotesCoursModal";
+import QuizModal from "../shared/QuizModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -347,6 +348,7 @@ export default function MesCours() {
   const [chatCoursId, setChatCoursId] = useState(null);
   const [notesCoursId, setNotesCoursId] = useState(null);
   const [previewCours, setPreviewCours] = useState(null);
+  const [quizCours, setQuizCours] = useState(null);
   const [detailsCoursId, setDetailsCoursId] = useState(null);
   const [inscritsCours, setInscritsCours] = useState(null);
   const [inscriptionLoadingId, setInscriptionLoadingId] = useState(null);
@@ -746,6 +748,12 @@ export default function MesCours() {
                       )
                     )}
 
+                    {(c.estProprietaire || (c.statut === "approuve" && c.estInscrit && c.quizPublie)) && (
+                      <button type="button" onClick={() => setQuizCours(c)} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700">
+                        {c.estProprietaire ? "Gérer le quiz IA" : "Passer le quiz"}
+                      </button>
+                    )}
+
                     {c.statut === "approuve" && c.estProprietaire && (
                       <button type="button" onClick={() => setInscritsCours(c)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-3 py-2 text-xs font-semibold text-[#0F3D3E] transition hover:border-[#0F3D3E]/40 hover:bg-[#0F3D3E]/5">
                         <Users size={14} /> Voir les inscrits ({c.nombreInscrits || 0})
@@ -814,6 +822,7 @@ export default function MesCours() {
       {inscritsCours && <ListeInscritsModal cours={inscritsCours} onClose={() => setInscritsCours(null)} />}
       {detailsCoursId && <DetailsCoursModal coursId={detailsCoursId} coursInitial={parId(detailsCoursId) || null} onClose={() => setDetailsCoursId(null)} />}
       {previewCours && <SecurePreviewModal cours={previewCours} onClose={() => setPreviewCours(null)} />}
+      {quizCours && <QuizModal cours={quizCours} onClose={() => setQuizCours(null)} onChange={updateCoursItem} />}
     </div>
   );
 }

@@ -1079,6 +1079,7 @@ class CoursController extends AbstractController
             'peutAcceder' => $peutAcceder,
             'contenuCours' => $peutAcceder ? $c->getContenuCours() : null,
             'nomOriginalFichier' => $peutAcceder ? $c->getNomOriginalFichier() : null,
+            'quizPublie' => $c->isQuizPublie(),
             'typeContenu' => $c->getTypeContenu(), 'statut' => $c->getStatut(),
             'dateCreation' => $c->getDateCreation()?->format('Y-m-d H:i'),
             'estProprietaire' => $estProprietaire,

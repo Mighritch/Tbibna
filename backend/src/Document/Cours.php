@@ -81,6 +81,26 @@ class Cours
     #[ODM\Field(type: "collection")]
     private array $terminesUserIds = [];
 
+    /** Quiz généré par l'IA : version, publie, questions. */
+    #[ODM\Field(type: "hash", nullable: true)]
+    private ?array $quiz = null;
+
+    public function getQuiz(): ?array
+    {
+        return $this->quiz;
+    }
+
+    public function setQuiz(?array $quiz): static
+    {
+        $this->quiz = $quiz;
+        return $this;
+    }
+
+    public function isQuizPublie(): bool
+    {
+        return (bool) ($this->quiz['publie'] ?? false);
+    }
+
     public function __construct()
     {
         $this->dateCreation = new \DateTime();
