@@ -42,12 +42,12 @@ class FiltreGrosMots
             $propre = preg_replace('/(?<=\b\p{L}) (?=\p{L}\b)/u', '', $propre);
 
             foreach (self::MOTS as $mot) {
-                // Accepte les lettres répétées : "meeerde"
+                // Accepte les lettres répétées ("meeerde") et le pluriel ("connards")
                 $motif = implode('', array_map(
                     static fn(string $lettre) => preg_quote($lettre, '/') . '+',
                     mb_str_split($mot)
                 ));
-                if (preg_match('/(?<![\p{L}\p{N}])' . $motif . '(?![\p{L}\p{N}])/u', $propre)) {
+                if (preg_match('/(?<![\p{L}\p{N}])' . $motif . '(?:s+)?(?![\p{L}\p{N}])/u', $propre)) {
                     return true;
                 }
             }

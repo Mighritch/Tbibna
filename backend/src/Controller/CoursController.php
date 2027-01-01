@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Document\{Cours, Notification, User};
 use App\Repository\{CoursRepository, MedecinRepository, UserRepository};
-use App\Service\MercureNotificationPublisher;
+use App\Service\{FiltreGrosMots, MercureNotificationPublisher};
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\{BinaryFileResponse, JsonResponse, Request, Response, ResponseHeaderBag};
@@ -40,6 +40,7 @@ class CoursController extends AbstractController
         private SluggerInterface $slugger,
         private HttpClientInterface $httpClient,
         private MercureNotificationPublisher $mercurePublisher,
+        private FiltreGrosMots $filtreGrosMots,
     ) {}
 
     #[Route('/generer-description', name: 'cours_generer_description', methods: ['POST'])]
@@ -409,6 +410,9 @@ class CoursController extends AbstractController
             $commentaire = trim((string) ($data['commentaire'] ?? ''));
             if (mb_strlen($commentaire) > 1000) {
                 return $this->json(['error' => 'Le commentaire ne doit pas dépasser 1000 caractères.'], 400);
+            }
+            if ($this->filtreGrosMots->contientGrosMot($commentaire)) {
+                return $this->json(['error' => 'Votre avis contient des propos inappropriés. Veuillez le reformuler.'], 422);
             }
 
             $auteurNom = trim(($user->getPrenom() ?? '') . ' ' . ($user->getNom() ?? '')) ?: 'Utilisateur';
