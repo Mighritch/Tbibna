@@ -563,7 +563,7 @@ class CoursController extends AbstractController
             $this->dm->persist($cours);
             $this->dm->persist($adminNotif);
             $this->dm->flush();
-            $this->mercurePublisher->publish($adminNotif, null, ['ROLE_ADMIN']);
+            $this->publishSafely($adminNotif, null, ['ROLE_ADMIN']);
 
             return $this->json([
                 'message' => 'Cours ajouté avec succès. Il sera visible après validation par un administrateur.',
@@ -640,10 +640,10 @@ class CoursController extends AbstractController
             $this->dm->flush();
 
             if ($auteurNotif?->getDestinataireUserId()) {
-                $this->mercurePublisher->publish($auteurNotif, $auteurNotif->getDestinataireUserId());
+                $this->publishSafely($auteurNotif, $auteurNotif->getDestinataireUserId());
             }
-            $this->mercurePublisher->publish($notifEtudiants, null, ['ROLE_ETUDIANT']);
-            $this->mercurePublisher->publish($notifMedecins, null, ['ROLE_MEDECIN']);
+            $this->publishSafely($notifEtudiants, null, ['ROLE_ETUDIANT']);
+            $this->publishSafely($notifMedecins, null, ['ROLE_MEDECIN']);
 
             $response = ['message' => 'Cours approuvé avec succès. Les étudiants et médecins ont été notifiés en temps réel.'];
             try {
@@ -680,7 +680,7 @@ class CoursController extends AbstractController
             $this->dm->flush();
 
             if ($auteurNotif?->getDestinataireUserId()) {
-                $this->mercurePublisher->publish($auteurNotif, $auteurNotif->getDestinataireUserId());
+                $this->publishSafely($auteurNotif, $auteurNotif->getDestinataireUserId());
             }
 
             try {
@@ -799,12 +799,21 @@ class CoursController extends AbstractController
 
             foreach ($notifsToPublish as $notif) {
                 if ($notif->getDestinataireUserId()) {
-                    $this->mercurePublisher->publish($notif, $notif->getDestinataireUserId());
+                    $this->publishSafely($notif, $notif->getDestinataireUserId());
                 }
             }
 
             return $this->json(['message' => 'Cours supprimé avec succès.']);
         });
+    }
+
+    private function publishSafely(Notification $notification, ?string $userId = null, array $roles = []): void
+    {
+        try {
+            $this->mercurePublisher->publish($notification, $userId, $roles);
+        } catch (\Throwable) {
+            // L'indisponibilité de Mercure ne doit jamais faire échouer l'opération principale
+        }
     }
 
     private function currentUser(): ?User
