@@ -118,6 +118,7 @@ export default function AjouterCours() {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
+  const [aiError, setAiError] = useState(null);
   const [success, setSuccess] = useState(false);
 
   const handleChange = (e) => {
@@ -196,18 +197,25 @@ export default function AjouterCours() {
 
   const handleGenerateDescription = async () => {
     if (!form.titre.trim()) {
-      setError("Veuillez d’abord saisir le titre du cours.");
+      setAiError("Veuillez d’abord saisir le titre du cours.");
       return;
     }
 
     if (!form.langueCours) {
-      setError(
+      setAiError(
         "Veuillez sélectionner la langue du cours avant de générer la description."
       );
       return;
     }
 
-    setError(null);
+    if (
+      form.description.trim() &&
+      !window.confirm("Remplacer la description actuelle ?")
+    ) {
+      return;
+    }
+
+    setAiError(null);
     setGenerating(true);
 
     try {
@@ -246,7 +254,7 @@ export default function AjouterCours() {
         description: data.description || "",
       }));
     } catch (err) {
-      setError(err.message);
+      setAiError(err.message);
     } finally {
       setGenerating(false);
     }
@@ -514,11 +522,24 @@ export default function AjouterCours() {
                   ) : (
                     <>
                       <Sparkles size={14} />
-                      Générer avec l’IA
+                      {form.description.trim()
+                        ? "Régénérer avec l’IA"
+                        : "Générer avec l’IA"}
                     </>
                   )}
                 </button>
               </div>
+
+              {!canGenerate && (
+                <p className="mb-1.5 text-xs text-[#5C5A54]">
+                  Saisissez le titre et choisissez la langue pour utiliser l’IA.
+                </p>
+              )}
+              {aiError && (
+                <p role="alert" className="mb-1.5 text-xs font-medium text-red-600">
+                  {aiError}
+                </p>
+              )}
 
               <textarea
                 name="description"
@@ -526,6 +547,7 @@ export default function AjouterCours() {
                 onChange={handleChange}
                 required
                 rows={4}
+                disabled={generating}
                 placeholder="Résumé du cours... ou cliquez sur « Générer avec l’IA »"
                 className="w-full rounded-xl border border-[#E4DFD3] px-4 py-2.5 text-sm outline-none focus:border-[#0F3D3E]"
               />
