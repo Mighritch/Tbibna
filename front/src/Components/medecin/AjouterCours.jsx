@@ -86,6 +86,33 @@ function getFileKind(file) {
   return "autre";
 }
 
+function BoutonIA({ onClick, disabled, enCours, libelle = "Générer avec l’IA" }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex items-center gap-1 text-xs font-semibold text-[#2A6B59] hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:no-underline"
+    >
+      {enCours ? (
+        <Loader2 size={14} className="animate-spin" />
+      ) : (
+        <Sparkles size={14} />
+      )}
+      {enCours ? "Génération..." : libelle}
+    </button>
+  );
+}
+
+function ErreurIA({ erreur, cible }) {
+  if (erreur?.cible !== cible) return null;
+  return (
+    <p role="alert" className="mb-1.5 text-xs font-medium text-red-600">
+      {erreur.message}
+    </p>
+  );
+}
+
 function FileKindIcon({ kind }) {
   if (kind === "video") return <Film size={18} className="text-[#0F3D3E]" />;
   return <FileText size={18} className="text-[#0F3D3E]" />;
@@ -120,6 +147,10 @@ export default function AjouterCours() {
   const [error, setError] = useState(null);
   const [aiError, setAiError] = useState(null);
   const [success, setSuccess] = useState(false);
+
+  // Génération IA des objectifs, prérequis et spécialités
+  const [metaEnCours, setMetaEnCours] = useState(null); // "tout" ou nom du champ
+  const [metaErreur, setMetaErreur] = useState(null); // { cible, message }
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -260,6 +291,66 @@ export default function AjouterCours() {
     }
   };
 
+  const handleGenerateMeta = async (cible) => {
+    const champs =
+      cible === "tout" ? ["specialites", "objectifs", "prerequis"] : [cible];
+
+    const dejaRempli = {
+      specialites: specialites.length > 0,
+      objectifs: objectifs.some((o) => o.trim() !== ""),
+      prerequis: form.prerequis.trim() !== "",
+    };
+    if (
+      champs.some((c) => dejaRempli[c]) &&
+      !window.confirm("Remplacer le contenu déjà saisi ?")
+    ) {
+      return;
+    }
+
+    setMetaErreur(null);
+    setMetaEnCours(cible);
+
+    try {
+      const res = await fetch("/api/cours/generer-metadonnees", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          champs,
+          titre: form.titre,
+          langueCours: form.langueCours,
+          description: form.description,
+          niveauCours: form.niveauCours,
+          duree: form.duree,
+          publicsCibles,
+          // Les spécialités régénérées ne doivent pas s'influencer elles-mêmes
+          specialites: champs.includes("specialites") ? [] : specialites,
+        }),
+      });
+
+      const data = await res.json().catch(() => {
+        throw new Error(`Erreur serveur (${res.status}). Réponse non JSON.`);
+      });
+      if (!res.ok) {
+        throw new Error(data.error || "Impossible de générer le contenu.");
+      }
+
+      if (data.specialites) {
+        setSpecialites(
+          data.specialites.filter((s) => SPECIALITES_COURS.includes(s))
+        );
+      }
+      if (data.objectifs) setObjectifs(data.objectifs);
+      if (data.prerequis) {
+        setForm((prev) => ({ ...prev, prerequis: data.prerequis }));
+      }
+    } catch (err) {
+      setMetaErreur({ cible, message: err.message });
+    } finally {
+      setMetaEnCours(null);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
@@ -346,6 +437,14 @@ export default function AjouterCours() {
 
   const fileKind = getFileKind(contenuFichier);
   const canGenerate = form.titre.trim() !== "" && form.langueCours !== "";
+  const iaBloquee = !canGenerate || metaEnCours !== null || loading;
+  const propsIA = (champ) => ({
+    onClick: () => handleGenerateMeta(champ),
+    disabled: iaBloquee,
+    enCours: metaEnCours === champ,
+  });
+  const champVerrouille = (champ) =>
+    metaEnCours === champ || metaEnCours === "tout";
 
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-8">
@@ -427,6 +526,20 @@ export default function AjouterCours() {
               </div>
             </div>
 
+            {/* Génération groupée */}
+            <div className="rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] px-4 py-3">
+              <BoutonIA
+                {...propsIA("tout")}
+                libelle="Générer spécialités, objectifs et prérequis"
+              />
+              <p className="mt-1 text-xs text-[#5C5A54]">
+                {canGenerate
+                  ? "Relisez et corrigez les propositions avant de publier."
+                  : "Saisissez le titre et choisissez la langue pour utiliser l’IA."}
+              </p>
+              <ErreurIA erreur={metaErreur} cible="tout" />
+            </div>
+
             {/* Publics cibles (choix multiple) */}
             <div>
               <div className="mb-2 flex items-center justify-between">
@@ -471,13 +584,18 @@ export default function AjouterCours() {
                   <Stethoscope size={15} className="text-[#0F3D3E]" />
                   Spécialités / Catégories *
                 </label>
-                {specialites.length > 0 && (
-                  <span className="text-xs font-medium text-[#2A6B59]">
-                    {specialites.length} sélectionnée
-                    {specialites.length > 1 ? "s" : ""}
-                  </span>
-                )}
+                <div className="flex items-center gap-3">
+                  {specialites.length > 0 && (
+                    <span className="text-xs font-medium text-[#2A6B59]">
+                      {specialites.length} sélectionnée
+                      {specialites.length > 1 ? "s" : ""}
+                    </span>
+                  )}
+                  <BoutonIA {...propsIA("specialites")} />
+                </div>
               </div>
+
+              <ErreurIA erreur={metaErreur} cible="specialites" />
 
               <div className="flex flex-wrap gap-2 rounded-xl border border-[#E4DFD3] bg-[#FBF9F4] p-3.5">
                 {SPECIALITES_COURS.map((spec) => {
@@ -487,6 +605,7 @@ export default function AjouterCours() {
                       key={spec}
                       type="button"
                       onClick={() => toggleSpecialite(spec)}
+                      disabled={champVerrouille("specialites")}
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                         selected
                           ? "border-[#0F3D3E] bg-[#0F3D3E] text-[#F4C95D] shadow-sm"
@@ -560,15 +679,21 @@ export default function AjouterCours() {
                   <Target size={15} className="text-[#0F3D3E]" />
                   Objectifs pédagogiques *
                 </label>
-                <button
-                  type="button"
-                  onClick={addObjectif}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2A6B59] hover:underline"
-                >
-                  <Plus size={14} />
-                  Ajouter un objectif
-                </button>
+                <div className="flex items-center gap-3">
+                  <BoutonIA {...propsIA("objectifs")} />
+                  <button
+                    type="button"
+                    onClick={addObjectif}
+                    disabled={champVerrouille("objectifs")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#2A6B59] hover:underline"
+                  >
+                    <Plus size={14} />
+                    Ajouter un objectif
+                  </button>
+                </div>
               </div>
+
+              <ErreurIA erreur={metaErreur} cible="objectifs" />
 
               <div className="space-y-2">
                 {objectifs.map((obj, idx) => (
@@ -576,6 +701,7 @@ export default function AjouterCours() {
                     <input
                       type="text"
                       value={obj}
+                      disabled={champVerrouille("objectifs")}
                       onChange={(e) =>
                         handleObjectifChange(idx, e.target.value)
                       }
@@ -598,13 +724,18 @@ export default function AjouterCours() {
 
             {/* Prérequis */}
             <div>
-              <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
-                <BookCheck size={15} className="text-[#0F3D3E]" />
-                Prérequis (optionnel)
-              </label>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="flex items-center gap-1.5 text-sm font-medium text-[#3C3A34]">
+                  <BookCheck size={15} className="text-[#0F3D3E]" />
+                  Prérequis (optionnel)
+                </label>
+                <BoutonIA {...propsIA("prerequis")} />
+              </div>
+              <ErreurIA erreur={metaErreur} cible="prerequis" />
               <textarea
                 name="prerequis"
                 value={form.prerequis}
+                disabled={champVerrouille("prerequis")}
                 onChange={handleChange}
                 rows={2}
                 placeholder="Ex : Notions de base en anatomie cardiaque et physiologie..."
@@ -712,7 +843,7 @@ export default function AjouterCours() {
 
             <button
               type="submit"
-              disabled={loading || generating}
+              disabled={loading || generating || metaEnCours !== null}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D3E] px-5 py-3 text-sm font-semibold text-[#F4C95D] shadow-md transition hover:bg-[#082829] disabled:opacity-60"
             >
               {loading ? "Ajout en cours..." : "Publier le cours"}
