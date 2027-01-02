@@ -25,6 +25,12 @@ const CATEGORIES_OPTIONS = [
   { value: "biologie_medicale", label: "Biologie médicale" },
 ];
 
+const MODES_OPTIONS = [
+  { value: "presentiel", label: "Présentiel" },
+  { value: "online", label: "En ligne" },
+  { value: "hybride", label: "Hybride" },
+];
+
 export default function AjouterActivite() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -38,6 +44,7 @@ export default function AjouterActivite() {
     categorie: "",
     langue: "",
     difficulte: "",
+    mode: "",
     duree: "",
     note: "",
     maxParticipants: "",
@@ -184,6 +191,27 @@ export default function AjouterActivite() {
                   <option value="arabe">Arabe</option>
                 </select>
               </div>
+            </div>
+
+            {/* Mode d'activité */}
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                Mode d'activité *
+              </label>
+              <select
+                name="mode"
+                value={form.mode}
+                onChange={handleChange}
+                required
+                className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+              >
+                <option value="">Choisir un mode</option>
+                {MODES_OPTIONS.map((mode) => (
+                  <option key={mode.value} value={mode.value}>
+                    {mode.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Description */}

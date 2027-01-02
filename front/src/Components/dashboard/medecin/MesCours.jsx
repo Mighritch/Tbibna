@@ -716,18 +716,38 @@ export default function MesCours() {
                       </div>
                     )}
 
+                    {/* Boutons côte à côte lorsque le médecin est inscrit au cours */}
                     {peutPrendreNotes && (
-                      <button type="button" onClick={() => setNotesCoursId(c.id)} className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition ${c.aNotePersonnelle ? "bg-amber-600 hover:bg-amber-700" : "bg-amber-500 hover:bg-amber-600"}`}>
-                        <NotebookPen size={16} /> {c.aNotePersonnelle ? "Mes notes personnelles" : "Prendre des notes"}
-                        {c.aNotePersonnelle && <span className="h-2 w-2 rounded-full bg-white" title="Note enregistrée" />}
-                      </button>
-                    )}
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => setNotesCoursId(c.id)} className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition ${c.aNotePersonnelle ? "bg-amber-600 hover:bg-amber-700" : "bg-amber-500 hover:bg-amber-600"}`}>
+                          <NotebookPen size={14} className="shrink-0" />
+                          <span className="truncate">{c.aNotePersonnelle ? "Mes notes" : "Notes"}</span>
+                          {c.aNotePersonnelle && <span className="h-2 w-2 shrink-0 rounded-full bg-white" title="Note enregistrée" />}
+                        </button>
 
-                    {peutPrendreNotes && (
-                      <button type="button" onClick={() => handleToggleTermine(c.id)} disabled={termineLoadingId === c.id} title={c.estTermine ? "Cliquez pour remettre ce cours en cours" : "Marquer ce cours comme terminé"} className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 ${c.estTermine ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700" : "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"}`}>
-                        {termineLoadingId === c.id ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                        {c.estTermine ? "Cours terminé" : "Marquer comme terminé"}
-                      </button>
+                        <button type="button" onClick={() => handleToggleTermine(c.id)} disabled={termineLoadingId === c.id} title={c.estTermine ? "Cliquez pour remettre ce cours en cours" : "Marquer ce cours comme terminé"} className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 ${c.estTermine ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700" : "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"}`}>
+                          {termineLoadingId === c.id ? <Loader2 size={14} className="shrink-0 animate-spin" /> : <CheckCircle2 size={14} className="shrink-0" />}
+                          <span className="truncate">{c.estTermine ? "Terminé" : "Terminer"}</span>
+                        </button>
+
+                        {c.quizPublie && (
+                          <button type="button" onClick={() => setQuizCours(c)} className="flex items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-violet-700">
+                            <span className="truncate">Passer le quiz</span>
+                          </button>
+                        )}
+
+                        {c.aCertificat && (
+                          <a href={`/api/cours/${c.id}/quiz/certificat`} className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E4DFD3] bg-white px-2.5 py-2 text-xs font-semibold text-[#0F3D3E] shadow-sm transition hover:bg-[#FBF9F4]">
+                            <Award size={14} className="shrink-0" />
+                            <span className="truncate">Certificat ({c.certificat?.pourcentage ?? 70}%)</span>
+                          </a>
+                        )}
+
+                        <button type="button" onClick={() => setChatCoursId(c.id)} className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700">
+                          <MessageCircle size={14} className="shrink-0" />
+                          <span className="truncate">Discuter</span>
+                        </button>
+                      </div>
                     )}
 
                     {vue !== "mes" && c.statut === "approuve" && !c.estProprietaire && (
@@ -748,16 +768,10 @@ export default function MesCours() {
                       )
                     )}
 
-                    {(c.estProprietaire || (c.statut === "approuve" && c.estInscrit && c.quizPublie)) && (
+                    {c.estProprietaire && (
                       <button type="button" onClick={() => setQuizCours(c)} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700">
-                        {c.estProprietaire ? "Gérer le quiz IA" : "Passer le quiz"}
+                        Gérer le quiz IA
                       </button>
-                    )}
-
-                    {!c.estProprietaire && c.statut === "approuve" && c.estInscrit && c.aCertificat && (
-                      <a href={`/api/cours/${c.id}/quiz/certificat`} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-3 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm transition hover:bg-[#FBF9F4]">
-                        <Award size={16} /> Télécharger mon certificat ({c.certificat?.pourcentage ?? 70}%)
-                      </a>
                     )}
 
                     {c.statut === "approuve" && c.estProprietaire && (
@@ -766,9 +780,9 @@ export default function MesCours() {
                       </button>
                     )}
 
-                    {c.statut === "approuve" && (c.estProprietaire || c.estInscrit) && (
+                    {c.statut === "approuve" && c.estProprietaire && (
                       <button type="button" onClick={() => setChatCoursId(c.id)} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700">
-                        <MessageCircle size={16} /> {c.estProprietaire ? "Messages des inscrits" : "Discuter avec le médecin"}
+                        <MessageCircle size={16} /> Messages des inscrits
                       </button>
                     )}
 

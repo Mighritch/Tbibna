@@ -49,6 +49,10 @@ class ActiviteType extends AbstractType
                 'choices' => Activite::DIFFICULTES,
                 'placeholder' => 'Choisir une difficulté',
             ])
+            ->add('mode', ChoiceType::class, [
+                'label' => 'Mode d\'activité',
+                'choices' => Activite::MODES,
+            ])
             ->add('duree', IntegerType::class, [
                 'label' => 'Durée (en minutes)',
                 'attr' => ['min' => 1],

@@ -27,6 +27,12 @@ class Activite
         'Arabe'    => 'arabe',
     ];
 
+    public const MODES = [
+        'Présentiel' => 'presentiel',
+        'En ligne'   => 'online',
+        'Hybride'    => 'hybride',
+    ];
+
     public const CATEGORIES = [
         'Premiers secours'     => 'premiers_secours',
         'Simulation médicale'  => 'simulation_medicale',
@@ -114,6 +120,11 @@ class Activite
         'biologie_medicale',
     ])]
     private ?string $categorie = null;
+
+    #[ODM\Field(type: "string")]
+    #[Assert\NotBlank(message: "Le mode d'activité est obligatoire.")]
+    #[Assert\Choice(choices: ['presentiel', 'online', 'hybride'], message: "Le mode d'activité est invalide.")]
+    private ?string $mode = 'presentiel';
 
     #[ODM\Field(type: "date_immutable", nullable: true)]
     private ?\DateTimeImmutable $dateLimiteDepot = null;
@@ -258,6 +269,17 @@ class Activite
     public function setCategorie(?string $categorie): static
     {
         $this->categorie = $categorie;
+        return $this;
+    }
+
+    public function getMode(): ?string
+    {
+        return $this->mode;
+    }
+
+    public function setMode(?string $mode): static
+    {
+        $this->mode = $mode;
         return $this;
     }
 

@@ -677,6 +677,9 @@ class ActiviteController extends AbstractController
         if (array_key_exists('categorie', $payload)) {
             $activite->setCategorie($payload['categorie']);
         }
+        if (array_key_exists('mode', $payload)) {
+            $activite->setMode($payload['mode']);
+        }
         if (array_key_exists('dateLimiteDepot', $payload)) {
             if (!empty($payload['dateLimiteDepot'])) {
                 try {
@@ -719,6 +722,7 @@ class ActiviteController extends AbstractController
             'note'            => $a->getNote(),
             'langue'          => $a->getLangue(),
             'categorie'       => $a->getCategorie(),
+            'mode'            => $a->getMode(),
             'dateLimiteDepot' => $a->getDateLimiteDepot()?->format('c'),
             'motifRefus'      => $a->getMotifRefus(),
             'maxParticipants' => $a->getMaxParticipants(),
