@@ -53,6 +53,11 @@ class ActiviteType extends AbstractType
                 'label' => 'Mode d\'activité',
                 'choices' => Activite::MODES,
             ])
+            ->add('localisation', TextType::class, [
+                'label' => 'Localisation (présentiel / hybride)',
+                'required' => false,
+                'attr' => ['placeholder' => 'Ex : Faculté de médecine de Sousse, salle 3', 'maxlength' => 255],
+            ])
             ->add('duree', IntegerType::class, [
                 'label' => 'Durée (en minutes)',
                 'attr' => ['min' => 1],

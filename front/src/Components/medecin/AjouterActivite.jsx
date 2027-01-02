@@ -47,6 +47,7 @@ export default function AjouterActivite() {
     langue: "",
     difficulte: "",
     mode: "",
+    localisation: "",
     duree: "",
     note: "",
     maxParticipants: "",
@@ -67,6 +68,7 @@ export default function AjouterActivite() {
     try {
       const payload = {
         ...form,
+        localisation: form.mode === "online" ? null : form.localisation.trim(),
         duree: parseInt(form.duree, 10),
         note: form.note !== "" ? parseFloat(form.note) : null,
         maxParticipants:
@@ -149,7 +151,7 @@ export default function AjouterActivite() {
             </button>
             <Link
               to="/dashboard/medecin/activites"
-              className="rounded-xl border border-[#E4DFD3] bg-white px-6 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm transition hover:bg-[#FAF8F5]"
+              className="rounded-xl bg-[#0F3D3E] px-6 py-2.5 text-sm font-semibold text-white"
             >
               Retour aux activités
             </Link>
@@ -166,7 +168,7 @@ export default function AjouterActivite() {
         <div className="mb-8">
           <Link
             to="/dashboard/medecin/activites"
-            className="mb-4 inline-flex items-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-sm font-medium text-[#0F3D3E] shadow-sm transition hover:bg-[#FAF8F5] hover:text-[#2A6B59]"
+            className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-[#0F3D3E] hover:text-[#2A6B59]"
           >
             <ArrowLeft size={16} />
             Retour aux activités
@@ -282,6 +284,25 @@ export default function AjouterActivite() {
                 </p>
               )}
             </div>
+
+            {/* Localisation (présentiel / hybride) */}
+            {(form.mode === "presentiel" || form.mode === "hybride") && (
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[#0F3D3E]">
+                  Localisation *
+                </label>
+                <input
+                  type="text"
+                  name="localisation"
+                  value={form.localisation}
+                  onChange={handleChange}
+                  required
+                  maxLength={255}
+                  placeholder="Ex : Faculté de médecine de Sousse, salle 3"
+                  className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-black outline-none transition focus:border-[#0F3D3E] focus:ring-2 focus:ring-[#0F3D3E]/10"
+                />
+              </div>
+            )}
 
             {/* Description */}
             <div>

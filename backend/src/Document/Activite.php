@@ -5,6 +5,7 @@ namespace App\Document;
 use App\Repository\ActiviteRepository;
 use Doctrine\ODM\MongoDB\Mapping\Annotations as ODM;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ODM\Document(collection: "activites", repositoryClass: ActiviteRepository::class)]
 class Activite
@@ -125,6 +126,10 @@ class Activite
     #[Assert\NotBlank(message: "Le mode d'activité est obligatoire.")]
     #[Assert\Choice(choices: ['presentiel', 'online', 'hybride'], message: "Le mode d'activité est invalide.")]
     private ?string $mode = 'presentiel';
+
+    #[ODM\Field(type: "string", nullable: true)]
+    #[Assert\Length(max: 255, maxMessage: "La localisation ne doit pas dépasser {{ limit }} caractères.")]
+    private ?string $localisation = null;
 
     private const VISIO_BASE_URL = 'https://meet.jit.si/';
 
@@ -286,7 +291,32 @@ class Activite
     {
         $this->mode = $mode;
         $this->synchroniserLienVisio();
+        if ($mode === 'online') {
+            $this->localisation = null;
+        }
         return $this;
+    }
+
+    public function getLocalisation(): ?string
+    {
+        return $this->localisation;
+    }
+
+    public function setLocalisation(?string $localisation): static
+    {
+        $localisation = trim($localisation ?? '');
+        $this->localisation = ($this->mode === 'online' || $localisation === '') ? null : $localisation;
+        return $this;
+    }
+
+    #[Assert\Callback]
+    public function validerLocalisation(ExecutionContextInterface $context): void
+    {
+        if (in_array($this->mode, ['presentiel', 'hybride'], true) && $this->localisation === null) {
+            $context->buildViolation('La localisation est obligatoire en présentiel et en hybride.')
+                ->atPath('localisation')
+                ->addViolation();
+        }
     }
 
     public function getLienVisio(): ?string

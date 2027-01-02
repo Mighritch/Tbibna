@@ -682,6 +682,10 @@ class ActiviteController extends AbstractController
         if (array_key_exists('mode', $payload)) {
             $activite->setMode($payload['mode']);
         }
+        // Après le mode : la localisation dépend de celui-ci
+        if (array_key_exists('localisation', $payload)) {
+            $activite->setLocalisation($payload['localisation']);
+        }
         if (array_key_exists('dateLimiteDepot', $payload)) {
             if (!empty($payload['dateLimiteDepot'])) {
                 try {
@@ -729,6 +733,7 @@ class ActiviteController extends AbstractController
             'langue'          => $a->getLangue(),
             'categorie'       => $a->getCategorie(),
             'mode'            => $a->getMode(),
+            'localisation'    => $a->getLocalisation(),
             'lienVisio'       => $peutVoirLien ? $a->getLienVisio() : null,
             'dateLimiteDepot' => $a->getDateLimiteDepot()?->format('c'),
             'motifRefus'      => $a->getMotifRefus(),
