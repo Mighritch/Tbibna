@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Save, AlertCircle } from "lucide-react";
+import { ArrowLeft, Save, AlertCircle, Video, Copy, Check } from "lucide-react";
 
 const CATEGORIES_OPTIONS = [
   { value: "premiers_secours", label: "Premiers secours" },
@@ -35,6 +35,8 @@ export default function AjouterActivite() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [lienVisio, setLienVisio] = useState(null);
+  const [copie, setCopie] = useState(false);
 
   const [form, setForm] = useState({
     titre: "",
@@ -90,6 +92,14 @@ export default function AjouterActivite() {
         throw new Error(data.message || "Erreur lors de la création");
       }
 
+      const data = await res.json().catch(() => ({}));
+
+      // Activité en ligne / hybride : on affiche le lien avant de quitter la page
+      if (data.lienVisio) {
+        setLienVisio(data.lienVisio);
+        return;
+      }
+
       navigate("/dashboard/medecin/activites");
     } catch (err) {
       setError(err.message);
@@ -98,6 +108,57 @@ export default function AjouterActivite() {
     }
   };
 
+  const copierLien = async () => {
+    try {
+      await navigator.clipboard.writeText(lienVisio);
+      setCopie(true);
+    } catch {
+      setCopie(false);
+    }
+  };
+
+  if (lienVisio) {
+    return (
+      <div className="min-h-screen bg-[#FBF9F4] p-6 sm:p-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-[#E4DFD3] bg-white p-6 shadow-sm sm:p-8">
+          <h1 className="font-serif text-2xl font-bold text-[#0F3D3E]">
+            Activité enregistrée
+          </h1>
+          <p className="mt-2 text-sm text-[#5C5A54]">
+            Elle sera visible après validation par un administrateur. Voici votre
+            lien de visioconférence :
+          </p>
+
+          <a
+            href={lienVisio}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 block break-all rounded-xl border border-[#E4DFD3] bg-[#FAF8F5] px-4 py-3 text-sm text-[#2A6B59] underline"
+          >
+            {lienVisio}
+          </a>
+
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <button
+              type="button"
+              onClick={copierLien}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#E4DFD3] px-5 py-2.5 text-sm font-medium text-[#0F3D3E]"
+            >
+              {copie ? <Check size={16} /> : <Copy size={16} />}
+              {copie ? "Lien copié" : "Copier le lien"}
+            </button>
+            <Link
+              to="/dashboard/medecin/activites"
+              className="rounded-xl border border-[#E4DFD3] bg-white px-6 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm transition hover:bg-[#FAF8F5]"
+            >
+              Retour aux activités
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#FBF9F4] p-6 sm:p-8">
       <div className="mx-auto max-w-2xl">
@@ -105,7 +166,7 @@ export default function AjouterActivite() {
         <div className="mb-8">
           <Link
             to="/dashboard/medecin/activites"
-            className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-[#0F3D3E] hover:text-[#2A6B59]"
+            className="mb-4 inline-flex items-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-sm font-medium text-[#0F3D3E] shadow-sm transition hover:bg-[#FAF8F5] hover:text-[#2A6B59]"
           >
             <ArrowLeft size={16} />
             Retour aux activités
@@ -212,6 +273,14 @@ export default function AjouterActivite() {
                   </option>
                 ))}
               </select>
+
+              {(form.mode === "online" || form.mode === "hybride") && (
+                <p className="mt-2 flex items-center gap-2 text-sm text-[#2A6B59]">
+                  <Video size={16} />
+                  Un lien de visioconférence sera généré automatiquement à
+                  l’enregistrement.
+                </p>
+              )}
             </div>
 
             {/* Description */}

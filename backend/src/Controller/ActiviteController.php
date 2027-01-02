@@ -108,6 +108,7 @@ class ActiviteController extends AbstractController
 
             return $this->json([
                 'id' => $activite->getId(),
+                'lienVisio' => $activite->getLienVisio(),
                 'message' => 'L\'activité a été ajoutée avec succès. Elle sera visible sur la plateforme après validation par un administrateur.'
             ], 201);
         }
@@ -595,6 +596,7 @@ class ActiviteController extends AbstractController
             return $this->json([
                 'message' => 'Vous êtes inscrit à cette activité.',
                 'isParticipant' => true,
+                'lienVisio' => $activite->getLienVisio(),
                 'nbParticipants' => count($activite->getParticipants()),
             ]);
         }
@@ -711,6 +713,10 @@ class ActiviteController extends AbstractController
     {
         $isOwnActivite = ($medecinId !== null && $a->getMedecin()?->getId() === $medecinId);
 
+        // Sans $medecinId, l'appel vient des routes réservées au créateur.
+        // Sinon, seuls le créateur et les inscrits reçoivent le lien.
+        $peutVoirLien = $medecinId === null || $isOwnActivite || $a->isParticipant($medecinId);
+
         $data = [
             'id'              => $a->getId(),
             'titre'           => $a->getTitre(),
@@ -723,6 +729,7 @@ class ActiviteController extends AbstractController
             'langue'          => $a->getLangue(),
             'categorie'       => $a->getCategorie(),
             'mode'            => $a->getMode(),
+            'lienVisio'       => $peutVoirLien ? $a->getLienVisio() : null,
             'dateLimiteDepot' => $a->getDateLimiteDepot()?->format('c'),
             'motifRefus'      => $a->getMotifRefus(),
             'maxParticipants' => $a->getMaxParticipants(),

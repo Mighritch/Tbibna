@@ -126,6 +126,11 @@ class Activite
     #[Assert\Choice(choices: ['presentiel', 'online', 'hybride'], message: "Le mode d'activité est invalide.")]
     private ?string $mode = 'presentiel';
 
+    private const VISIO_BASE_URL = 'https://meet.jit.si/';
+
+    #[ODM\Field(type: "string", nullable: true)]
+    private ?string $lienVisio = null;
+
     #[ODM\Field(type: "date_immutable", nullable: true)]
     private ?\DateTimeImmutable $dateLimiteDepot = null;
 
@@ -280,7 +285,27 @@ class Activite
     public function setMode(?string $mode): static
     {
         $this->mode = $mode;
+        $this->synchroniserLienVisio();
         return $this;
+    }
+
+    public function getLienVisio(): ?string
+    {
+        return $this->lienVisio;
+    }
+
+    /**
+     * En ligne / hybride : génère le lien une seule fois (il reste stable ensuite).
+     * Présentiel : supprime le lien.
+     */
+    private function synchroniserLienVisio(): void
+    {
+        if (!in_array($this->mode, ['online', 'hybride'], true)) {
+            $this->lienVisio = null;
+            return;
+        }
+
+        $this->lienVisio ??= self::VISIO_BASE_URL . 'activite-' . bin2hex(random_bytes(16));
     }
 
     public function getDateLimiteDepot(): ?\DateTimeImmutable
