@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpDown, BookCheck, BookOpen, CheckCircle2, ChevronLeft, ChevronRight,
   Clock, Download, Eye, FileText, Filter, Globe, Heart, Info, Loader2, Lock,
-  MessageCircle, MessageSquare, NotebookPen, Search, Star, Stethoscope, Target,
+  MessageCircle, MessageSquare, NotebookPen, Search, Sparkles, Star, Stethoscope, Target,
   UserCheck, UserMinus, UserPlus, Users, Video,
 } from "lucide-react";
 import DetailsCoursModal from "../shared/DetailsCoursModal";
@@ -11,6 +11,7 @@ import ChatCours from "../shared/ChatCours";
 import SecurePreviewModal from "../shared/SecurePreviewModal";
 import NotesCoursModal from "../shared/NotesCoursModal";
 import QuizModal from "../shared/QuizModal";
+import RevisionCoursModal from "../shared/RevisionModal";
 
 const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const LANGUES = ["Français", "Arabe", "Anglais"];
@@ -86,6 +87,7 @@ export default function CoursEtudiant() {
   const [avisCoursId, setAvisCoursId] = useState(null);
   const [chatCoursId, setChatCoursId] = useState(null);
   const [notesCoursId, setNotesCoursId] = useState(null);
+  const [revisionCoursId, setRevisionCoursId] = useState(null);
   const [previewCours, setPreviewCours] = useState(null);
   const [quizCours, setQuizCours] = useState(null);
   const [detailsCoursId, setDetailsCoursId] = useState(null);
@@ -462,6 +464,22 @@ export default function CoursEtudiant() {
                               {c.aNotePersonnelle && <span className="h-2 w-2 rounded-full bg-white" title="Note enregistrée" />}
                             </button>
                           )}
+                          {c.estInscrit && (
+                            <button
+                              type="button"
+                              onClick={() => setRevisionCoursId(c.id)}
+                              className={`${BTN} bg-teal-600 text-white hover:bg-teal-700`}
+                            >
+                              <Sparkles size={16} /> Résumé & Flashcards
+                              {(c.aResume || (c.nombreFlashcards || 0) > 0) && (
+                                <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[11px] text-white">
+                                  {c.aResume ? "R" : ""}
+                                  {c.aResume && (c.nombreFlashcards || 0) > 0 ? "·" : ""}
+                                  {(c.nombreFlashcards || 0) > 0 ? `${c.nombreFlashcards}F` : ""}
+                                </span>
+                              )}
+                            </button>
+                          )}
                           {c.estInscrit && !c.estProprietaire && (
                             <button type="button" onClick={() => handleTermine(c.id)} disabled={isTermineLoading} title={c.estTermine ? "Cliquez pour remettre ce cours en cours" : "Marquer ce cours comme terminé"} className={`${BTN} border ${c.estTermine ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700" : "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"}`}>
                               {isTermineLoading ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
@@ -510,6 +528,7 @@ export default function CoursEtudiant() {
       {parId(avisCoursId) && <AvisCoursModal cours={parId(avisCoursId)} onClose={() => setAvisCoursId(null)} onChange={handleAvisChange} />}
       {parId(chatCoursId) && <ChatCours cours={parId(chatCoursId)} onClose={() => setChatCoursId(null)} />}
       {parId(notesCoursId) && <NotesCoursModal cours={parId(notesCoursId)} onClose={() => setNotesCoursId(null)} onSaved={handleAvisChange} />}
+      {parId(revisionCoursId) && <RevisionCoursModal cours={parId(revisionCoursId)} onClose={() => setRevisionCoursId(null)} onSaved={handleAvisChange} />}
       {detailsCoursId && <DetailsCoursModal coursId={detailsCoursId} coursInitial={parId(detailsCoursId)} onClose={() => setDetailsCoursId(null)} />}
       {previewCours && <SecurePreviewModal cours={previewCours} onClose={() => setPreviewCours(null)} />}
       {quizCours && <QuizModal cours={quizCours} onClose={() => setQuizCours(null)} onChange={handleAvisChange} />}

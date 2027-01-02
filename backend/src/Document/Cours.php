@@ -47,6 +47,14 @@ class Cours
     #[ODM\Field(type: "collection")]
     private array $notesPersonnelles = [];
 
+    /** Résumés personnels (manuels ou générés par IA) indexés par userId. */
+    #[ODM\Field(type: "collection")]
+    private array $resumesPersonnels = [];
+
+    /** Flashcards personnelles (manuelles ou générées par IA) indexées par userId. */
+    #[ODM\Field(type: "collection")]
+    private array $flashcardsPersonnelles = [];
+
     #[ODM\Field(type: "collection")]
     private array $objectifs = [];
 
@@ -85,6 +93,23 @@ class Cours
     #[ODM\Field(type: "hash", nullable: true)]
     private ?array $quiz = null;
 
+    public function __construct()
+    {
+        $this->dateCreation = new \DateTime();
+        $this->statut = 'en_attente';
+        $this->favorisUserIds = [];
+        $this->inscritsUserIds = [];
+        $this->terminesUserIds = [];
+        $this->specialites = [];
+        $this->notes = [];
+        $this->avis = [];
+        $this->notesPersonnelles = [];
+        $this->resumesPersonnels = [];
+        $this->flashcardsPersonnelles = [];
+        $this->objectifs = [];
+        $this->publicsCibles = [];
+    }
+
     public function getQuiz(): ?array
     {
         return $this->quiz;
@@ -99,21 +124,6 @@ class Cours
     public function isQuizPublie(): bool
     {
         return (bool) ($this->quiz['publie'] ?? false);
-    }
-
-    public function __construct()
-    {
-        $this->dateCreation = new \DateTime();
-        $this->statut = 'en_attente';
-        $this->favorisUserIds = [];
-        $this->inscritsUserIds = [];
-        $this->terminesUserIds = [];
-        $this->specialites = [];
-        $this->notes = [];
-        $this->avis = [];
-        $this->notesPersonnelles = [];
-        $this->objectifs = [];
-        $this->publicsCibles = [];
     }
 
     public function getId(): ?string
@@ -440,6 +450,165 @@ class Cours
         ));
 
         return count($this->notesPersonnelles) < $before;
+    }
+
+    // ==================== RÉSUMÉS PERSONNELS ====================
+
+    public function getResumesPersonnels(): array
+    {
+        return array_values($this->resumesPersonnels);
+    }
+
+    public function getResumeByUser(?string $userId): ?array
+    {
+        if (!$userId) {
+            return null;
+        }
+        foreach ($this->resumesPersonnels as $entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                return [
+                    'contenu' => $entry['contenu'] ?? '',
+                    'source' => $entry['source'] ?? 'manuel',
+                    'dateCreation' => $entry['dateCreation'] ?? null,
+                    'dateModification' => $entry['dateModification'] ?? null,
+                ];
+            }
+        }
+        return null;
+    }
+
+    public function hasResumeByUser(?string $userId): bool
+    {
+        $resume = $this->getResumeByUser($userId);
+        return $resume !== null && trim((string) ($resume['contenu'] ?? '')) !== '';
+    }
+
+    public function sauvegarderResume(string $userId, string $contenu, string $source = 'manuel'): array
+    {
+        $now = (new \DateTime())->format('Y-m-d H:i:s');
+        $source = in_array($source, ['manuel', 'ia'], true) ? $source : 'manuel';
+
+        foreach ($this->resumesPersonnels as &$entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                $entry['contenu'] = $contenu;
+                $entry['source'] = $source;
+                $entry['dateModification'] = $now;
+                $saved = [
+                    'contenu' => $entry['contenu'],
+                    'source' => $entry['source'],
+                    'dateCreation' => $entry['dateCreation'] ?? $now,
+                    'dateModification' => $entry['dateModification'],
+                ];
+                unset($entry);
+                return $saved;
+            }
+        }
+        unset($entry);
+
+        $nouveau = [
+            'userId' => $userId,
+            'contenu' => $contenu,
+            'source' => $source,
+            'dateCreation' => $now,
+            'dateModification' => $now,
+        ];
+        $this->resumesPersonnels[] = $nouveau;
+
+        return [
+            'contenu' => $contenu,
+            'source' => $source,
+            'dateCreation' => $now,
+            'dateModification' => $now,
+        ];
+    }
+
+    public function supprimerResumeParUser(string $userId): bool
+    {
+        $before = count($this->resumesPersonnels);
+
+        $this->resumesPersonnels = array_values(array_filter(
+            $this->resumesPersonnels,
+            static fn(array $e) => ($e['userId'] ?? null) !== $userId
+        ));
+
+        return count($this->resumesPersonnels) < $before;
+    }
+
+    // ==================== FLASHCARDS PERSONNELLES ====================
+
+    public function getFlashcardsPersonnelles(): array
+    {
+        return array_values($this->flashcardsPersonnelles);
+    }
+
+    public function getFlashcardsByUser(?string $userId): ?array
+    {
+        if (!$userId) {
+            return null;
+        }
+        foreach ($this->flashcardsPersonnelles as $entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                return [
+                    'cartes' => array_values($entry['cartes'] ?? []),
+                    'dateCreation' => $entry['dateCreation'] ?? null,
+                    'dateModification' => $entry['dateModification'] ?? null,
+                ];
+            }
+        }
+        return null;
+    }
+
+    public function getNombreFlashcardsByUser(?string $userId): int
+    {
+        $data = $this->getFlashcardsByUser($userId);
+        return $data ? count($data['cartes']) : 0;
+    }
+
+    public function sauvegarderFlashcards(string $userId, array $cartes): array
+    {
+        $now = (new \DateTime())->format('Y-m-d H:i:s');
+        $cartesClean = array_values($cartes);
+
+        foreach ($this->flashcardsPersonnelles as &$entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                $entry['cartes'] = $cartesClean;
+                $entry['dateModification'] = $now;
+                $saved = [
+                    'cartes' => $entry['cartes'],
+                    'dateCreation' => $entry['dateCreation'] ?? $now,
+                    'dateModification' => $entry['dateModification'],
+                ];
+                unset($entry);
+                return $saved;
+            }
+        }
+        unset($entry);
+
+        $nouvelle = [
+            'userId' => $userId,
+            'cartes' => $cartesClean,
+            'dateCreation' => $now,
+            'dateModification' => $now,
+        ];
+        $this->flashcardsPersonnelles[] = $nouvelle;
+
+        return [
+            'cartes' => $cartesClean,
+            'dateCreation' => $now,
+            'dateModification' => $now,
+        ];
+    }
+
+    public function supprimerFlashcardsParUser(string $userId): bool
+    {
+        $before = count($this->flashcardsPersonnelles);
+
+        $this->flashcardsPersonnelles = array_values(array_filter(
+            $this->flashcardsPersonnelles,
+            static fn(array $e) => ($e['userId'] ?? null) !== $userId
+        ));
+
+        return count($this->flashcardsPersonnelles) < $before;
     }
 
     public function getObjectifs(): array
