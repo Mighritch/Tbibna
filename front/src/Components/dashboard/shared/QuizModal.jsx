@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Sparkles, X } from "lucide-react";
+import { Award, Loader2, Sparkles, X } from "lucide-react";
 
 const BTN = "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
 const PRINCIPAL = `${BTN} bg-[#0F3D3E] text-[#F4C95D] hover:bg-[#082829]`;
@@ -51,7 +51,12 @@ export default function QuizModal({ cours, onClose, onChange }) {
 
   const corriger = async () => {
     const data = await appeler("/corriger", { version: quiz.version, reponses: quiz.questions.map((_, i) => reponses[i]) });
-    if (data) setResultat(data);
+    if (data) {
+      setResultat(data);
+      if (data.aCertificat) {
+        onChange?.(cours.id, { aCertificat: true, certificat: data.certificat });
+      }
+    }
   };
 
   const style = (i, j) => {
@@ -96,7 +101,28 @@ export default function QuizModal({ cours, onClose, onChange }) {
             </div>
           )}
 
-          {resultat && <p className="text-lg font-bold">Votre score : {resultat.score} / {resultat.total}</p>}
+          {resultat && (
+            <div className="space-y-3 rounded-xl border border-[#E6E1D5] bg-[#FAF8F5] p-4">
+              <p className="text-lg font-bold">
+                Votre score : {resultat.score} / {resultat.total}
+                {typeof resultat.pourcentage === "number" ? ` (${resultat.pourcentage}%)` : ""}
+              </p>
+              {resultat.aCertificat && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-3 text-emerald-900">
+                  <p className="font-medium">Félicitations ! Votre certificat de réussite est disponible.</p>
+                  <a
+                    href={`/api/cours/${cours.id}/quiz/certificat`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={PRINCIPAL}
+                  >
+                    <Award size={16} />
+                    Télécharger mon certificat
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
 
           {quiz?.questions.map((q, i) => (
             <fieldset key={`${quiz.version}-${i}`} dir="auto" className="space-y-2">

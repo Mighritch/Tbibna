@@ -153,7 +153,6 @@ class CoursController extends AbstractController
         });
     }
 
-    /** Appelle Groq et renvoie le texte généré, ou une réponse d'erreur prête à retourner. */
     private function appelerGroq(string $systeme, string $prompt, bool $formatJson = false): string|JsonResponse
     {
         $apiKey = $_ENV['GROQ_API_KEY'] ?? null;
@@ -204,8 +203,6 @@ class CoursController extends AbstractController
 
         return $texte;
     }
-
-    // ==================== RÉSUMÉS (MANUEL & IA) ====================
 
     #[Route('/{id}/resume', name: 'cours_resume_get', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
@@ -341,8 +338,6 @@ class CoursController extends AbstractController
             return $this->json(['contenu' => $contenu]);
         });
     }
-
-    // ==================== FLASHCARDS (MANUEL & IA) ====================
 
     #[Route('/{id}/flashcards', name: 'cours_flashcards_get', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
@@ -1410,6 +1405,7 @@ class CoursController extends AbstractController
         $utilisateur = $medecin?->getUtilisateur();
         $estProprietaire = $currentUserId !== null && $utilisateur?->getId() === $currentUserId;
         $peutAcceder = $this->peutAccederAuContenu($c, $currentUserId);
+        $certificat = $c->getCertificatByUser($currentUserId);
 
         return [
             'id' => $c->getId(), 'titre' => $c->getTitre(), 'description' => $c->getDescription(),
@@ -1427,6 +1423,8 @@ class CoursController extends AbstractController
             'contenuCours' => $peutAcceder ? $c->getContenuCours() : null,
             'nomOriginalFichier' => $peutAcceder ? $c->getNomOriginalFichier() : null,
             'quizPublie' => $c->isQuizPublie(),
+            'aCertificat' => $certificat !== null,
+            'certificat' => $certificat,
             'typeContenu' => $c->getTypeContenu(), 'statut' => $c->getStatut(),
             'dateCreation' => $c->getDateCreation()?->format('Y-m-d H:i'),
             'estProprietaire' => $estProprietaire,

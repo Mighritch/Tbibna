@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video,
+  Award, BookOpen, Plus, Clock, Globe, Calendar, Loader2, AlertCircle, FileText, FileType2, Video,
   Eye, Pencil, Trash2, X, CheckCircle2, Hourglass, Ban, Filter, Search, RotateCcw,
   Users, ChevronLeft, ChevronRight, Heart, User, Stethoscope, ArrowUpDown, Star, MessageSquare,
   UserPlus, UserCheck, Lock, Download, MessageCircle, Mail, GraduationCap, NotebookPen, Info,
@@ -752,6 +752,12 @@ export default function MesCours() {
                       <button type="button" onClick={() => setQuizCours(c)} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700">
                         {c.estProprietaire ? "Gérer le quiz IA" : "Passer le quiz"}
                       </button>
+                    )}
+
+                    {!c.estProprietaire && c.statut === "approuve" && c.estInscrit && c.aCertificat && (
+                      <a href={`/api/cours/${c.id}/quiz/certificat`} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-3 py-2.5 text-sm font-semibold text-[#0F3D3E] shadow-sm transition hover:bg-[#FBF9F4]">
+                        <Award size={16} /> Télécharger mon certificat ({c.certificat?.pourcentage ?? 70}%)
+                      </a>
                     )}
 
                     {c.statut === "approuve" && c.estProprietaire && (

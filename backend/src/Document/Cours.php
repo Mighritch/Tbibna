@@ -47,11 +47,9 @@ class Cours
     #[ODM\Field(type: "collection")]
     private array $notesPersonnelles = [];
 
-    /** Résumés personnels (manuels ou générés par IA) indexés par userId. */
     #[ODM\Field(type: "collection")]
     private array $resumesPersonnels = [];
 
-    /** Flashcards personnelles (manuelles ou générées par IA) indexées par userId. */
     #[ODM\Field(type: "collection")]
     private array $flashcardsPersonnelles = [];
 
@@ -85,13 +83,14 @@ class Cours
     #[ODM\Field(type: "collection")]
     private array $inscritsUserIds = [];
 
-    /** IDs des utilisateurs (étudiants / médecins) ayant marqué ce cours comme terminé. */
     #[ODM\Field(type: "collection")]
     private array $terminesUserIds = [];
 
-    /** Quiz généré par l'IA : version, publie, questions. */
     #[ODM\Field(type: "hash", nullable: true)]
     private ?array $quiz = null;
+
+    #[ODM\Field(type: "collection")]
+    private array $certificats = [];
 
     public function __construct()
     {
@@ -108,6 +107,80 @@ class Cours
         $this->flashcardsPersonnelles = [];
         $this->objectifs = [];
         $this->publicsCibles = [];
+        $this->certificats = [];
+    }
+
+    public function getCertificats(): array
+    {
+        return array_values($this->certificats);
+    }
+
+    public function getCertificatByUser(?string $userId): ?array
+    {
+        if (!$userId) {
+            return null;
+        }
+        foreach ($this->certificats as $entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                return [
+                    'code' => $entry['code'] ?? '',
+                    'score' => (int) ($entry['score'] ?? 0),
+                    'total' => (int) ($entry['total'] ?? 0),
+                    'pourcentage' => (float) ($entry['pourcentage'] ?? 0),
+                    'dateObtention' => $entry['dateObtention'] ?? null,
+                ];
+            }
+        }
+        return null;
+    }
+
+    public function hasCertificatByUser(?string $userId): bool
+    {
+        return $this->getCertificatByUser($userId) !== null;
+    }
+
+    public function enregistrerCertificat(string $userId, int $score, int $total, float $pourcentage): array
+    {
+        $now = (new \DateTime())->format('Y-m-d H:i:s');
+
+        foreach ($this->certificats as &$entry) {
+            if (($entry['userId'] ?? null) === $userId) {
+                if ($pourcentage >= (float) ($entry['pourcentage'] ?? 0)) {
+                    $entry['score'] = $score;
+                    $entry['total'] = $total;
+                    $entry['pourcentage'] = $pourcentage;
+                    $entry['dateObtention'] = $now;
+                }
+                $saved = [
+                    'code' => $entry['code'],
+                    'score' => (int) $entry['score'],
+                    'total' => (int) $entry['total'],
+                    'pourcentage' => (float) $entry['pourcentage'],
+                    'dateObtention' => $entry['dateObtention'],
+                ];
+                unset($entry);
+                return $saved;
+            }
+        }
+        unset($entry);
+
+        $nouveau = [
+            'userId' => $userId,
+            'code' => 'TBB-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8)),
+            'score' => $score,
+            'total' => $total,
+            'pourcentage' => $pourcentage,
+            'dateObtention' => $now,
+        ];
+        $this->certificats[] = $nouveau;
+
+        return [
+            'code' => $nouveau['code'],
+            'score' => $nouveau['score'],
+            'total' => $nouveau['total'],
+            'pourcentage' => $nouveau['pourcentage'],
+            'dateObtention' => $nouveau['dateObtention'],
+        ];
     }
 
     public function getQuiz(): ?array
@@ -452,8 +525,6 @@ class Cours
         return count($this->notesPersonnelles) < $before;
     }
 
-    // ==================== RÉSUMÉS PERSONNELS ====================
-
     public function getResumesPersonnels(): array
     {
         return array_values($this->resumesPersonnels);
@@ -533,8 +604,6 @@ class Cours
 
         return count($this->resumesPersonnels) < $before;
     }
-
-    // ==================== FLASHCARDS PERSONNELLES ====================
 
     public function getFlashcardsPersonnelles(): array
     {
@@ -776,7 +845,6 @@ class Cours
             $this->inscritsUserIds,
             static fn(string $id) => $id !== $userId
         ));
-        // Un utilisateur désinscrit perd aussi sa progression.
         $this->demarquerTermine($userId);
         return true;
     }
@@ -826,7 +894,6 @@ class Cours
         return true;
     }
 
-    /** Bascule l'état « terminé » et renvoie le nouvel état (true = terminé). */
     public function toggleTermine(string $userId): bool
     {
         if ($this->isTermineParUser($userId)) {
